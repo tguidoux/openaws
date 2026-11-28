@@ -9,7 +9,9 @@
 #   3. bazel run //tools/services:check                   (conventions)
 #   4. deploy/helm/test.sh                                  (Helm charts)
 #   5. bazel run //:gazelle -- update -mode=diff            (BUILD files complete)
-#   6. boots the dummy server and curls health/metrics/UI/API
+#   6. bazel test + bazel build (binary and image) of the generated service
+#   7. boots the dummy server (Helm-rendered config) and checks health,
+#      metrics, the UI pages, unsigned rejection and a SigV4-signed request
 #
 # Environment:
 #   SKIP_BAZEL=1   skip the bazel steps (plain Go + helm only)
@@ -88,7 +90,7 @@ if [[ "${SKIP_BAZEL:-0}" == "1" ]]; then
   echo "  (SKIP_BAZEL=1: skipping bazel steps)"
 else
   # Resource-constrained defaults (overridable via BAZEL_FLAGS).
-  bazel_flags=${BAZEL_FLAGS:---jobs=2 --local_resources=memory=HOST_RAM*.3 --local_resources=cpu=2}
+  bazel_flags=${BAZEL_FLAGS---jobs=2 --local_resources=memory=HOST_RAM*.3 --local_resources=cpu=2}
   step "bazel run //tools/services:check"
   bazel --host_jvm_args=-Xmx2g run $bazel_flags //tools/services:check
 
@@ -97,12 +99,17 @@ else
 
   step "bazel test the generated service"
   bazel --host_jvm_args=-Xmx2g test $bazel_flags //apps/go/dummy/... //pkgs/v1/dummy/...
+
+  step "bazel build the generated binary and image (same as the CI matrix)"
+  bazel --host_jvm_args=-Xmx2g build $bazel_flags //apps/go/dummy/... //pkgs/v1/dummy/...
 fi
 step "boot the dummy server and curl its endpoints"
 bin=$(go build -o "$worktree/.e2e-dummy-server" ./apps/go/dummy/server && echo "$worktree/.e2e-dummy-server")
 helm dependency update deploy/helm/dummy >/dev/null
 helm template t deploy/helm/dummy \
     --set secret.serverSecret=x --set config.environment=local \
+    --set 'config.auth.initialCredentials[0].accessKeyId=AKIAE2EDUMMY00000001' \
+    --set 'config.auth.initialCredentials[0].secretAccessKey=e2e-dummy-secret' \
     --show-only templates/all.yaml \
   | awk '/^kind: ConfigMap$/{f=1} f&&/^  config.yaml: \|$/{p=1;next} p&&/^---/{exit} p{sub(/^    /,"");print}' \
   > "$worktree/.e2e-config.yaml"
@@ -135,9 +142,26 @@ echo "  metrics (:$metrics_port): $(curl -s "http://127.0.0.1:$metrics_port/metr
 metrics_body=$(curl -s "http://127.0.0.1:$metrics_port/metrics")
 [[ "$metrics_body" == *"# HELP"* ]] || fail "metrics endpoint did not return Prometheus metrics"
 
+for page in /credentials /metrics; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ui_port$page")
+  echo "  UI $page: $code"
+  [[ "$code" == "200" ]] || fail "shared UI page $page returned $code"
+done
+
+# Auth is on by default: unsigned requests get an AWS JSON 1.1 auth error.
 api_body=$(curl -s -X POST -H "X-Amz-Target: OpenDummy.ListThings" -d '{}' "http://127.0.0.1:$api_port/")
-echo "  API     (:$api_port): $api_body"
-[[ "$api_body" == *"UnknownOperationException"* ]] || fail "API did not return an AWS error for an unknown action"
+echo "  API unsigned (:$api_port): $api_body"
+[[ "$api_body" == *"MissingAuthenticationTokenException"* ]] || fail "unsigned API request was not rejected"
+
+# A SigV4-signed request with a credential imported at startup reaches the
+# handler, which returns an AWS error for the unknown action.
+cred_id="AKIAE2EDUMMY00000001"
+cred_secret="e2e-dummy-secret"
+api_body=$(curl -s -X POST --aws-sigv4 "aws:amz:us-east-1:dummy" --user "$cred_id:$cred_secret" \
+  -H "Content-Type: application/x-amz-json-1.1" -H "X-Amz-Target: OpenDummy.ListThings" -d '{}' \
+  "http://127.0.0.1:$api_port/")
+echo "  API signed   (:$api_port): $api_body"
+[[ "$api_body" == *"UnknownOperationException"* ]] || fail "signed API request did not reach the handler"
 
 # Stop the local instance before starting the prod one (same ports).
 kill "$server_pid" 2>/dev/null || true

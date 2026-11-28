@@ -7,11 +7,12 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"go/format"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-
+	"sort"
 	"strconv"
 	"strings"
 	"text/template"
@@ -119,8 +120,9 @@ func Run(opts NewOpts) error {
 	fmt.Printf("✅ %s: created %d files, updated %d registry files\n", opts.Name, len(files), len(edits))
 	fmt.Printf(`
 Next steps:
-  bazel run //:gazelle                 # generate BUILD.bazel entries for the new Go packages
+  bazel test //apps/go/%[1]s/... //pkgs/v1/%[1]s/...   # run the generated tests
   bazel run //tools/services:check    # verify the conventions
+  bazel run //apps/go/%[1]s/server:%[1]s-server         # start it (UI: /credentials to create access keys)
   git add apps/go/%[1]s pkgs/v1/%[1]s deploy/helm/%[1]s docs/%[1]s examples/%[1]s services.yaml BUILD.bazel deploy/helm/openaws deploy/helm/test.sh README.md
 `, opts.Name)
 	return nil
@@ -272,7 +274,19 @@ func Generate(ctx SvcCtx) (map[string][]byte, error) {
 		if err != nil {
 			return fmt.Errorf("rendering %s: %w", name, err)
 		}
-		out[Destination(name, ctx.Name)] = content
+		dest := Destination(name, ctx.Name)
+		if filepath.Base(dest) == "BUILD.bazel" {
+			// The position of //pkgs/v1/<name> depends on the service name;
+			// keep the output identical to what gazelle would write.
+			content = SortBazelLists(content)
+		}
+		if strings.HasSuffix(dest, ".go") {
+			// Import order depends on the service name, so normalise it.
+			if content, err = format.Source(content); err != nil {
+				return fmt.Errorf("formatting %s: %w", dest, err)
+			}
+		}
+		out[dest] = content
 		return nil
 	})
 	if err != nil {
@@ -282,6 +296,51 @@ func Generate(ctx SvcCtx) (map[string][]byte, error) {
 		return nil, fmt.Errorf("no templates found under templates/")
 	}
 	return out, nil
+}
+
+// SortBazelLists sorts consecutive one-label-per-line string list entries
+// (e.g. deps), the order buildifier and gazelle use.
+func SortBazelLists(content []byte) []byte {
+	lines := strings.Split(string(content), "\n")
+	isEntry := func(l string) bool {
+		t := strings.TrimSpace(l)
+		return strings.HasPrefix(t, "\"") && strings.HasSuffix(t, "\",")
+	}
+	for i := 0; i < len(lines); {
+		if !isEntry(lines[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(lines) && isEntry(lines[j]) {
+			j++
+		}
+		sort.SliceStable(lines[i:j], func(a, b int) bool {
+			return bazelLabelLess(strings.TrimSpace(lines[i+a]), strings.TrimSpace(lines[i+b]))
+		})
+		i = j
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// bazelLabelLess orders labels like buildifier: local (":x") first, then
+// "//" labels, then external ("@") ones, each group alphabetically.
+func bazelLabelLess(a, b string) bool {
+	rank := func(s string) int {
+		switch {
+		case strings.HasPrefix(s, "\":"):
+			return 0
+		case strings.HasPrefix(s, "\"//"):
+			return 1
+		case strings.HasPrefix(s, "\"@"):
+			return 2
+		}
+		return 0
+	}
+	if ra, rb := rank(a), rank(b); ra != rb {
+		return ra < rb
+	}
+	return a < b
 }
 
 // Destination maps a template file name to its output path. Template files

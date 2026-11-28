@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 )
 
 // ServerConfig holds all configuration for the {{.Title}} server.
@@ -32,6 +33,8 @@ type ServerHTTPConfig struct {
 	Host string `yaml:"host"`
 	// Port is the port the API server listens on.
 	Port int `yaml:"port"`
+	// TLS optionally serves the API over HTTPS.
+	TLS tlsconfig.Config `yaml:"tls"`
 }
 
 // {{.SectionCamel}}Config holds the service-specific settings.
@@ -43,6 +46,10 @@ type {{.SectionCamel}}Config struct {
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
 	AccountID string `yaml:"accountId"`
+	// StorageType selects the credential store backend: "memory" or "sqlite".
+	StorageType string `yaml:"storageType"`
+	// SQLitePath is the database file used when StorageType is "sqlite".
+	SQLitePath string `yaml:"sqlitePath"`
 	// ServerSecret is the per-instance secret. Every Helm deployment injects
 	// it as the {{.EnvPrefix}}__SERVERSECRET environment variable; use it for
 	// signing tokens or other derived secrets as the service grows.
@@ -77,18 +84,25 @@ type MetricsConfig struct {
 	Port int `yaml:"port"`
 }
 
-// AuthConfig controls SigV4 request authentication. When enabled, incoming
-// API requests must carry a valid AWS Signature Version 4 Authorization
-// header signed with the configured credentials.
+// AuthConfig controls SigV4 request authentication. When enabled, API
+// requests must be signed with a credential from the credential store
+// (created in the web UI or seeded with InitialCredentials).
 type AuthConfig struct {
 	// Enabled controls whether authentication is active.
 	// Defaults to true when omitted.
 	Enabled *bool `yaml:"enabled"`
-	// AccessKeyID is the AWS-style access key ID requests must be signed with.
+	// InitialCredentials are imported into the credential store at startup
+	// (skipped when the access key already exists).
+	InitialCredentials []InitialCredential `yaml:"initialCredentials"`
+}
+
+// InitialCredential is a credential imported at startup.
+type InitialCredential struct {
+	// Label is a human-readable name (defaults to "imported").
+	Label string `yaml:"label"`
+	// AccessKeyID is the AWS-style access key ID.
 	AccessKeyID string `yaml:"accessKeyId"`
-	// SecretAccessKey is the secret used to verify request signatures.
-	// In production, set it with the {{.EnvPrefix}}__SECRETACCESSKEY environment
-	// variable instead of the config file.
+	// SecretAccessKey is the AWS-style secret access key.
 	SecretAccessKey string `yaml:"secretAccessKey"`
 }
 
@@ -114,12 +128,18 @@ func (c ServerConfig) Validate() error {
 	if c.Server.Port < 0 || c.Server.Port > 65535 {
 		return fmt.Errorf("server.port must be between 0 and 65535")
 	}
-	if c.Auth.IsEnabled() {
-		if c.Auth.AccessKeyID == "" {
-			return fmt.Errorf("auth.accessKeyId is required when auth is enabled")
+	switch c.{{.SectionCamel}}.StorageType {
+	case "", "memory":
+	case "sqlite":
+		if c.{{.SectionCamel}}.SQLitePath == "" {
+			return fmt.Errorf("{{.Name}}.sqlitePath is required when storageType is sqlite")
 		}
-		if c.Auth.SecretAccessKey == "" {
-			return fmt.Errorf("auth.secretAccessKey is required when auth is enabled")
+	default:
+		return fmt.Errorf("{{.Name}}.storageType must be memory or sqlite, got %q", c.{{.SectionCamel}}.StorageType)
+	}
+	for _, ic := range c.Auth.InitialCredentials {
+		if ic.AccessKeyID == "" || ic.SecretAccessKey == "" {
+			return fmt.Errorf("auth.initialCredentials entries need accessKeyId and secretAccessKey")
 		}
 	}
 	return nil

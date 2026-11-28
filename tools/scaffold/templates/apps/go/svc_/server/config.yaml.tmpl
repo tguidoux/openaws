@@ -7,6 +7,9 @@ server:
   nodeAddress: "localhost:{{.Ports.API}}"
   region: "us-east-1"
   accountId: "123456789012"
+  # Credential store: "memory" or "sqlite" (sqlite needs persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/{{.Name}}.db"
   # Server secret, injected as the {{.EnvPrefix}}__SERVERSECRET environment
   # variable by the Helm chart. Never commit real secrets to source control.
   serverSecret: "dev-only-not-for-production"
@@ -27,11 +30,12 @@ metrics:
 
 environment: "local"
 
-# AWS Signature Version 4 request authentication.
-# When enabled (default), API requests must be signed with these credentials.
-# Set the secret with the {{.EnvPrefix}}__SECRETACCESSKEY environment variable
-# in production; never commit real secrets to source control.
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
 auth:
   enabled: true
-  accessKeyId: "AKIAIOSFODNN7EXAMPLE"
-  secretAccessKey: "dev-only-not-for-production"
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"

@@ -3,18 +3,27 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_image", "
 openaws_go_library(
     name = "go_default_library",
     srcs = [
+        "auth_middleware.go",
         "config.go",
         "main.go",
+        "storage.go",
     ],
     importpath = "github.com/tguidoux/openaws/apps/go/{{.Name}}/server",
     visibility = ["//visibility:private"],
     deps = [
         "//apps/go/{{.Name}}/server/handlers:go_default_library",
-        "//apps/go/{{.Name}}/server/middleware:go_default_library",
+        "//apps/go/{{.Name}}/server/ui:go_default_library",
         "//pkgs/v1/common/config:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/environment:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/health:go_default_library",
+        "//pkgs/v1/server/metrics:go_default_library",
+        "//pkgs/v1/server/middleware:go_default_library",
+        "//pkgs/v1/server/serverbase:go_default_library",
+        "//pkgs/v1/server/tls:go_default_library",
         "//pkgs/v1/{{.Name}}:go_default_library",
+        "@org_modernc_sqlite//:go_default_library",
     ],
 )
 

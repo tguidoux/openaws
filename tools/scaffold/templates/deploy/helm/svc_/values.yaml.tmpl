@@ -180,10 +180,17 @@ config:
   server:
     host: "0.0.0.0"
     port: {{.Ports.API}}
+    tls:
+      enabled: false
+      certFile: ""
+      keyFile: ""
   {{.Name}}:
     nodeAddress: ""  # defaults to the in-cluster service address
     region: "us-east-1"
     accountId: "123456789012"
+    # memory | sqlite (sqlite needs persistence.enabled)
+    storageType: "memory"
+    sqlitePath: "/data/{{.Name}}.db"
   log:
     level: "info"
   health:
@@ -195,5 +202,7 @@ config:
     enabled: true
     port: {{.Ports.Metrics}}
   environment: "prod"
+  # SigV4 auth: create access keys in the web UI (/credentials) or seed them
+  # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
   auth:
-    enabled: false
+    enabled: true

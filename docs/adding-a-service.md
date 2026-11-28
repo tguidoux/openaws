@@ -13,15 +13,12 @@ real service. Every openaws service follows the same conventions, enforced by
 #    deploy/helm/test.sh and the README services table)
 bazel run //tools/scaffold -- new <name> --title "OpenXYZ" --aws "AWS <Service>"
 
-# 2. Generate the BUILD.bazel entries for the new Go packages
-bazel run //:gazelle
-
-# 3. Verify
+# 2. Verify (the generated BUILD.bazel files are already gazelle-clean)
 bazel test //apps/go/<name>/... //pkgs/v1/<name>/...
 bazel run //tools/services:check
 deploy/helm/test.sh
 
-# 4. Implement real actions (see below), then release
+# 3. Implement real actions (see below), then release
 bazel run //tools/release -- --service <name>
 ```
 
@@ -31,9 +28,9 @@ bazel run //tools/release -- --service <name>
 
 | Path | Content |
 |------|---------|
-| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
-| `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch with a valid `UnknownOperationException` error for unknown actions, health server (port 8001), UI placeholder page, Prometheus metrics server |
-| `apps/go/<name>/server/middleware/` | SigV4 auth middleware (same algorithm as ssm/sqs) with tests |
+| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go`, `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
+| `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch, with a valid `UnknownOperationException` error for unknown actions, plus tests |
+| `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared credentials and metrics pages, with tests |
 | `pkgs/v1/<name>/` | Domain package stub (`Engine`) with a test |
 | `deploy/helm/<name>/` | Thin Helm chart on `openaws-common`: `Chart.yaml`, `values.yaml`, `values.prod.yaml`, `templates/all.yaml` |
 | `docs/<name>/` | `README.md`, `configuration.md`, `AGENTS.md` |
@@ -72,8 +69,10 @@ Behavior notes:
 - **`--out <dir>`** runs the generator against a copy of the repository instead of the
   working tree — this is how [`tools/scaffold/e2e.sh`](../tools/scaffold/e2e.sh) tests it.
 
-The generated server is intentionally minimal and template-based, so it is easy to update when
-the shared server components land in `pkgs/v1/server`.
+The generated server contains no plumbing of its own. Health, metrics, TLS, the SigV4 middleware,
+request logging and the UI base come from the shared components in `pkgs/v1/server` (see
+[server-components.md](server-components.md)), and credentials come from `pkgs/v1/common/credentials`.
+The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way gazelle writes them.
 
 ## What the generated server already does
 
@@ -83,11 +82,12 @@ the shared server components land in `pkgs/v1/server`.
   (`Open<Name>.<Action>`), the response is JSON, errors are
   `{"__type": "<Code>", "message": "..."}`. Unknown actions return
   `UnknownOperationException`.
-- **SigV4 authentication** wired exactly like ssm/sqs (verify the signature against a
-  credential; disabled by default in the Helm values, enabled in `config.yaml`).
+- **SigV4 authentication** with the shared middleware (`pkgs/v1/server/middleware`), enabled by
+  default. It checks signatures against the shared credential store (memory or sqlite). Create access
+  keys in the web UI (`/credentials`) or seed them with `auth.initialCredentials`.
 - **Health** on `:8001/health` in non-local environments (Kubernetes probes).
-- **Prometheus metrics** on the metrics port (`/metrics`).
-- **Web UI placeholder** on the UI port.
+- **Prometheus metrics** on the metrics port (`/metrics`), plus an `open<name>_api_requests_total` counter.
+- **Web UI** on the UI port: home page, credentials and metrics, with the same look as ssm/sqs.
 - **Graceful shutdown** on SIGINT/SIGTERM.
 
 ## Implementing real actions
@@ -114,12 +114,14 @@ the shared server components land in `pkgs/v1/server`.
    the AWS API reference for your service. Error codes are PascalCase (`ValidationError`,
    `ResourceNotFoundException`, ...).
 4. **Put the domain logic in `pkgs/v1/<name>`** — never in the server package. Share code
-   between services in `pkgs/v1/common` (see [docs/shared-packages.md](shared-packages.md)).
+   between services in `pkgs/v1/common` (see [docs/shared-packages.md](shared-packages.md)) and
+   `pkgs/v1/server` (see [docs/server-components.md](server-components.md)).
 5. **Add tests** in the `tests/` subfolder of the package (testify, happy path + errors).
 6. **Document the actions** in `docs/<name>/README.md` (or an `api-reference.md` like
    [docs/sqs/api-reference.md](sqs/api-reference.md)) and update `docs/<name>/AGENTS.md`.
 7. **Regenerate BUILD files** with `bazel run //:gazelle` after adding Go files, and run
    `bazel run //:bazel.clean` to format the Bazel files.
+8. **Add UI pages** in `apps/go/<name>/server/ui`: add a template, a route and a `NavLink`.
 
 ## Releasing
 
@@ -144,5 +146,8 @@ so a service that is registered but broken fails CI — that is the point of the
 - **End-to-end**: `tools/scaffold/e2e.sh` copies the repository to a temporary worktree, scaffolds a
   `dummy` service, then runs `go build ./...`, `go vet ./...`, the service tests,
   `bazel run //tools/services:check`, `deploy/helm/test.sh`,
-  `bazel run //:gazelle -- update -mode=diff` and boots the server to curl health/metrics/UI/API.
-  Set `SKIP_BAZEL=1` to skip the Bazel steps.
+  `bazel run //:gazelle -- update -mode=diff`, `bazel test` and `bazel build` (binary and image) on the
+  new service. It then starts the server with the config rendered by its Helm chart and checks health,
+  metrics, the UI pages, that an unsigned request gets an auth error, and that a SigV4-signed request
+  (curl `--aws-sigv4`) reaches the handler. CI runs it as the **Scaffold E2E** job. Set `SKIP_BAZEL=1`
+  to skip the Bazel steps, or set `BAZEL_FLAGS` to override the Bazel resource limits.

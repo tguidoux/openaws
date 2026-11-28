@@ -14,10 +14,15 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/apps/go/{{.Name}}/server/handlers"
-	"github.com/tguidoux/openaws/apps/go/{{.Name}}/server/middleware"
+	"github.com/tguidoux/openaws/apps/go/{{.Name}}/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/{{.Name}}"
 )
 
@@ -41,21 +46,28 @@ func defaultConfigPath() string {
 	return candidates[len(candidates)-1]
 }
 
+func parseLogLevel(level string) slog.Level {
+	switch strings.ToLower(level) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
+// server is a listener with the shared openaws lifecycle (pkgs/v1/server/serverbase).
+type server interface {
+	Start() error
+	Stop(context.Context) error
+}
+
 func main() {
 	cfg := config.NewConfig[ServerConfig](defaultConfigPath()).Config
-
-	var logLevel slog.Level
-	switch strings.ToLower(cfg.Log.Level) {
-	case "debug":
-		logLevel = slog.LevelDebug
-	case "warn", "warning":
-		logLevel = slog.LevelWarn
-	case "error":
-		logLevel = slog.LevelError
-	default:
-		logLevel = slog.LevelInfo
-	}
-	log := logger.New("{{.Name}}-server", logger.UncontextualLoggerType, logLevel)
+	log := logger.New("{{.Name}}-server", logger.UncontextualLoggerType, parseLogLevel(cfg.Log.Level))
 
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("invalid configuration: %v", err)
@@ -66,119 +78,78 @@ func main() {
 		"environment": cfg.Environment,
 	})
 
+	credStore, closeStore := newCredentialStore(cfg.{{.SectionCamel}}, log)
+	defer closeStore()
+	seedInitialCredentials(credStore, cfg.Auth, cfg.{{.SectionCamel}}.Region, cfg.{{.SectionCamel}}.AccountID, log)
+
 	// Domain engine: the scaffold ships a minimal stub; replace it with the
 	// real domain logic in pkgs/v1/{{.Name}}.
 	engine := {{.Name}}.New()
-
-	// Create the API handler
 	handler := handlers.NewHandler(engine, log)
 
-	// Build middleware chain (order matters: outermost first)
-	var middlewares []middleware.Middleware
+	// API middleware chain from the shared components (outermost first).
+	middlewares := []middleware.Middleware{middleware.RequestLogger(log)}
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, middleware.Auth(cfg.Auth.AccessKeyID, cfg.Auth.SecretAccessKey, cfg.{{.SectionCamel}}.Region, log))
+		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.{{.SectionCamel}}.Region, log))
 		log.Info("SigV4 authentication enabled")
 	} else {
 		log.Info("authentication disabled")
 	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		handleAPIRequest(w, r, handler)
 	})
 
-	var apiHandler http.Handler = mux
-	if len(middlewares) > 0 {
-		apiHandler = middleware.Chain(middlewares...)(mux)
+	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
+	if err != nil {
+		log.Fatalf("failed to load API TLS config: %v", err)
+	}
+	apiServer := serverbase.New(cfg.Server.Port, middleware.Chain(middlewares...)(mux), apiTLS,
+		30*time.Second, 30*time.Second, 120*time.Second)
+	if apiTLS != nil {
+		apiServer.SetCertFiles(cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)
 	}
 
-	apiServer := &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
-		Handler:           apiHandler,
-		ReadTimeout:       30 * time.Second,
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-
-	// Start health check server (only for non-local environments)
-	var healthServer *handlers.HealthServer
+	servers := map[string]server{"API": apiServer}
 	if cfg.Environment != env.LOCAL {
-		healthPort := cfg.Health.Port
-		if healthPort == 0 {
-			healthPort = 8001
-		}
-		healthServer = handlers.NewHealthServer(healthPort)
-		startServerable(log, "health check", healthPort, healthServer)
+		servers["health"] = health.NewServer(cfg.Health.Port, nil)
 	}
-
-	// Start UI server (if enabled)
-	var uiServer *handlers.UIServer
 	if cfg.UI.Enabled {
-		uiServer = handlers.NewUIServer(cfg.UI.Port, cfg.Metrics.Enabled, log)
-		startServerable(log, "UI", cfg.UI.Port, uiServer)
+		endpoint := fmt.Sprintf("http://%s", cfg.{{.SectionCamel}}.NodeAddress)
+		servers["UI"] = ui.NewServer(cfg.UI.Port, credStore, endpoint, cfg.{{.SectionCamel}}.Region,
+			cfg.{{.SectionCamel}}.AccountID, cfg.Metrics.Enabled, log)
 	}
-
-	// Start metrics server (if enabled)
-	var metricsServer *handlers.MetricsServer
 	if cfg.Metrics.Enabled {
-		metricsServer = handlers.NewMetricsServer(cfg.Metrics.Port)
-		startServerable(log, "metrics", cfg.Metrics.Port, metricsServer)
+		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)
 	}
 
-	// Start API server in goroutine
-	serverErr := make(chan error, 1)
-	go func() {
-		log.Infof("starting {{.Name}} API server on %s:%d", cfg.Server.Host, cfg.Server.Port)
-		if err := apiServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Errorf("failed to start {{.Name}} API server: %v", err)
-			serverErr <- err
-		}
-	}()
+	serverErr := make(chan error, len(servers))
+	for name, s := range servers {
+		go func(name string, s server) {
+			log.Infof("starting %s server", name)
+			if err := s.Start(); err != nil && err != http.ErrServerClosed {
+				serverErr <- fmt.Errorf("%s server: %w", name, err)
+			}
+		}(name, s)
+	}
 
-	// Wait for interrupt signal or server error
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	select {
 	case <-quit:
 	case err := <-serverErr:
-		log.Errorf("failed to start server: %v", err)
+		log.Errorf("server failed: %v", err)
 	}
 
 	log.Info("shutting down server...")
-
-	// Graceful shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-
-	if err := apiServer.Shutdown(ctx); err != nil {
-		log.Errorf("failed to shutdown {{.Name}} API server: %v", err)
-	}
-	for _, s := range []interface {
-		Stop(context.Context) error
-	}{healthServer, uiServer, metricsServer} {
-		if s == nil {
-			continue
-		}
+	for name, s := range servers {
 		if err := s.Stop(ctx); err != nil {
-			log.Errorf("failed to shutdown server: %v", err)
+			log.Errorf("failed to shut down %s server: %v", name, err)
 		}
 	}
-
 	log.Info("server stopped")
-}
-
-// startServerable starts a server in a goroutine.
-func startServerable(log logger.LoggerInterface, name string, port int, s interface {
-	Start() error
-	Stop(context.Context) error
-}) {
-	go func() {
-		log.Infof("starting %s server on :%d", name, port)
-		if err := s.Start(); err != nil && err != http.ErrServerClosed {
-			log.Errorf("failed to start %s server: %v", name, err)
-		}
-	}()
 }
 
 // handleAPIRequest processes an incoming {{.Title}} API request using the AWS

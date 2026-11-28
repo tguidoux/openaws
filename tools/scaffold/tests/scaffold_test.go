@@ -127,8 +127,11 @@ func TestGenerate_RendersAllConventions(t *testing.T) {
 		filepath.Join("apps", "go", "dummy", "server", "config.go"),
 		filepath.Join("apps", "go", "dummy", "server", "config.yaml"),
 		filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel"),
-		filepath.Join("apps", "go", "dummy", "server", "middleware", "middleware.go"),
-		filepath.Join("apps", "go", "dummy", "server", "middleware", "BUILD.bazel"),
+		filepath.Join("apps", "go", "dummy", "server", "auth_middleware.go"),
+		filepath.Join("apps", "go", "dummy", "server", "storage.go"),
+		filepath.Join("apps", "go", "dummy", "server", "ui", "server.go"),
+		filepath.Join("apps", "go", "dummy", "server", "ui", "templates", "index.html"),
+		filepath.Join("apps", "go", "dummy", "server", "ui", "tests", "ui_test.go"),
 		filepath.Join("apps", "go", "dummy", "server", "handlers", "handlers.go"),
 		filepath.Join("apps", "go", "dummy", "server", "handlers", "metrics.go"),
 		filepath.Join("apps", "go", "dummy", "server", "handlers", "BUILD.bazel"),
@@ -155,6 +158,12 @@ func TestGenerate_RendersAllConventions(t *testing.T) {
 	for path, content := range files {
 		require.False(t, bytes.Contains(content, []byte("svc_")), "%s contains unrendered svc_ placeholder", path)
 		require.False(t, bytes.Contains(content, []byte(".tmpl")), "%s contains unrendered .tmpl suffix", path)
+	}
+
+	// The generated server builds on the shared components instead of
+	// carrying its own copies.
+	for _, shared := range []string{"pkgs/v1/server/middleware", "pkgs/v1/server/health", "pkgs/v1/server/metrics", "pkgs/v1/common/credentials"} {
+		require.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "main.go")])+string(files[filepath.Join("apps", "go", "dummy", "server", "auth_middleware.go")])+string(files[filepath.Join("apps", "go", "dummy", "server", "storage.go")]), shared)
 	}
 
 	// Port and name substitution.
@@ -246,4 +255,28 @@ func TestGenerate_RefusesOverwrite(t *testing.T) {
 	err := scaffold.CheckDirs(dir, "dummy")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refusing to overwrite")
+}
+
+func TestSortBazelLists_MatchesGazelleOrder(t *testing.T) {
+	in := []byte(`deps = [
+        "//pkgs/v1/zeta:go_default_library",
+        "@org_x//:go_default_library",
+        "//pkgs/v1/server/tls:go_default_library",
+        ":local",
+    ],
+    srcs = [
+        "main.go",
+        "config.go",
+    ],`)
+	want := `deps = [
+        ":local",
+        "//pkgs/v1/server/tls:go_default_library",
+        "//pkgs/v1/zeta:go_default_library",
+        "@org_x//:go_default_library",
+    ],
+    srcs = [
+        "config.go",
+        "main.go",
+    ],`
+	assert.Equal(t, want, string(scaffold.SortBazelLists(in)))
 }

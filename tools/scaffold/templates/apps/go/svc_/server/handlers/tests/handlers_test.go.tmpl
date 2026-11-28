@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,12 +40,4 @@ func TestExtractAction(t *testing.T) {
 	assert.Equal(t, "", handlers.ExtractAction("SomethingElse.ListThings"))
 	assert.Equal(t, "", handlers.ExtractAction(""))
 	assert.Equal(t, "", handlers.ExtractAction(handlers.TargetPrefix))
-}
-
-func TestHealthEndpoint(t *testing.T) {
-	srv := handlers.NewHealthServer(0)
-	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, `{"status":"healthy"}`, rec.Body.String())
 }

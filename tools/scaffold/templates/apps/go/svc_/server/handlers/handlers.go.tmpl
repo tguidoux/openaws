@@ -1,6 +1,6 @@
 // Package handlers implements the {{.Title}} API: AWS JSON 1.1 action
-// dispatch, the health check server, the web UI and the Prometheus metrics
-// server.
+// dispatch. Health, metrics, auth and the web UI come from the shared
+// openaws server components (pkgs/v1/server).
 package handlers
 
 import (
@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
@@ -99,102 +98,3 @@ func ExtractAction(target string) string {
 	}
 	return target[len(TargetPrefix):]
 }
-
-// ---------------------------------------------------------------------------
-// Auxiliary servers (health, UI, metrics)
-// ---------------------------------------------------------------------------
-
-// startable is the lifecycle shared by the auxiliary servers.
-type startable struct {
-	srv *http.Server
-}
-
-// Start begins listening for requests.
-func (s *startable) Start() error { return s.srv.ListenAndServe() }
-
-// Stop gracefully shuts the server down.
-func (s *startable) Stop(ctx context.Context) error { return s.srv.Shutdown(ctx) }
-
-// Handler returns the http.Handler (useful for httptest-based tests).
-func (s *startable) Handler() http.Handler { return s.srv.Handler }
-
-// HealthServer serves the /health endpoint for Kubernetes probes.
-type HealthServer struct{ startable }
-
-// NewHealthServer creates the health check server on the given port.
-func NewHealthServer(port int) *HealthServer {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{"status":"healthy"}`)
-	})
-	return &HealthServer{startable{srv: &http.Server{
-		Addr:              fmt.Sprintf(":%d", port),
-		Handler:           mux,
-		ReadTimeout:       5 * time.Second,
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      5 * time.Second,
-	}}}
-}
-
-// MetricsServer serves Prometheus metrics on /metrics.
-type MetricsServer struct{ startable }
-
-// NewMetricsServer creates the metrics server on the given port.
-func NewMetricsServer(port int) *MetricsServer {
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promHandler())
-	return &MetricsServer{startable{srv: &http.Server{
-		Addr:              fmt.Sprintf(":%d", port),
-		Handler:           mux,
-		ReadTimeout:       10 * time.Second,
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      10 * time.Second,
-	}}}
-}
-
-// UIServer serves the placeholder web UI.
-type UIServer struct{ startable }
-
-// NewUIServer creates the UI server on the given port.
-func NewUIServer(port int, metricsEnabled bool, log logger.LoggerInterface) *UIServer {
-	metricsNote := fmt.Sprintf("Metrics are served on the dedicated metrics port: /metrics. The metrics server is %s.", map[bool]string{true: "enabled", false: "disabled"}[metricsEnabled])
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, uiPage, "{{.Title}}", "{{.Title}}", metricsNote, "{{.Name}}")
-	})
-	return &UIServer{startable{srv: &http.Server{
-		Addr:              fmt.Sprintf(":%d", port),
-		Handler:           mux,
-		ReadTimeout:       10 * time.Second,
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}}}
-}
-
-// uiPage is the placeholder UI page. It takes the service title, a note and
-// the service name.
-const uiPage = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>%s</title>
-<style>
-body { font-family: system-ui, sans-serif; margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0d1117; color: #e6edf3; }
-main { text-align: center; }
-h1 { font-weight: 600; }
-p { color: #8b949e; }
-</style>
-</head>
-<body>
-<main>
-<h1>%s</h1>
-<p>%s</p>
-<p>Web UI placeholder &mdash; replace apps/go/%s/server/handlers with the real dashboard.</p>
-</main>
-</body>
-</html>
-`

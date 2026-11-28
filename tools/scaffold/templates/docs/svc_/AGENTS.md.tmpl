@@ -9,7 +9,8 @@ the conventions every openaws service follows.
 ## Golden Rules
 
 1. **Search before writing.** Look at how ssm or sqs solve the problem and reuse the pattern.
-2. **Share, don't duplicate.** Code needed by more than one service belongs in `pkgs/v1/common`.
+2. **Share, don't duplicate.** Code needed by more than one service belongs in `pkgs/v1/common`
+   (libraries) or `pkgs/v1/server` (server components, see [server-components.md](../server-components.md)).
 3. **Never create summary documents** of conversations, completed work, or code changes.
 4. **Use Bazel** for builds, tests and dependencies.
 5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the
@@ -23,9 +24,11 @@ apps/go/{{.Name}}/
     ├── main.go             # Entry point — startup, wiring, graceful shutdown
     ├── config.go           # ServerConfig struct (config.ConfigI[T])
     ├── config.yaml         # Local dev configuration
-    ├── handlers/           # AWS JSON 1.1 dispatch + health/UI/metrics servers
+    ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
+    ├── storage.go          # Credential store (memory/sqlite) + initialCredentials seeding
+    ├── handlers/           # AWS JSON 1.1 action dispatch
     │   └── tests/          # Handler tests
-    └── middleware/         # SigV4 auth middleware
+    └── ui/                 # Web UI pages on the shared UI base (credentials + metrics included)
 pkgs/v1/{{.Name}}/
 ├── engine.go               # Domain engine (placeholder — implement here)
 └── tests/
