@@ -76,7 +76,7 @@ func main() {
 	// Build middleware chain (order matters: outermost first)
 	var middlewares []middleware.Middleware
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, middleware.Auth(cfg.Auth.AccessKeyID, cfg.Auth.SecretAccessKey, cfg.{{.Section}}.Region, log))
+		middlewares = append(middlewares, middleware.Auth(cfg.Auth.AccessKeyID, cfg.Auth.SecretAccessKey, cfg.{{.SectionCamel}}.Region, log))
 		log.Info("SigV4 authentication enabled")
 	} else {
 		log.Info("authentication disabled")

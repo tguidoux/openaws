@@ -95,6 +95,7 @@ func ctxFor(name string, ports services.Ports) scaffold.SvcCtx {
 		ServerBinary:        name + "-server",
 		ImageRepo:           "ghcr.io/tguidoux/openaws/" + name + "-server",
 		Section:             name,
+		SectionCamel:        strings.ToUpper(name[:1]) + name[1:],
 		EnvPrefix:           strings.ToUpper(name),
 		TargetPrefix:        "Open" + strings.ToUpper(name[:1]) + name[1:] + ".",
 		MetricsPortFallback: ports.Metrics,
@@ -170,6 +171,16 @@ func TestGenerate_UnknownActionReturnsAWSError(t *testing.T) {
 	handlers := string(files[filepath.Join("apps", "go", "dummy", "server", "handlers", "handlers.go")])
 	assert.Contains(t, handlers, "UnknownOperationException")
 	assert.Contains(t, handlers, `Type    string `+"`"+`json:"__type"`+"`")
+}
+
+func TestGenerate_ConfigSectionIsExported(t *testing.T) {
+	// The config section field must be an exported Go identifier with the
+	// service name as its yaml tag, or the YAML loader silently ignores it.
+	files, err := scaffold.Generate(ctxFor("dummy", services.Ports{API: 9400, UI: 9401, Metrics: 9402}))
+	require.NoError(t, err)
+	config := string(files[filepath.Join("apps", "go", "dummy", "server", "config.go")])
+	assert.Contains(t, config, "Dummy DummyConfig `yaml:\"dummy\"`")
+	assert.NotContains(t, config, "dummy dummyConfig")
 }
 
 func TestRegistryEdits(t *testing.T) {

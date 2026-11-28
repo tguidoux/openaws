@@ -38,6 +38,8 @@ type SvcCtx struct {
 	ImageRepo string
 	// Section is the per-service config section name (equals Name).
 	Section string
+	// SectionCamel is the exported Go identifier for the section ("sqs" -> "Sqs").
+	SectionCamel string
 	// EnvPrefix is the env var prefix for config overrides (upper-cased name).
 	EnvPrefix string
 	// TargetPrefix is the X-Amz-Target prefix (e.g. "OpenDummy.").
@@ -93,6 +95,7 @@ func Run(opts NewOpts) error {
 		ServerBinary:        opts.Name + "-server",
 		ImageRepo:           "ghcr.io/tguidoux/openaws/" + opts.Name + "-server",
 		Section:             opts.Name,
+		SectionCamel:        camel(opts.Name),
 		EnvPrefix:           strings.ToUpper(opts.Name),
 		TargetPrefix:        opts.Title + ".",
 		MetricsPortFallback: opts.Ports.Metrics,
@@ -124,6 +127,15 @@ Next steps:
 }
 
 var nameRegex = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+
+// camel converts a snake/lower name to an exported Go identifier:
+// "sqs" -> "Sqs", "s3v2" -> "S3v2", "dynamodb" -> "Dynamodb".
+func camel(name string) string {
+	if name == "" {
+		return name
+	}
+	return strings.ToUpper(name[:1]) + name[1:]
+}
 
 // ValidateName checks that a service name is usable.
 func ValidateName(name string) error {

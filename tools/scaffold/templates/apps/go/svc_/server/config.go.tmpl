@@ -10,8 +10,8 @@ import (
 type ServerConfig struct {
 	// Server is the HTTP server configuration.
 	Server ServerHTTPConfig `yaml:"server"`
-	// {{.Section}} is the service-specific configuration section.
-	{{.Section}} {{.Section}}Config `yaml:"{{.Name}}"`
+	// {{.SectionCamel}} is the service-specific configuration section.
+	{{.SectionCamel}} {{.SectionCamel}}Config `yaml:"{{.Name}}"`
 	// Log is the logging configuration.
 	Log LogConfig `yaml:"log"`
 	// Health is the health check server configuration.
@@ -34,8 +34,8 @@ type ServerHTTPConfig struct {
 	Port int `yaml:"port"`
 }
 
-// {{.Section}}Config holds the service-specific settings.
-type {{.Section}}Config struct {
+// {{.SectionCamel}}Config holds the service-specific settings.
+type {{.SectionCamel}}Config struct {
 	// NodeAddress is the external address clients use to reach the server
 	// (host:port). The Helm chart defaults it to the in-cluster service address.
 	NodeAddress string `yaml:"nodeAddress"`
@@ -102,13 +102,13 @@ func (c AuthConfig) IsEnabled() bool {
 
 // Validate implements config.ConfigI[ServerConfig].
 func (c ServerConfig) Validate() error {
-	if c.{{.Section}}.Region == "" {
+	if c.{{.SectionCamel}}.Region == "" {
 		return fmt.Errorf("{{.Name}}.region is required")
 	}
-	if c.{{.Section}}.AccountID == "" {
+	if c.{{.SectionCamel}}.AccountID == "" {
 		return fmt.Errorf("{{.Name}}.accountId is required")
 	}
-	if c.{{.Section}}.ServerSecret == "" {
+	if c.{{.SectionCamel}}.ServerSecret == "" {
 		return fmt.Errorf("{{.Name}}.serverSecret is required")
 	}
 	if c.Server.Port < 0 || c.Server.Port > 65535 {
