@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/tguidoux/openaws/apps/go/ssm/server/metrics"
+	ssmmetrics "github.com/tguidoux/openaws/apps/go/ssm/server/metrics"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/protocol"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
@@ -45,12 +45,12 @@ type Services struct {
 // Handler is the SSM API http.Handler.
 type Handler struct {
 	actions map[string]actionFunc
-	metrics *metrics.Collector
+	metrics *ssmmetrics.Collector
 	log     logger.LoggerInterface
 }
 
 // NewHandler builds the action registry from the given services.
-func NewHandler(svc Services, m *metrics.Collector, log logger.LoggerInterface) *Handler {
+func NewHandler(svc Services, m *ssmmetrics.Collector, log logger.LoggerInterface) *Handler {
 	h := &Handler{actions: make(map[string]actionFunc), metrics: m, log: log}
 	if svc.Parameters != nil {
 		registerParameters(h, svc.Parameters)

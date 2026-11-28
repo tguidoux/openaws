@@ -15,9 +15,8 @@
         <div class="nav-links">
             {{range .NavLinks}}
             <a href="{{.Href}}" class="nav-link{{if eq $.Nav .Key}} active{{end}}">{{.Text}}</a>
-            {{else}}
-            <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}">Credentials</a>
             {{end}}
+            <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}">Credentials</a>
             {{if .MetricsEnabled}}
             <a href="/metrics" class="nav-link{{if eq .Nav "metrics"}} active{{end}}">Metrics</a>
             {{end}}

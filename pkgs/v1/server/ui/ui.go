@@ -300,3 +300,9 @@ func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = jsonEncode(w, data)
 }
+
+// WriteJSON writes data as a JSON response. Shared by service UI handlers
+// for their JSON API endpoints.
+func WriteJSON(w http.ResponseWriter, data any) {
+	writeJSON(w, data)
+}

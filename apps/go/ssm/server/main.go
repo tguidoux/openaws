@@ -13,17 +13,18 @@ import (
 
 	"github.com/tguidoux/openaws/apps/go/ssm/server/agentapi"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/handlers"
-	"github.com/tguidoux/openaws/apps/go/ssm/server/health"
-	"github.com/tguidoux/openaws/apps/go/ssm/server/metrics"
-	"github.com/tguidoux/openaws/apps/go/ssm/server/middleware"
+	ssmmetrics "github.com/tguidoux/openaws/apps/go/ssm/server/metrics"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/sessionws"
-	tlsconfig "github.com/tguidoux/openaws/apps/go/ssm/server/tls"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/ui"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
@@ -107,12 +108,12 @@ func main() {
 	seedParameters(paramSvc, cfg.Parameters.Startup, log)
 	seedInitialCredentials(store.credentials, cfg.Auth, cfg.SSM.Region, cfg.SSM.AccountID, log)
 
-	var metricsCollector *metrics.Collector
+	var metricsCollector *ssmmetrics.Collector
 	var commandObserver commands.Observer
 	var sessionObserver sessions.Observer
 	var relayMetrics sessionws.Metrics
 	if cfg.Metrics.Enabled {
-		metricsCollector = metrics.NewCollector()
+		metricsCollector = ssmmetrics.NewCollector()
 		commandObserver, sessionObserver, relayMetrics = metricsCollector, metricsCollector, metricsCollector
 	}
 
@@ -142,7 +143,7 @@ func main() {
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Paths under the SigV4-exempt prefixes that did not match an agent or
 		// relay route must never fall through to the SSM API.
-		if middleware.IsExemptPath(r.URL.Path) {
+		if IsExemptPath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
@@ -157,7 +158,7 @@ func main() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, middleware.Auth(store.credentials, cfg.SSM.Region, log))
+		middlewares = append(middlewares, newAuthMiddleware(store.credentials, cfg.SSM.Region, log))
 		log.Info("credential authentication enabled")
 	} else {
 		log.Info("credential authentication disabled")
@@ -311,7 +312,7 @@ type maintenance struct {
 
 // runMaintenance periodically expires parameters and command invocations
 // and refreshes resource gauges until ctx is cancelled.
-func runMaintenance(ctx context.Context, svc maintenance, m *metrics.Collector, log logger.LoggerInterface) {
+func runMaintenance(ctx context.Context, svc maintenance, m *ssmmetrics.Collector, log logger.LoggerInterface) {
 	ticker := time.NewTicker(sweepInterval)
 	defer ticker.Stop()
 	for {

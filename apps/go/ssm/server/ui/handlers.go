@@ -2,14 +2,13 @@ package ui
 
 import (
 	"embed"
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
@@ -20,46 +19,38 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/sessions"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 //go:embed templates/*.html
 var templatesFS embed.FS
 
-//go:embed static/*
-var staticFS embed.FS
-
-// pages lists every page template; each is parsed together with layout.html.
-var pages = []string{
-	"parameters.html",
-	"parameter.html",
-	"parameter_form.html",
-	"documents.html",
-	"document.html",
-	"document_form.html",
-	"instances.html",
-	"commands.html",
-	"command_form.html",
-	"command.html",
-	"sessions.html",
-	"keys.html",
-	"credentials.html",
-	"metrics.html",
+// pages lists every SSM page template; each is parsed together with the
+// shared layout. The credentials and metrics pages use the shared templates.
+var pages = map[string]string{
+	"parameters.html":     mustRead("templates/parameters.html"),
+	"parameter.html":      mustRead("templates/parameter.html"),
+	"parameter_form.html": mustRead("templates/parameter_form.html"),
+	"documents.html":      mustRead("templates/documents.html"),
+	"document.html":       mustRead("templates/document.html"),
+	"document_form.html":  mustRead("templates/document_form.html"),
+	"instances.html":      mustRead("templates/instances.html"),
+	"commands.html":       mustRead("templates/commands.html"),
+	"command_form.html":   mustRead("templates/command_form.html"),
+	"command.html":        mustRead("templates/command.html"),
+	"sessions.html":       mustRead("templates/sessions.html"),
+	"keys.html":           mustRead("templates/keys.html"),
+	"credentials.html":    sharedui.CredentialsTemplate(),
+	"metrics.html":        sharedui.MetricsTemplate(),
 }
 
-var templates = mustParseTemplates()
-
 var funcs = template.FuncMap{
-	"pathEscape":  url.PathEscape,
-	"queryEscape": url.QueryEscape,
 	"fmtTime": func(t *types.Timestamp) string {
 		if t == nil {
 			return ""
 		}
 		return t.Local().Format("2006-01-02 15:04:05")
 	},
-	"fmtGoTime": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
-	"join":      strings.Join,
-	"list":      func(items ...string) []string { return items },
 	"statusClass": func(status string) string {
 		switch status {
 		case "Success", "Online", "Connected":
@@ -73,21 +64,26 @@ var funcs = template.FuncMap{
 	},
 }
 
-func mustParseTemplates() map[string]*template.Template {
-	layout, err := templatesFS.ReadFile("templates/layout.html")
+var templates = sharedui.ParsePages(pages, funcs)
+
+// mustRead reads one of this package's embedded page templates.
+func mustRead(name string) string {
+	b, err := templatesFS.ReadFile(name)
 	if err != nil {
-		panic(fmt.Sprintf("failed to read layout template: %v", err))
+		panic(fmt.Sprintf("failed to read template %s: %v", name, err))
 	}
-	out := make(map[string]*template.Template, len(pages))
-	for _, page := range pages {
-		body, err := templatesFS.ReadFile("templates/" + page)
-		if err != nil {
-			panic(fmt.Sprintf("failed to read template %s: %v", page, err))
-		}
-		t := template.Must(template.New("layout").Funcs(funcs).Parse(string(layout)))
-		out[page] = template.Must(t.New(page).Parse(string(body)))
-	}
-	return out
+	return string(b)
+}
+
+// navLinks are the SSM navigation entries; the shared layout appends the
+// Credentials link and (when enabled) the Metrics link.
+var navLinks = []sharedui.NavLink{
+	{Key: "parameters", Href: "/parameters", Text: "Parameters"},
+	{Key: "documents", Href: "/documents", Text: "Documents"},
+	{Key: "instances", Href: "/instances", Text: "Fleet"},
+	{Key: "commands", Href: "/commands", Text: "Run Command"},
+	{Key: "sessions", Href: "/sessions", Text: "Sessions"},
+	{Key: "keys", Href: "/keys", Text: "KMS Keys"},
 }
 
 // Deps are the services and settings the UI needs.
@@ -106,13 +102,23 @@ type Deps struct {
 	MetricsEnabled bool
 }
 
+// handler holds dependencies for UI HTTP handlers.
 type handler struct {
 	Deps
-	log logger.LoggerInterface
+	log   logger.LoggerInterface
+	creds *sharedui.CredentialHandler
 }
 
 func newHandler(d Deps, log logger.LoggerInterface) *handler {
-	return &handler{Deps: d, log: log}
+	h := &handler{Deps: d, log: log}
+	h.creds = sharedui.NewCredentialHandler(
+		d.Credentials, log, d.EndpointURL, d.Region, d.AccountID,
+		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
+			h.decorateSharedPage(cp.Page)
+			h.render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})
+		},
+	)
+	return h
 }
 
 func (h *handler) routes(mux *http.ServeMux) {
@@ -130,35 +136,45 @@ func (h *handler) routes(mux *http.ServeMux) {
 		h.sessionRoutes(mux)
 	}
 	h.keyRoutes(mux)
-	h.credentialRoutes(mux)
-	mux.HandleFunc("GET /metrics", h.handleMetrics)
-	mux.HandleFunc("GET /api/metrics", h.handleAPIMetrics)
+	h.creds.RegisterRoutes(mux)
+	sharedui.MetricRoutes(mux, h.MetricsEnabled, prometheus.DefaultGatherer, "openssm_",
+		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
+			h.decorateSharedPage(mp.Page)
+			h.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
+		})
 }
 
-// page is the data passed to every template.
+// decorateSharedPage fills the service identity and metrics flag on a page
+// built by the shared credentials/metrics handlers.
+func (h *handler) decorateSharedPage(p *sharedui.Page) {
+	p.Base = sharedui.Base{ServiceName: "OpenSSM", NavLinks: navLinks}
+	p.MetricsEnabled = h.MetricsEnabled
+}
+
+// page is the data passed to every template. The shared credentials and
+// metrics pages carry their own payload alongside the shared base page;
+// embedding *Page would conflict, so the shared pages are held by pointer
+// and the layout reads the outermost embedded fields.
 type page struct {
-	Title          string
-	Nav            string
-	Error          string
-	Success        string
-	MetricsEnabled bool
-	CLIEnvVars     string
-	// Refresh, when > 0, reloads the page every N seconds (live status pages).
-	Refresh int
-	Data    any
+	*sharedui.Page
+	*sharedui.CredentialsPage
+	*sharedui.MetricPage
 }
 
+// newPage returns a page with the flash messages and CLI env vars filled
+// from the request.
 func (h *handler) newPage(r *http.Request, title, nav string, data any) *page {
-	return &page{
-		Title:          title,
-		Nav:            nav,
-		Error:          r.URL.Query().Get("error"),
-		Success:        r.URL.Query().Get("success"),
+	return &page{Page: &sharedui.Page{
+		Base:   sharedui.Base{ServiceName: "OpenSSM", NavLinks: navLinks},
+		Title:  title,
+		Nav:    nav,
+		Error:  r.URL.Query().Get("error"),
+		Success: r.URL.Query().Get("success"),
 		MetricsEnabled: h.MetricsEnabled,
 		CLIEnvVars: fmt.Sprintf("export AWS_ENDPOINT_URL=%q\nexport AWS_DEFAULT_REGION=%q",
 			h.EndpointURL, h.Region),
 		Data: data,
-	}
+	}}
 }
 
 func (h *handler) render(w http.ResponseWriter, name string, p *page) {
@@ -193,11 +209,11 @@ func errorMessage(err error) string {
 
 func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(data)
+	sharedui.WriteJSON(w, data)
 }
 
 func writeJSONError(w http.ResponseWriter, msg string, code int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	sharedui.WriteJSON(w, map[string]string{"error": msg})
 }

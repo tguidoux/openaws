@@ -26,7 +26,7 @@ type MetricFamily struct {
 
 // MetricPage is the data for the shared metrics template.
 type MetricPage struct {
-	Page
+	*Page
 	Families []MetricFamily
 }
 
@@ -98,8 +98,9 @@ func MetricRoutes(mux *http.ServeMux, metricsEnabled bool, gatherer prometheus.G
 		return
 	}
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		p := &Page{Title: "Metrics", Nav: "metrics", MetricsEnabled: true}
 		render(w, &MetricPage{
-			Page:     Page{Title: "Metrics", Nav: "metrics", MetricsEnabled: true},
+			Page:     p,
 			Families: CollectMetricFamilies(gatherer, prefix),
 		})
 	})

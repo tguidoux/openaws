@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	tlsconfig "github.com/tguidoux/openaws/apps/go/ssm/server/tls"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 )
 
