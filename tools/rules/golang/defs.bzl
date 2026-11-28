@@ -209,6 +209,7 @@ def openaws_go_image(name, binary, image_tags, tars = [], base = None, entrypoin
         name = "{}_base_img_load_docker".format(name),
         image = name + "_base_img",
         repo_tags = image_tags,
+        visibility = ["//visibility:public"],
     )
 
     # Transition the image to the platform we're building for
@@ -222,10 +223,12 @@ def openaws_go_image(name, binary, image_tags, tars = [], base = None, entrypoin
     )
 
     # Create a load target for the platform transition image
+    # Public so docker_compose stacks (apps/docker_compose/*) can load it.
     oci_load(
         name = "{}_platform_transition_load_docker".format(name),
         image = ":{}_platform_transition".format(name),
         repo_tags = image_tags,
+        visibility = ["//visibility:public"],
     )
 
     multi_arch(

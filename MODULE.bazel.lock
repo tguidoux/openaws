@@ -242,6 +242,33 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
+    "//tools/rules/docker_compose:extensions.bzl%docker_compose": {
+      "os:osx,arch:aarch64": {
+        "bzlTransitiveDigest": "kvJwJ8adkz+nxBtdFb3oHYAV7Da22crX9o4URvGIVNI=",
+        "usagesDigest": "6TF7R4K8YNv7XQdaztVVFlRPdrBwCs4yApdzvT2QnKA=",
+        "recordedInputs": [],
+        "generatedRepoSpecs": {
+          "openaws__download_docker_compose_0_darwin_arm64": {
+            "repoRuleId": "@@//tools/rules/docker_compose/toolchains/docker_compose:toolchain.bzl%docker_compose_download",
+            "attributes": {
+              "version": "2.35.1",
+              "os": "darwin",
+              "arch": "arm64"
+            }
+          },
+          "docker_compose_toolchains": {
+            "repoRuleId": "@@//tools/rules/docker_compose:toolchains.bzl%docker_compose_toolchains",
+            "attributes": {
+              "docker_compose_repos": [
+                "openaws__download_docker_compose_0_darwin_arm64"
+              ],
+              "os": "darwin",
+              "arch": "arm64"
+            }
+          }
+        }
+      }
+    },
     "@@protobuf+//python/dist:system_python.bzl%system_python_extension": {
       "general": {
         "bzlTransitiveDigest": "qh0n9IrXU/xS94wxKQrG1J63zrLkA1Wy2Y3BQxptPcI=",

@@ -58,6 +58,7 @@ Every service is deployed the same way:
 | Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
 | Helm + console | add `--set global.openaws.token.value=$(openssl rand -hex 32) --set console.enabled=true --set global.openaws.consoleEnabled=true`: every enabled service registers with the console |
 | Compose + console | `OPENAWS_TOKEN=$(openssl rand -hex 32) docker compose -f examples/openaws/docker-compose.yml up` |
+| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs and ssm images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
 
 Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
 `secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
@@ -81,6 +82,8 @@ docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ## Development
 
 ```bash
+bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm from local code (http://localhost:9320)
+bazel run //apps/docker_compose/openaws:stack.down  # tear it down
 bazel build //...        # build everything
 bazel test //...         # all tests (nogo static analysis runs automatically)
 bazel run //:gazelle     # regenerate BUILD files after adding Go files
