@@ -77,9 +77,14 @@ if [[ "${BOOT:-0}" == "1" ]]; then
     (cd "$root" && bazel build "//apps/go/$s/server:$s-server" >/dev/null 2>&1)
     bin=$(cd "$root" && bazel cquery --output=files "//apps/go/$s/server:$s-server" 2>/dev/null | head -1)
     port=$(awk '/^server:/{f=1} f&&/port:/{print $2;exit}' "$tmp/config.yaml")
-    (cd "$tmp" && env CONFIG_PATH="$tmp/config.yaml" "${s^^}__SERVERSECRET=x" "$root/$bin" >"$tmp/log" 2>&1 & echo $! >"$tmp/pid")
+    # Start the server directly (not in a subshell) so $! is the server PID.
+    pushd "$tmp" >/dev/null
+    env CONFIG_PATH="$tmp/config.yaml" "${s^^}__SERVERSECRET=x" "$root/$bin" >"$tmp/log" 2>&1 &
+    pid=$!
+    popd >/dev/null
     ok=0; for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$port/" && { ok=1; break; }; sleep 0.5; done
-    kill "$(cat "$tmp/pid")" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
     [[ $ok == 1 ]] || { cat "$tmp/log"; fail "$s did not start with the chart-rendered config"; }
     rm -rf "$tmp"
   done
