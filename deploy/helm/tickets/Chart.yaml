@@ -1,0 +1,20 @@
+apiVersion: v2
+name: tickets
+description: OpenTickets - a self-hosted AWS-compatible Linear-style issue tracking (workspaces, teams, issues, projects, cycles) with an AWS-style API server
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+keywords:
+  - tickets
+  - aws
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+annotations:
+  category: DeveloperTools
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

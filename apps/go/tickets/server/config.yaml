@@ -1,0 +1,41 @@
+server:
+  host: "0.0.0.0"
+  port: 9340
+
+tickets:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9340"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Credential store: "memory" or "sqlite" (sqlite needs persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/tickets.db"
+  # Server secret, injected as the TICKETS__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9341
+
+metrics:
+  enabled: true
+  port: 9342
+
+environment: "local"
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"

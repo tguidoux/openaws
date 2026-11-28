@@ -47,3 +47,9 @@ sqs:
   enabled: false
   secret:
     serverSecret: ""
+
+tickets:
+  # -- Install the tickets service
+  enabled: false
+  secret:
+    serverSecret: ""

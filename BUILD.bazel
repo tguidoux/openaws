@@ -21,6 +21,7 @@ filegroup(
     ]) + [
         "//apps/go/sqs/server:service_files",
         "//apps/go/ssm/server:service_files",
+        "//apps/go/tickets/server:service_files",
     ],
     visibility = ["//tools/services:__subpackages__"],
 )

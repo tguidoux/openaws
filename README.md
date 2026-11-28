@@ -16,6 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+| **tickets** | Linear-style issue tracking (workspaces, teams, issues, projects, cycles) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9340 / 9341 / 9342 | [docs/tickets](docs/tickets/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
