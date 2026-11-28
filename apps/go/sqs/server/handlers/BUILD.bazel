@@ -1,0 +1,30 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "actions_batch.go",
+        "actions_dlq.go",
+        "actions_message.go",
+        "actions_permissions.go",
+        "actions_queue.go",
+        "actions_tags.go",
+        "adapter_json.go",
+        "adapter_query.go",
+        "handler.go",
+        "helpers.go",
+        "marshal.go",
+        "message_builder.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/handlers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/sqs/server/metrics:go_default_library",
+        "//apps/go/sqs/server/protocol:go_default_library",
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/sqs/queue:go_default_library",
+        "//pkgs/v1/sqs/queue/dlq:go_default_library",
+        "//pkgs/v1/sqs/queue/types:go_default_library",
+    ],
+)

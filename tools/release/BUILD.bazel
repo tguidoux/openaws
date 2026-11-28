@@ -1,0 +1,20 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_library", "openaws_go_test")
+
+openaws_go_binary(
+    name = "release",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/openaws/tools/release",
+    visibility = ["//visibility:private"],
+)
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["main_test.go"],
+    embed = [":go_default_library"],
+)

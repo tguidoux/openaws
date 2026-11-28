@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "arn.go",
+        "caller.go",
+        "errors.go",
+        "types.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/ssm/types",
+    visibility = ["//visibility:public"],
+)

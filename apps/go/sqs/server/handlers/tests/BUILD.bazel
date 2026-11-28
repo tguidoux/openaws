@@ -1,0 +1,22 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_test")
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = [
+        "bench_test.go",
+        "fifo_dlq_autocreate_test.go",
+        "handlers_test.go",
+        "move_task_test.go",
+    ],
+    deps = [
+        "//apps/go/sqs/server/handlers:go_default_library",
+        "//apps/go/sqs/server/protocol:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/sqs/queue:go_default_library",
+        "//pkgs/v1/sqs/queue/store:go_default_library",
+        "//pkgs/v1/sqs/queue/store/memory:go_default_library",
+        "//pkgs/v1/sqs/queue/types:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

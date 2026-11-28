@@ -1,0 +1,94 @@
+server:
+  host: "0.0.0.0"
+  port: 9324
+  # tls:
+  #   enabled: false
+  #   certFile: "/path/to/cert.pem"
+  #   keyFile: "/path/to/key.pem"
+
+sqs:
+  nodeAddress: "localhost:9324"
+  accountId: "123456789012"
+  region: "us-east-1"
+  storageType: "sqlite"  # Use "memory", "sqlite", or "badger"
+  sqlitePath: "/tmp/opensqs.db"  # Uncomment and set storageType to "sqlite" for SQLite persistence
+  # badgerPath: "/data/badger"      # Uncomment and set storageType to "badger" for BadgerDB persistence
+  strictLimits: true
+  # Server secret for signing receipt handles.
+  # For local development only. In production, set via the SQS__SERVERSECRET
+  # environment variable or mount a Kubernetes Secret.
+  # Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+  # tls:
+  #   enabled: false
+  #   certFile: "/path/to/cert.pem"
+  #   keyFile: "/path/to/key.pem"
+
+ui:
+  enabled: true
+  port: 9325
+  # tls:
+  #   enabled: false
+  #   certFile: "/path/to/cert.pem"
+  #   keyFile: "/path/to/key.pem"
+
+metrics:
+  enabled: true
+  port: 9326
+  # tls:
+  #   enabled: false
+  #   certFile: "/path/to/cert.pem"
+  #   keyFile: "/path/to/key.pem"
+
+environment: "local"
+
+# Structured HTTP request logging (method, path, status, duration, request ID)
+requestLogging:
+  enabled: false
+
+# Rate limiting (token bucket algorithm)
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perQueue: false
+
+# Credential-based request authentication.
+# When enabled (default), SQS API requests must include a valid
+# AccessKeyId and SecretAccessKey created via the Credentials UI.
+# Set to false to allow unauthenticated requests.
+auth:
+  enabled: true
+  # Optional: pre-seed the credential store with existing AWS-style
+  # credentials at startup. Useful when you already have credentials
+  # from an external identity provider and want to use the same AWS
+  # profile against OpenSQS with auth enabled from the first boot.
+  # If a credential with the same accessKeyId already exists,
+  # startup will fail with an error.
+  # initialCredentials:
+  #   - label: "my-aws-profile"
+  #     accessKeyId: "AKIA..."
+  #     secretAccessKey: "..."
+  #     # region: "us-east-1"        # optional, defaults to sqs.region
+  #     # accountId: "123456789012"  # optional, defaults to sqs.accountId
+
+# Optional: queues created at startup
+queues:
+  autoCreate: false
+  startup:
+    - name: "orders"
+      attributes:
+        visibilityTimeout: 60
+        receiveMessageWaitTimeSeconds: 5
+    - name: "notifications"
+    - name: "dead-letter.fifo"
+      attributes:
+        fifoQueue: true
+        contentBasedDeduplication: true
+        visibilityTimeout: 120

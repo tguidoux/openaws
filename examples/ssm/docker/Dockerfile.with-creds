@@ -1,0 +1,20 @@
+# OpenSSM Docker image — pre-seeded credentials
+#
+# Usage:
+#   docker build -f examples/ssm/docker/Dockerfile.with-creds -t openssm-with-creds examples/ssm/docker
+#   docker run -p 9330:9330 -p 9331:9331 -p 9332:9332 openssm-with-creds
+#
+# Ports:
+#   9330 — SSM API, agent API and Session Manager data channels
+#   9331 — Web UI
+#   9332 — Prometheus metrics
+#
+# See: examples/ssm/README.md
+
+FROM ghcr.io/tguidoux/openaws/ssm-server:latest
+
+COPY config.with-creds.yaml /etc/openssm/config.yaml
+
+ENV CONFIG_PATH=/etc/openssm/config.yaml
+
+EXPOSE 9330 9331 9332

@@ -1,0 +1,24 @@
+# Docker Compose — OpenSSM with no authentication
+#
+# Usage:
+#   docker compose -f examples/ssm/docker-compose/docker-compose.no-auth.yml up
+#
+# Endpoints:
+#   SSM API:  http://localhost:9330
+#   Web UI:   http://localhost:9331
+#   Metrics:  http://localhost:9332/metrics
+#
+# See: examples/ssm/README.md
+
+services:
+  openssm:
+    image: ghcr.io/tguidoux/openaws/ssm-server:latest
+    ports:
+      - "9330:9330"  # SSM API + agent API + Session Manager
+      - "9331:9331"  # Web UI
+      - "9332:9332"  # Metrics
+    volumes:
+      - ./config.no-auth.yaml:/etc/openssm/config.yaml:ro
+    environment:
+      - CONFIG_PATH=/etc/openssm/config.yaml
+    restart: unless-stopped

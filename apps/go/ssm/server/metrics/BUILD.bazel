@@ -1,0 +1,16 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "metrics.go",
+        "server.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/ssm/server/metrics",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/ssm/server/serverbase:go_default_library",
+        "@com_github_prometheus_client_golang//prometheus:go_default_library",
+        "@com_github_prometheus_client_golang//prometheus/promhttp:go_default_library",
+    ],
+)

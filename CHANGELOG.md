@@ -1,0 +1,121 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+Each service is versioned independently and released with tags of the form `<service>/vX.Y.Z`.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+- Imported [tguidoux/openssm](https://github.com/tguidoux/openssm) and [tguidoux/opensqs](https://github.com/tguidoux/opensqs)
+  into the openaws monorepo. Go module is now `github.com/tguidoux/openaws`; images are published as
+  `ghcr.io/tguidoux/openaws/<service>-server`.
+
+## ssm (history from tguidoux/openssm)
+
+### [Unreleased]
+
+### [0.1.1] - 2026-11-25
+
+#### Fixed
+- Server container image crashed on start because it looked for `/apps/go/server/config.yaml`; it now
+  falls back to the config bundled next to the executable.
+
+### [0.1.0] - 2026-11-25
+
+#### Added
+- **Parameter Store**: `PutParameter`, `GetParameter`, `GetParameters`, `GetParametersByPath`,
+  `DescribeParameters`, `GetParameterHistory`, `DeleteParameter`, `DeleteParameters`,
+  `LabelParameterVersion`, `UnlabelParameterVersion`; `String`/`StringList`/`SecureString`, hierarchies,
+  versions, labels, tiers (incl. Intelligent-Tiering), `AllowedPattern`, data types, policies, tags.
+- **Local KMS** for SecureString values (AES-256-GCM envelope encryption, `alias/aws/ssm`, customer keys).
+- **Documents**: `CreateDocument`, `UpdateDocument`, `GetDocument`, `DescribeDocument`, `ListDocuments`,
+  `ListDocumentVersions`, `UpdateDocumentDefaultVersion`, `DeleteDocument`; built-in `AWS-*` documents.
+- **Managed instances**: hybrid activations, `DescribeInstanceInformation`, `DeregisterManagedInstance`.
+- **Run Command**: `SendCommand` (instance IDs or tags), `ListCommands`, `ListCommandInvocations`,
+  `GetCommandInvocation`, `CancelCommand`, delivery/execution timeouts.
+- **Session Manager**: `StartSession`, `ResumeSession`, `TerminateSession`, `DescribeSessions`, compatible with
+  the official `session-manager-plugin`.
+- **openssm-agent**: registration, heartbeats, shell/PowerShell commands, PTY sessions.
+- Tags for `Parameter`, `Document` and `ManagedInstance`.
+- Memory, SQLite and BadgerDB storage behind a shared transactional kv layer.
+- SigV4 authentication (`ssm` service), per-action or global rate limiting, Prometheus metrics, Web UI.
+- `SECTION__KEY` environment overrides in the config loader.
+- Helm chart with optional agent DaemonSet; Docker, Compose and Kubernetes examples.
+
+[Unreleased]: https://github.com/tguidoux/openssm/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/tguidoux/openssm/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/tguidoux/openssm/releases/tag/v0.1.0
+
+## sqs (history from tguidoux/opensqs)
+
+### [Unreleased]
+
+#### Added
+- Open-source repository preparation: LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY policy
+- GitHub Issue templates (bug report, feature request)
+- GitHub Pull Request template
+- Dependabot configuration for dependency updates
+- CODEOWNERS file for automated review requests
+- `.editorconfig` for consistent editor formatting
+- `.golangci.yml` for Go linting configuration
+- Release workflow with tag-triggered builds and container image publishing
+
+### [v0.0.7] - 2025-01-15
+
+#### Added
+- Helm chart for Kubernetes deployment (v0.0.7)
+- Multi-arch container images (arm64/amd64) with distroless base
+- Health check server on port 8001 for non-local environments
+- Graceful shutdown with in-flight message handling
+- Prometheus metrics endpoint
+- Web UI for queue management (local environment)
+
+#### Changed
+- Improved request handler pipeline with middleware support
+- Enhanced configuration validation
+
+### [v0.0.6] - 2024-12-01
+
+#### Added
+- FIFO queue support with message group deduplication
+- Dead-letter queue (DLQ) support
+- Content-based deduplication
+- Visibility timeout management
+
+#### Changed
+- Refactored queue store interface for pluggable backends
+- Improved HMAC receipt handle signing
+
+### [v0.0.5] - 2024-11-01
+
+#### Added
+- JSON Protocol 1.0 support alongside Query Protocol
+- Queue attribute management (get/set attributes)
+- Message purge operation
+- Rate limiting with `golang.org/x/time`
+
+#### Changed
+- Migrated to custom `opensqs_go_*` Bazel rules
+- Enhanced structured logging throughout
+
+### [v0.0.4] - 2024-10-01
+
+#### Added
+- SQS-compatible API with Query Protocol (XML, form-urlencoded)
+- In-memory message store with HMAC-signed receipt handles
+- Queue manager with lifecycle management (create, delete, list)
+- Standard queue operations: send, receive, delete, change visibility
+- Configurable message size, queue depth, and rate limits
+- Configuration loading from YAML with schema validation
+- Environment enum (LOCAL, STAGING, PROD)
+- Structured logging package
+
+### [v0.0.1] - 2024-09-01
+
+#### Added
+- Initial project structure with Bazel build system
+- RFC-001: OpenSQS Server design specification
+- Core shared packages: config, environment, logger

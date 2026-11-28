@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "message.go",
+        "stream.go",
+        "ws.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/ssm/ssmmessages",
+    visibility = ["//visibility:public"],
+    deps = ["@com_github_gorilla_websocket//:go_default_library"],
+)

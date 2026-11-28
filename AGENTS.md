@@ -1,0 +1,64 @@
+# AGENTS.md
+
+Guide for AI agents and human contributors working on the **openaws** monorepo: a collection of lightweight,
+self-hostable, AWS-API-compatible services that share code, build rules and deployment.
+
+Service-specific guides:
+
+| Service | Guide | Code |
+|---------|-------|------|
+| ssm (Parameter Store, KMS, Documents, Run Command, Session Manager) | [docs/ssm/AGENTS.md](docs/ssm/AGENTS.md) | `apps/go/ssm`, `pkgs/v1/ssm` |
+| sqs (Standard + FIFO queues, DLQ, redrive) | [docs/sqs/AGENTS.md](docs/sqs/AGENTS.md) | `apps/go/sqs`, `pkgs/v1/sqs` |
+
+Build-system details also live in `.github/copilot-instructions.md`.
+
+## Golden Rules
+
+1. **Search before writing.** Look at how the other service already solves the problem and reuse/copy its pattern.
+2. **Share, don't duplicate.** Code needed by more than one service belongs in `pkgs/v1/common` (libraries) — never
+   import one service's packages from another service.
+3. **Never create summary documents** of conversations, completed work, or code changes.
+4. **Use Bazel** for builds, tests and dependencies (`bazel test //...`).
+5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the AWS API reference.
+6. **Keep docs and agent instructions in sync** in the same change.
+
+## Layout
+
+```
+apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml, handlers/, ui/, ...)
+apps/go/ssm/agent/           # ssm-agent binary + image
+apps/go/sqs/playground/      # SQS SDK examples
+pkgs/v1/common/              # shared libraries: config, environment, id, logger
+pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*)
+tools/                       # openaws_go_* Bazel macros, release tool, CI helpers
+deploy/helm/<svc>/           # Helm chart per service
+examples/<svc>/              # Docker, Compose, Kubernetes, CLI examples
+docs/<svc>/                  # service docs (architecture, api-reference, configuration, protocol, ...)
+```
+
+## Conventions shared by every service
+
+- Go module `github.com/tguidoux/openaws`; Bazel macros `openaws_go_library`, `openaws_go_binary`,
+  `openaws_go_test`, `openaws_go_image` from `//tools/rules/golang:defs.bzl`.
+- Binaries `<svc>-server`, images `ghcr.io/tguidoux/openaws/<svc>-server`, release tags `<svc>/vX.Y.Z`.
+- Each server: `main.go`, `config.go` + `config.yaml` (loaded through `pkgs/v1/common/config`, `SECTION__KEY`
+  env overrides), health server, Prometheus metrics server, SigV4 auth middleware, optional TLS, Web UI.
+- Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
+
+## Adding a new service
+
+Mirror an existing service:
+1. `apps/go/<svc>/server` (copy the structure of `apps/go/sqs/server`).
+2. Domain code in `pkgs/v1/<svc>/...`; reuse `pkgs/v1/common/*`.
+3. Helm chart `deploy/helm/<svc>`, docs `docs/<svc>`, examples `examples/<svc>`.
+4. Register the image in the release tooling and add the service to `README.md`.
+
+## Documentation Maintenance
+
+| File | Update when |
+|------|-------------|
+| `AGENTS.md`, `.github/copilot-instructions.md` | Monorepo layout, shared conventions, build system change |
+| `docs/<svc>/AGENTS.md` | Service layout, patterns, common tasks change |
+| `docs/<svc>/*` | Service API, configuration, architecture, protocol change |
+| `README.md` | Services, features, quickstart change |
+| `CHANGELOG.md` | Any user-facing change |
