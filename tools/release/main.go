@@ -393,9 +393,11 @@ func main() {
 
 	tag := rel.tag(f.version)
 
-	// Check if tag already exists
-	if tagExists(tag) {
-		fail("Tag %s already exists!", tag)
+	// Check if tag already exists. With --skip-tag an existing tag is allowed,
+	// so a release interrupted after tagging (e.g. a failed image push) can be
+	// resumed: release --service X vX.Y.Z --skip-tag
+	if tagExists(tag) && !f.skipTag {
+		fail("Tag %s already exists! (use --skip-tag to resume an interrupted release)", tag)
 	}
 
 	strippedVersion := strings.TrimPrefix(f.version, "v")
