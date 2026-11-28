@@ -48,3 +48,14 @@ openaws_go_image(
     image_tags = ["sqs-server:latest"],
     registry = "ghcr.io/tguidoux/openaws",
 )
+
+# Read by the service conformance check (//tools/services).
+filegroup(
+    name = "service_files",
+    srcs = [
+        "BUILD.bazel",
+        "config.yaml",
+        "main.go",
+    ],
+    visibility = ["//:__pkg__"],
+)

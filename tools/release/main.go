@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/tguidoux/openaws/tools/services"
 )
 
 // isTTY returns true if stdout is a terminal (not piped or redirected).
@@ -62,10 +64,9 @@ func fail(format string, args ...any) {
 // ─── Configuration ───────────────────────────────────────────────────────────
 
 const (
-	ghcrRepo      = "ghcr.io/tguidoux/openaws/ssm-server"
-	remoteName    = "origin"
-	chartFilePath = "deploy/helm/ssm/Chart.yaml"
-	versionRegex  = `^v[0-9]+\.[0-9]+\.[0-9]+$`
+	registry     = "ghcr.io/tguidoux/openaws"
+	remoteName   = "origin"
+	versionRegex = `^v[0-9]+\.[0-9]+\.[0-9]+$`
 )
 
 // releaseImage is an OCI image pushed on every release.
@@ -74,14 +75,35 @@ type releaseImage struct {
 	target string
 }
 
-var releaseImages = []releaseImage{
-	{repo: ghcrRepo, target: "//apps/go/ssm/server:ssm_server_image_push"},
-	{repo: "ghcr.io/tguidoux/openaws/ssm-agent", target: "//apps/go/ssm/agent:ssm_agent_image_push"},
+// release describes what is released for one service (derived from services.yaml).
+type release struct {
+	service   string
+	tagPrefix string
+	chartFile string
+	chartDir  string
+	images    []releaseImage
 }
+
+func newRelease(s services.Service) release {
+	r := release{
+		service:   s.Name,
+		tagPrefix: s.TagPrefix(),
+		chartDir:  s.ChartDir(),
+		chartFile: filepath.Join(s.ChartDir(), "Chart.yaml"),
+	}
+	for _, img := range s.Images {
+		r.images = append(r.images, releaseImage{repo: registry + "/" + img.Name, target: img.Target + "_push"})
+	}
+	return r
+}
+
+// tag returns the git tag for a version, e.g. "sqs/v1.2.3".
+func (r release) tag(version string) string { return r.tagPrefix + version }
 
 // ─── Flags ───────────────────────────────────────────────────────────────────
 
 type flags struct {
+	service     string
 	version     string
 	skipImage   bool
 	skipTag     bool
@@ -108,6 +130,12 @@ func parseFlags(args []string) flags {
 			f.draft = true
 		case "--pre-release":
 			f.preRelease = true
+		case "--service":
+			if i+1 >= len(args) {
+				fail("--service requires a value")
+			}
+			i++
+			f.service = args[i]
 		case "-h", "--help":
 			printUsage()
 			os.Exit(0)
@@ -128,12 +156,17 @@ func parseFlags(args []string) flags {
 }
 
 func printUsage() {
-	fmt.Print(`Usage: release [VERSION] [OPTIONS]
+	fmt.Print(`Usage: release --service NAME [VERSION] [OPTIONS]
+
+Releases one openaws service (see services.yaml): bumps deploy/helm/NAME/Chart.yaml,
+tags NAME/VERSION, pushes the service images and creates a GitHub Release.
 
 Arguments:
-  VERSION                 Semantic version (e.g., v1.0.0). If omitted, auto-increments patch.
+  VERSION                 Semantic version (e.g., v1.0.0). If omitted, auto-increments patch
+                          from the latest NAME/v* tag.
 
 Options:
+  --service NAME          Service to release (required), e.g. ssm or sqs
   --skip-image            Skip Bazel image build and push
   --skip-tag              Skip git tag creation and push
   --skip-release          Skip GitHub Release creation
@@ -143,12 +176,11 @@ Options:
   -h, --help              Show this help message
 
 Examples:
-  release                        # Auto-increment: v0.1.0 → v0.1.1
-  release v1.0.0                 # Release v1.0.0
-  release v2.0.0 --skip-image    # Tag v2.0.0, skip image push
-  release --dry-run              # Preview what would happen
-  release v0.9.0 --pre-release   # Create a pre-release
-  release v1.0.0 --draft         # Create a draft release
+  release --service sqs                       # Auto-increment: sqs/v0.1.0 → sqs/v0.1.1
+  release --service sqs v1.0.0                # Release sqs/v1.0.0
+  release --service ssm v2.0.0 --skip-image   # Tag ssm/v2.0.0, skip image push
+  release --service sqs --dry-run             # Preview what would happen
+  release --service sqs v0.9.0 --pre-release  # Create a pre-release
 `)
 }
 
@@ -187,20 +219,32 @@ func getRepoRoot() string {
 	return output
 }
 
-func getLatestTag() string {
+// latestVersion returns the highest released version of a service (e.g. "v1.2.3"
+// for tag "sqs/v1.2.3"), falling back to the Helm chart version.
+func latestVersion(r release) string {
 	// Use --sort=-v:refname to get the highest semver tag, regardless of commit position
-	output, err := runCommand("git", "tag", "--sort=-v:refname")
-	if err == nil && output != "" {
-		lines := strings.Split(output, "\n")
-		return lines[0]
+	output, err := runCommand("git", "tag", "--list", r.tagPrefix+"v*", "--sort=-v:refname")
+	if v := versionFromTags(r, output); err == nil && v != "" {
+		return v
 	}
 
 	// No git tags — fall back to Helm chart version
-	chartVer := getChartVersion()
+	chartVer := getChartVersion(r)
 	if chartVer != "" {
 		return "v" + chartVer
 	}
 	return "v0.1.0"
+}
+
+// versionFromTags returns the first valid version in a newline-separated tag list.
+func versionFromTags(r release, tags string) string {
+	for _, t := range strings.Split(tags, "\n") {
+		v := strings.TrimPrefix(strings.TrimSpace(t), r.tagPrefix)
+		if regexp.MustCompile(versionRegex).MatchString(v) {
+			return v
+		}
+	}
+	return ""
 }
 
 func bumpPatchVersion(version string) string {
@@ -217,9 +261,9 @@ func bumpPatchVersion(version string) string {
 	return fmt.Sprintf("v%s.%s.%d", parts[0], parts[1], patch)
 }
 
-func getChartVersion() string {
+func getChartVersion(r release) string {
 	repoRoot := getRepoRoot()
-	chartPath := filepath.Join(repoRoot, chartFilePath)
+	chartPath := filepath.Join(repoRoot, r.chartFile)
 
 	file, err := os.Open(chartPath)
 	if err != nil {
@@ -242,9 +286,9 @@ func getChartVersion() string {
 	return ""
 }
 
-func updateChartVersion(version string, dryRun bool) {
+func updateChartVersion(r release, version string, dryRun bool) {
 	repoRoot := getRepoRoot()
-	chartPath := filepath.Join(repoRoot, chartFilePath)
+	chartPath := filepath.Join(repoRoot, r.chartFile)
 	stripped := strings.TrimPrefix(version, "v")
 
 	if dryRun {
@@ -292,6 +336,21 @@ func main() {
 		fail("Failed to change to repo root: %v", err)
 	}
 
+	if f.service == "" {
+		printUsage()
+		fail("--service is required")
+	}
+	reg, err := services.Load(filepath.Join(repoRoot, services.RegistryFile))
+	if err != nil {
+		fail("%v", err)
+	}
+	svc, err := reg.Get(f.service)
+	if err != nil {
+		fail("%v", err)
+	}
+	rel := newRelease(svc)
+	info("Releasing service: %s%s%s", colorBold, rel.service, colorReset)
+
 	// ─── Preflight Checks ───────────────────────────────────────────────────
 	info("Running preflight checks...")
 
@@ -317,11 +376,12 @@ func main() {
 	// ─── Determine Version ──────────────────────────────────────────────────
 	// Capture the previous tag BEFORE creating the new one, so release notes
 	// cover the correct commit range.
-	previousTag := getLatestTag()
+	previousVersion := latestVersion(rel)
+	previousTag := rel.tag(previousVersion)
 
 	if f.version == "" {
-		f.version = bumpPatchVersion(previousTag)
-		info("No version specified. Auto-incrementing: %s → %s", previousTag, f.version)
+		f.version = bumpPatchVersion(previousVersion)
+		info("No version specified. Auto-incrementing: %s → %s", previousTag, rel.tag(f.version))
 	} else {
 		info("Using specified version: %s", f.version)
 	}
@@ -331,9 +391,11 @@ func main() {
 		fail("Invalid version format. Expected: v1.2.3 (semver with 'v' prefix)")
 	}
 
+	tag := rel.tag(f.version)
+
 	// Check if tag already exists
-	if tagExists(f.version) {
-		fail("Tag %s already exists!", f.version)
+	if tagExists(tag) {
+		fail("Tag %s already exists!", tag)
 	}
 
 	strippedVersion := strings.TrimPrefix(f.version, "v")
@@ -343,13 +405,13 @@ func main() {
 	fmt.Println()
 	info("%sStep 1: Update Helm Chart%s", colorBold, colorReset)
 
-	currentChartVersion := getChartVersion()
-	info("Current Chart.yaml: version=%s", currentChartVersion)
+	currentChartVersion := getChartVersion(rel)
+	info("Current %s: version=%s", rel.chartFile, currentChartVersion)
 
-	updateChartVersion(f.version, f.dryRun)
+	updateChartVersion(rel, f.version, f.dryRun)
 
 	if !f.dryRun {
-		if _, err := runCommand("git", "add", chartFilePath); err != nil {
+		if _, err := runCommand("git", "add", rel.chartFile); err != nil {
 			fail("Failed to stage Chart.yaml: %v", err)
 		}
 	}
@@ -358,7 +420,7 @@ func main() {
 	fmt.Println()
 	info("%sStep 2: Commit version bump%s", colorBold, colorReset)
 
-	commitMsg := fmt.Sprintf("release(%s): bump Helm chart to %s", f.version, strippedVersion)
+	commitMsg := fmt.Sprintf("release(%s): bump %s Helm chart to %s", tag, rel.service, strippedVersion)
 	if f.dryRun {
 		info("[dry-run] Would commit: %s", commitMsg)
 	} else if exec.Command("git", "diff", "--cached", "--quiet").Run() == nil {
@@ -378,18 +440,18 @@ func main() {
 		warn("Skipping git tag creation (--skip-tag)")
 	} else {
 		if f.dryRun {
-			info("[dry-run] Would create annotated tag: %s", f.version)
-			info("[dry-run] Would push tag %s to %s", f.version, remoteName)
+			info("[dry-run] Would create annotated tag: %s", tag)
+			info("[dry-run] Would push tag %s to %s", tag, remoteName)
 		} else {
-			if _, err := runCommand("git", "tag", "-a", f.version, "-m", "Release "+f.version); err != nil {
+			if _, err := runCommand("git", "tag", "-a", tag, "-m", "Release "+tag); err != nil {
 				fail("Failed to create tag: %v", err)
 			}
-			ok("Created annotated tag: %s", f.version)
+			ok("Created annotated tag: %s", tag)
 
-			if err := runCommandInteractive("git", "push", remoteName, f.version); err != nil {
+			if err := runCommandInteractive("git", "push", remoteName, tag); err != nil {
 				fail("Failed to push tag: %v", err)
 			}
-			ok("Pushed tag %s to %s", f.version, remoteName)
+			ok("Pushed tag %s to %s", tag, remoteName)
 		}
 	}
 
@@ -408,7 +470,7 @@ func main() {
 	if f.skipImage {
 		warn("Skipping image build and push (--skip-image)")
 	} else {
-		for _, img := range releaseImages {
+		for _, img := range rel.images {
 			if f.dryRun {
 				info("[dry-run] Would run: bazel run %s --stamp --embed_label=%s", img.target, f.version)
 				continue
@@ -431,7 +493,7 @@ func main() {
 		warn("Skipping GitHub Release creation (--skip-release)")
 	} else {
 		if f.dryRun {
-			info("[dry-run] Would create GitHub Release: %s", f.version)
+			info("[dry-run] Would create GitHub Release: %s", tag)
 			if f.draft {
 				info("[dry-run] Release would be created as a draft")
 			}
@@ -442,17 +504,20 @@ func main() {
 			// Generate release notes from commits since the previous tag.
 			// previousTag was captured before the new tag was created.
 			var releaseNotes string
-			if previousTag == "v0.0.0" {
-				releaseNotes, _ = runCommand("git", "log", "--pretty=format:- %s", "HEAD")
+			// Only commits touching this service (plus shared code) are listed.
+			paths := []string{"apps/go/" + rel.service, "pkgs/v1/" + rel.service, rel.chartDir, "pkgs/v1/common", "pkgs/v1/server"}
+			logArgs := []string{"log", "--pretty=format:- %s"}
+			if tagExists(previousTag) {
+				logArgs = append(logArgs, previousTag+"..HEAD")
 			} else {
-				releaseNotes, _ = runCommand("git", "log", "--pretty=format:- %s", previousTag+"..HEAD")
+				logArgs = append(logArgs, "HEAD")
 			}
+			releaseNotes, _ = runCommand("git", append(append(logArgs, "--"), paths...)...)
 
-			notes := fmt.Sprintf("## Changes\n\n%s\n\n## Docker Image\n\n```\ndocker pull %s:%s\n```\n\n## Helm\n\n```bash\nhelm install ssm deploy/helm/ssm \\\n  --set image.tag=%s\n```\n",
-				releaseNotes, ghcrRepo, f.version, f.version)
+			notes := releaseNotesBody(rel, f.version, releaseNotes)
 
-			ghArgs := []string{"release", "create", f.version,
-				"--title", "Release " + f.version,
+			ghArgs := []string{"release", "create", tag,
+				"--title", fmt.Sprintf("%s %s", rel.service, f.version),
 				"--notes", notes,
 				"--verify-tag",
 			}
@@ -466,19 +531,32 @@ func main() {
 			if err := runCommandInteractive("gh", ghArgs...); err != nil {
 				fail("Failed to create GitHub Release: %v", err)
 			}
-			ok("GitHub Release created: %s", f.version)
+			ok("GitHub Release created: %s", tag)
 		}
 	}
 
 	// ─── Summary ─────────────────────────────────────────────────────────────
 	fmt.Println()
 	fmt.Printf("%s%s════════════════════════════════════════════════════%s\n", colorGreen, colorBold, colorReset)
-	fmt.Printf("%s%s  🎉 Release %s completed successfully!%s\n", colorGreen, colorBold, f.version, colorReset)
+	fmt.Printf("%s%s  🎉 Release %s completed successfully!%s\n", colorGreen, colorBold, tag, colorReset)
 	fmt.Printf("%s%s════════════════════════════════════════════════════%s\n", colorGreen, colorBold, colorReset)
 	fmt.Println()
-	fmt.Printf("  %sGit Tag:%s        %s\n", colorBold, colorReset, f.version)
-	fmt.Printf("  %sImage:%s          %s:%s\n", colorBold, colorReset, ghcrRepo, f.version)
-	fmt.Printf("  %sImage (latest):%s %s:latest\n", colorBold, colorReset, ghcrRepo)
-	fmt.Printf("  %sHelm:%s           helm install ssm deploy/helm/ssm --set image.tag=%s\n", colorBold, colorReset, f.version)
+	fmt.Printf("  %sGit Tag:%s        %s\n", colorBold, colorReset, tag)
+	for _, img := range rel.images {
+		fmt.Printf("  %sImage:%s          %s:%s (and :latest)\n", colorBold, colorReset, img.repo, f.version)
+	}
+	fmt.Printf("  %sHelm:%s           helm install %s %s --set image.tag=%s\n", colorBold, colorReset, rel.service, rel.chartDir, f.version)
 	fmt.Println()
+}
+
+// releaseNotesBody renders the GitHub Release body for a service release.
+func releaseNotesBody(r release, version, changes string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Changes\n\n%s\n\n## Docker Images\n\n```\n", changes)
+	for _, img := range r.images {
+		fmt.Fprintf(&b, "docker pull %s:%s\n", img.repo, version)
+	}
+	fmt.Fprintf(&b, "```\n\n## Helm\n\n```bash\nhelm dependency build %s\nhelm install %s %s \\\n  --set image.tag=%s \\\n  --set secret.serverSecret=$(openssl rand -hex 32)\n```\n",
+		r.chartDir, r.service, r.chartDir, version)
+	return b.String()
 }

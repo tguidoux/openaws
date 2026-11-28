@@ -1,0 +1,143 @@
+package services
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+)
+
+// requiredFiles must exist for every service, relative to the repository root.
+func requiredFiles(s Service) []string {
+	return []string{
+		filepath.Join(s.ServerDir(), "BUILD.bazel"),
+		filepath.Join(s.ServerDir(), "main.go"),
+		filepath.Join(s.ServerDir(), "config.yaml"),
+		filepath.Join(s.ChartDir(), "Chart.yaml"),
+		filepath.Join(s.ChartDir(), "values.yaml"),
+		filepath.Join(s.ChartDir(), "templates", "all.yaml"),
+		filepath.Join(s.DocsDir(), "README.md"),
+		filepath.Join(s.DocsDir(), "configuration.md"),
+	}
+}
+
+type portsConfig struct {
+	Server  struct{ Port int } `yaml:"server"`
+	UI      struct{ Port int } `yaml:"ui"`
+	Metrics struct{ Port int } `yaml:"metrics"`
+}
+
+type chartValues struct {
+	Image struct {
+		Repository string `yaml:"repository"`
+	} `yaml:"image"`
+	Service struct {
+		Ports struct {
+			API     int `yaml:"api"`
+			UI      int `yaml:"ui"`
+			Metrics int `yaml:"metrics"`
+		} `yaml:"ports"`
+	} `yaml:"service"`
+	Config portsConfig `yaml:"config"`
+}
+
+type chartFile struct {
+	Name         string `yaml:"name"`
+	Dependencies []struct {
+		Name      string `yaml:"name"`
+		Condition string `yaml:"condition"`
+	} `yaml:"dependencies"`
+}
+
+// Check verifies that the repository at root follows the conventions for
+// every service in the registry. It returns one message per problem.
+func Check(root string, r *Registry, registry string) []string {
+	var problems []string
+	add := func(s Service, format string, args ...any) {
+		problems = append(problems, fmt.Sprintf("%s: %s", s.Name, fmt.Sprintf(format, args...)))
+	}
+
+	umbrella := chartFile{}
+	if err := readYAML(filepath.Join(root, "deploy", "helm", "openaws", "Chart.yaml"), &umbrella); err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	for _, s := range r.Services {
+		for _, f := range requiredFiles(s) {
+			if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+				add(s, "missing %s", f)
+			}
+		}
+
+		var cfg portsConfig
+		if err := readYAML(filepath.Join(root, s.ServerDir(), "config.yaml"), &cfg); err == nil {
+			checkPorts(s, "server config.yaml", cfg, add)
+		}
+
+		var chart chartFile
+		if err := readYAML(filepath.Join(root, s.ChartDir(), "Chart.yaml"), &chart); err == nil {
+			if chart.Name != s.Name {
+				add(s, "chart name is %q, want %q", chart.Name, s.Name)
+			}
+			if !hasDependency(chart, "openaws-common", "") {
+				add(s, "chart must depend on openaws-common")
+			}
+		}
+
+		var values chartValues
+		if err := readYAML(filepath.Join(root, s.ChartDir(), "values.yaml"), &values); err == nil {
+			checkPorts(s, "chart values config", values.Config, add)
+			p := values.Service.Ports
+			if p.API != s.Ports.API || p.UI != s.Ports.UI || p.Metrics != s.Ports.Metrics {
+				add(s, "chart service.ports %d/%d/%d do not match %s", p.API, p.UI, p.Metrics, registry)
+			}
+			want := "ghcr.io/tguidoux/openaws/" + s.ServerBinary()
+			if values.Image.Repository != want {
+				add(s, "chart image.repository is %q, want %q", values.Image.Repository, want)
+			}
+		}
+
+		if !hasDependency(umbrella, s.Name, s.Name+".enabled") {
+			add(s, "deploy/helm/openaws must depend on %s with condition %s.enabled", s.Name, s.Name)
+		}
+
+		build, err := os.ReadFile(filepath.Join(root, s.ServerDir(), "BUILD.bazel"))
+		if err == nil {
+			for _, want := range []string{`name = "` + s.ServerBinary() + `"`, `name = "` + s.Name + `_server_image"`} {
+				if !strings.Contains(string(build), want) {
+					add(s, "%s/BUILD.bazel must define %s", s.ServerDir(), want)
+				}
+			}
+		}
+	}
+	return problems
+}
+
+func checkPorts(s Service, where string, c portsConfig, add func(Service, string, ...any)) {
+	if c.Server.Port != s.Ports.API || c.UI.Port != s.Ports.UI || c.Metrics.Port != s.Ports.Metrics {
+		add(s, "%s ports %d/%d/%d do not match registry %d/%d/%d", where,
+			c.Server.Port, c.UI.Port, c.Metrics.Port, s.Ports.API, s.Ports.UI, s.Ports.Metrics)
+	}
+}
+
+func hasDependency(c chartFile, name, condition string) bool {
+	for _, d := range c.Dependencies {
+		if d.Name == name && (condition == "" || d.Condition == condition) {
+			return true
+		}
+	}
+	return false
+}
+
+func readYAML(path string, out any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if err := yaml.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("parsing %s: %w", path, err)
+	}
+	return nil
+}

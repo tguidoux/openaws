@@ -245,37 +245,39 @@ Before submitting your PR, verify:
 
 ## Releasing
 
-Releases are managed by the release tool at [`tools/release`](tools/release/main.go). It handles the full release flow: Helm chart version bump, git tag, OCI image build/push (multi-arch via Bazel), and GitHub Release creation.
+Each service is released on its own. The release tool at [`tools/release`](tools/release/main.go) reads
+[`services.yaml`](services.yaml) and handles the whole flow for one service: Helm chart version bump, a git tag
+`<service>/vX.Y.Z`, building and pushing the multi-arch OCI images with Bazel, and creating the GitHub Release.
 
 ### Creating a Release
 
 ```bash
-# Auto-increment patch version (e.g., v0.1.0 → v0.1.1)
-bazel run //tools/release:release
+# Auto-increment the patch version from the latest sqs/v* tag (e.g. sqs/v0.1.0 → sqs/v0.1.1)
+bazel run //tools/release:release -- --service sqs
 
 # Release a specific version
-bazel run //tools/release:release -- v1.0.0
+bazel run //tools/release:release -- --service ssm v1.0.0
 
 # Preview what would happen (no changes made)
-bazel run //tools/release:release -- --dry-run
+bazel run //tools/release:release -- --service sqs --dry-run
 
-# Create a pre-release
-bazel run //tools/release:release -- v0.9.0 --pre-release
-
-# Skip specific steps
-bazel run //tools/release:release -- v1.0.0 --skip-image
-bazel run //tools/release:release -- v1.0.0 --skip-tag --skip-release
+# Create a pre-release, or skip specific steps
+bazel run //tools/release:release -- --service sqs v0.9.0 --pre-release
+bazel run //tools/release:release -- --service sqs v1.0.0 --skip-image --skip-release
 ```
 
-Releases can also be triggered via the **Release** GitHub Actions workflow (manual dispatch with inputs for version, draft, pre-release, and skip flags).
+You can also run a release from the **Release** GitHub Actions workflow (manual dispatch). It takes the service, version,
+draft, pre-release and skip flags as inputs.
 
 ### Release Process
 
-1. The tool updates `deploy/helm/<svc>/Chart.yaml` (`version` and `appVersion`)
-2. Commits the version bump
-3. Creates an annotated git tag and pushes it
-4. Builds and pushes the multi-arch OCI image to GHCR via `bazel run //apps/go/server:openaws_server_image_push --stamp`
-5. Creates a GitHub Release with auto-generated notes from commits since the last tag
+1. The tool updates `deploy/helm/<service>/Chart.yaml` (`version` and `appVersion`).
+2. It commits the version bump.
+3. It creates the annotated git tag `<service>/vX.Y.Z` and pushes it.
+4. It builds and pushes every image listed for the service in `services.yaml` (`bazel run <target>_push --stamp`),
+   for example `ghcr.io/tguidoux/openaws/sqs-server`.
+5. It creates a GitHub Release with notes built from the commits that touched the service or shared code since the
+   previous tag.
 
 ### Updating the Changelog
 

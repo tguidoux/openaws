@@ -11,10 +11,12 @@ openaws_go_library(
     srcs = ["main.go"],
     importpath = "github.com/tguidoux/openaws/tools/release",
     visibility = ["//visibility:private"],
+    deps = ["//tools/services:go_default_library"],
 )
 
 openaws_go_test(
     name = "go_default_test",
     srcs = ["main_test.go"],
     embed = [":go_default_library"],
+    deps = ["//tools/services:go_default_library"],
 )

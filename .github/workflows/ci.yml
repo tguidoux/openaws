@@ -84,6 +84,57 @@ jobs:
           fi
 
   # ==============================================================================
+  # Every service in services.yaml must follow the openaws conventions, and each
+  # one must build (binary + image) the same way.
+  # ==============================================================================
+  services:
+    name: Service Registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Check conventions
+        run: bazel run //tools/services:check
+
+      - name: List services
+        id: list
+        run: echo "matrix=$(bazel run //tools/services:check -- matrix 2>/dev/null | tail -1)" >> "$GITHUB_OUTPUT"
+
+  build-service:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    needs: services
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.services.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Build server binary and image
+        run: bazel build //apps/go/${{ matrix.service }}/... //pkgs/v1/${{ matrix.service }}/...
+
+  # ==============================================================================
   # Execute affected test targets
   # ==============================================================================
   run-tests:

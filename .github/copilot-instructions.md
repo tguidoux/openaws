@@ -42,6 +42,8 @@ Use `//visibility:public` for shared libraries, `//visibility:private` for inter
 ## Service Patterns
 Go services: `apps/go/<svc>/server/{main.go,config.go,config.yaml,BUILD.bazel}`.
 Binary `<svc>-server`, image target `<svc>_server_image`, published to `ghcr.io/tguidoux/openaws/<svc>-server`.
+Every service is registered in `services.yaml`; `bazel run //tools/services:check` enforces the conventions, CI builds each
+service in a matrix, and `bazel run //tools/release -- --service <svc>` releases it (tag `<svc>/vX.Y.Z`).
 
 ## Configuration
 Environment-specific configuration in YAML files (config.yaml for local, values.{env}.yaml for deployments).

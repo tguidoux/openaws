@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/openaws/tools/services/check",
+    visibility = ["//visibility:private"],
+    deps = ["//tools/services:go_default_library"],
+)
+
+openaws_go_binary(
+    name = "check",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

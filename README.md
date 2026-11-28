@@ -73,7 +73,10 @@ bazel run //:gazelle     # regenerate BUILD files after adding Go files
 bazel run //:go.clean    # after changing go.mod
 ```
 
-Releases are per service: tags `<svc>/vX.Y.Z` publish `ghcr.io/tguidoux/openaws/<svc>-server`.
+Services are registered in [`services.yaml`](services.yaml). `bazel run //tools/services:check` checks that every
+service follows the shared conventions (layout, ports, chart, image), and CI builds each registered service in a matrix.
+Releases are per service: `bazel run //tools/release -- --service <svc>` creates the tag `<svc>/vX.Y.Z` and publishes
+`ghcr.io/tguidoux/openaws/<svc>-server`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
