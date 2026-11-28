@@ -1,0 +1,8 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["serverbase.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/serverbase",
+    visibility = ["//visibility:public"],
+)

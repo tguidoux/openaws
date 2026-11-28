@@ -1,0 +1,28 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "actions_commands.go",
+        "actions_documents.go",
+        "actions_parameters.go",
+        "actions_sessions.go",
+        "actions_tags.go",
+        "handler.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/ssm/server/handlers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/ssm/server/metrics:go_default_library",
+        "//apps/go/ssm/server/protocol:go_default_library",
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/ssm/commands:go_default_library",
+        "//pkgs/v1/ssm/documents:go_default_library",
+        "//pkgs/v1/ssm/instances:go_default_library",
+        "//pkgs/v1/ssm/parameters:go_default_library",
+        "//pkgs/v1/ssm/sessions:go_default_library",
+        "//pkgs/v1/ssm/tags:go_default_library",
+        "//pkgs/v1/ssm/types:go_default_library",
+    ],
+)

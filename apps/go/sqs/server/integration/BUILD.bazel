@@ -1,0 +1,28 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library", "openaws_go_test")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["test_helper.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/integration",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/sqs/server/handlers:go_default_library",
+        "//apps/go/sqs/server/middleware:go_default_library",
+        "//apps/go/sqs/server/protocol:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/sqs/queue:go_default_library",
+        "//pkgs/v1/sqs/queue/store:go_default_library",
+        "//pkgs/v1/sqs/queue/store/memory:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["integration_test.go"],
+    embed = [":go_default_library"],
+    deps = [
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

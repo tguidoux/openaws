@@ -1,0 +1,19 @@
+apiVersion: v2
+name: opensqs
+description: OpenSQS - A self-hosted Amazon SQS-compatible message queue server
+type: application
+version: "0.1.4"
+appVersion: "v0.1.4"
+keywords:
+  - sqs
+  - queue
+  - messaging
+  - aws
+  - message-broker
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: OpenSQS Team
+annotations:
+  category: Messaging

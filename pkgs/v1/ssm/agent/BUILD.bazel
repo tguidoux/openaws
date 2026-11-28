@@ -1,0 +1,71 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "agent.go",
+        "client.go",
+        "executor.go",
+        "platform.go",
+        "proc_unix.go",
+        "proc_windows.go",
+        "process_unix.go",
+        "process_windows.go",
+        "session.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/ssm/agent",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/ssm/agentproto:go_default_library",
+        "//pkgs/v1/ssm/ssmmessages:go_default_library",
+        "@com_github_gorilla_websocket//:go_default_library",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:android": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:ios": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:js": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:linux": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:osx": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "@com_github_creack_pty//:go_default_library",
+        ],
+        "//conditions:default": [],
+    }),
+)
