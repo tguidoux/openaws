@@ -251,6 +251,8 @@ func TestServiceUIIsProxiedWithRewrittenLinks(t *testing.T) {
 	assert.Contains(t, body, `href="https://aws.amazon.com/"`, "absolute URLs are untouched")
 	assert.Contains(t, body, `<meta name="openaws-base-path" content="/services/sqs">`)
 	assert.Contains(t, body, `openaws-console-bar`, "the console bar is injected")
+	assert.Contains(t, body, `<a href="/services/sqs/" class="nav-link active">`, "the console bar reuses the shared navbar markup")
+	assert.Contains(t, body, `data-theme-toggle`, "the console bar carries the shared theme toggle")
 
 	// Form posts are forwarded with the service origin (the service UI's CSRF
 	// check compares Origin with its own host) and redirects stay under the prefix.

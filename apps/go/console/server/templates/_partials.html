@@ -1,7 +1,7 @@
 {{define "created"}}
 {{if .Created}}
 <div class="card credential-created-card">
-    <h2>🔑 Access key created</h2>
+    <h2>Access key created</h2>
     <p class="warning-text">Copy the secret access key now. It is not stored by the console and will not be shown again.</p>
     <dl class="details">
         <dt>Label</dt><dd>{{.Created.Label}}</dd>
@@ -20,7 +20,7 @@ export AWS_DEFAULT_REGION={{.Created.Region}}</pre>
     <thead><tr><th>Service</th><th>Result</th></tr></thead>
     <tbody>
     {{range .Results}}
-    <tr><td>{{.Service}}</td><td>{{if .OK}}✅{{else}}⚠️{{end}} {{.Message}}</td></tr>
+    <tr><td>{{.Service}}</td><td>{{if .OK}}<span class="badge badge-success">OK</span>{{else}}<span class="badge badge-warning">Failed</span>{{end}} {{.Message}}</td></tr>
     {{end}}
     </tbody>
 </table>

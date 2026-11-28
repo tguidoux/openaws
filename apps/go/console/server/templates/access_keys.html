@@ -19,7 +19,7 @@ You can also manage keys without the UI with the <code>openaws</code> CLI or the
 {{range .Keys}}
 <div class="card">
     <h2>{{.Title}} <span class="badge badge-standard">{{.Service}}</span></h2>
-    {{if .Error}}<p class="muted">⚠️ {{.Error}}</p>{{end}}
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
     {{if .Keys}}
     <table class="table">
         <thead><tr><th>Label</th><th>Access key ID</th><th>Region</th><th>Created</th></tr></thead>

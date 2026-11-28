@@ -359,22 +359,27 @@ func (a *app) consoleBar(_ *http.Request, current string) string {
 	if name == "" {
 		name = "openaws"
 	}
-	var b strings.Builder
-	b.WriteString(`<div class="openaws-console-bar"><a class="openaws-console-home" href="/">` + template.HTMLEscapeString(name) + `</a>`)
-	for _, s := range a.views() {
-		if !s.HasUI {
-			continue
+	// The bar reuses the shared navbar markup, so it is identical to the
+	// console's own navbar; the shared stylesheet turns the service's navbar
+	// that follows it into a secondary tab bar.
+	link := func(href, text string, active bool) string {
+		cls := "nav-link"
+		if active {
+			cls += " active"
 		}
-		cls := ""
-		if s.Name == current {
-			cls = ` class="active"`
-		}
-		b.WriteString(`<a` + cls + ` href="` + servicePrefix + template.HTMLEscapeString(s.Name) + `/">` + template.HTMLEscapeString(s.Title) + `</a>`)
+		return `<a href="` + template.HTMLEscapeString(href) + `" class="` + cls + `">` + template.HTMLEscapeString(text) + `</a>`
 	}
-	b.WriteString(`<a href="/access-keys">Access keys</a></div>`)
-	b.WriteString(`<style>.openaws-console-bar{display:flex;gap:1rem;align-items:center;padding:.4rem 1.25rem;background:#0b0b18;border-bottom:1px solid #383856;font:600 .8rem system-ui,sans-serif}` +
-		`.openaws-console-bar a{color:#9999b5;text-decoration:none}.openaws-console-bar a.active,.openaws-console-bar a:hover{color:#fff}` +
-		`.openaws-console-bar .openaws-console-home{color:#4a9eff;margin-right:.5rem}</style>`)
+	var b strings.Builder
+	b.WriteString(`<nav class="navbar openaws-console-bar"><div class="nav-brand"><a href="/">` + template.HTMLEscapeString(name) + `</a></div><div class="nav-links">`)
+	b.WriteString(link("/", "Services", false))
+	for _, s := range a.views() {
+		if s.HasUI {
+			b.WriteString(link(servicePrefix+s.Name+"/", s.Title, s.Name == current))
+		}
+	}
+	b.WriteString(link("/access-keys", "Access keys", false))
+	b.WriteString(link("/settings", "Settings", false))
+	b.WriteString(`</div><div class="nav-actions">` + sharedui.ThemeToggle + `</div></nav>`)
 	return b.String()
 }
 

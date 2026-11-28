@@ -1,6 +1,6 @@
 {{define "content"}}
 {{with .Data}}
-<p><a href="/documents">← Documents</a></p>
+<a href="/documents" class="back-link">← Documents</a>
 <h1 class="mono">{{.Doc.Name}}</h1>
 
 {{if eq .Doc.Owner "Self"}}

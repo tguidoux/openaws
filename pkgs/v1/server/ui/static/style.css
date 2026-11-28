@@ -70,11 +70,13 @@ body {
 a {
     color: var(--link);
     text-decoration: none;
-    transition: color 0.15s;
+    transition: color 150ms ease-out;
 }
 
-a:hover {
-    color: var(--link-hover);
+@media (hover: hover) {
+    a:hover {
+        color: var(--link-hover);
+    }
 }
 
 /* ---- Navbar ---- */
@@ -111,12 +113,14 @@ a:hover {
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--text-muted);
-    transition: background 0.15s, color 0.15s;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
-.nav-link:hover {
-    background: var(--bg-input);
-    color: var(--text);
+@media (hover: hover) {
+    .nav-link:hover {
+        background: var(--bg-input);
+        color: var(--text);
+    }
 }
 
 .nav-actions {
@@ -161,21 +165,27 @@ h2 {
     text-decoration: none;
     line-height: 1.4;
     white-space: nowrap;
-    transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
+    transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
     -webkit-tap-highlight-color: transparent;
 }
 
-.btn:active {
-    transform: scale(0.97);
+.btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .btn {
+        transition: background-color 150ms ease-out, box-shadow 150ms ease-out, scale 150ms ease-out;
+    }
+    .btn:not(:disabled):active {
+        scale: 0.96;
+    }
 }
 
 .btn-primary {
     background: var(--primary);
     color: var(--primary-text);
-}
-.btn-primary:hover {
-    background: var(--primary-hover);
-    box-shadow: var(--shadow-hover);
 }
 
 .btn-secondary {
@@ -183,26 +193,34 @@ h2 {
     color: var(--text);
     border: 1px solid var(--border);
 }
-.btn-secondary:hover {
-    background: var(--border);
-}
 
 .btn-danger {
     background: var(--danger);
     color: #fff;
-}
-.btn-danger:hover {
-    background: var(--danger-hover);
-    box-shadow: var(--shadow-hover);
 }
 
 .btn-warning {
     background: var(--warning);
     color: #fff;
 }
-.btn-warning:hover {
-    background: var(--warning-hover);
-    box-shadow: var(--shadow-hover);
+
+@media (hover: hover) {
+    .btn-primary:not(:disabled):hover {
+        background: var(--primary-hover);
+        box-shadow: var(--shadow-hover);
+    }
+    .btn-secondary:not(:disabled):hover,
+    .btn-icon:not(:disabled):hover {
+        background: var(--border);
+    }
+    .btn-danger:not(:disabled):hover {
+        background: var(--danger-hover);
+        box-shadow: var(--shadow-hover);
+    }
+    .btn-warning:not(:disabled):hover {
+        background: var(--warning-hover);
+        box-shadow: var(--shadow-hover);
+    }
 }
 
 .btn-sm {
@@ -217,8 +235,11 @@ h2 {
     padding: 0.4rem 0.75rem;
     border-radius: 999px;
 }
-.btn-icon:hover {
-    background: var(--border);
+
+.btn-icon svg {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
 }
 
 /* ============================================================
@@ -286,13 +307,15 @@ h2 {
 .badge-standard { background: var(--badge-standard); }
 
 /* ---- Cards ---- */
+/* The ring replaces a decorative border; the transparent border keeps an edge
+   in forced-colors mode. Inner blocks are not evenly inset, so radii stay tokens. */
 .card {
     background: var(--bg-card);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: 12px;
     padding: 1.25rem;
     margin-bottom: 1rem;
-    box-shadow: var(--shadow);
+    box-shadow: 0 0 0 1px var(--border), var(--shadow);
 }
 
 /* ---- Grid ---- */
@@ -324,7 +347,7 @@ h2 {
     border-radius: 8px;
     color: var(--text);
     font-size: 0.9rem;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
 
 .form-group input[type="text"]:focus,
@@ -416,7 +439,12 @@ h2 {
 
 .refresh-dot.active {
     background: var(--success);
-    animation: pulse 2s infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .refresh-dot.active {
+        animation: pulse 2s infinite;
+    }
 }
 
 @keyframes pulse {
@@ -708,3 +736,57 @@ fieldset legend { font-size: 0.8rem; color: var(--text-muted); padding: 0 0.3rem
 }
 .nav-links::-webkit-scrollbar { display: none; }
 .nav-link { white-space: nowrap; }
+
+/* ---- Theme switch: suppress every transition for one frame (see app.js) ---- */
+.theme-switching,
+.theme-switching * {
+    transition: none !important;
+}
+
+/* ---- Page lead: the muted sentence under a page title ---- */
+h1 + p.muted {
+    margin-top: -0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+/* ---- Back link above a detail page title ---- */
+.back-link {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+}
+
+/* ---- Embedded in the openaws console ----
+   The console injects its navbar (.openaws-console-bar) above the service UI.
+   It stays the primary, sticky bar; the service navbar becomes a secondary
+   tab bar and defers the theme switch to the console bar. */
+.openaws-console-bar + .navbar {
+    position: static;
+    background: var(--bg);
+    box-shadow: none;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.openaws-console-bar + .navbar .nav-brand a {
+    font-size: 1rem;
+    color: var(--text-muted);
+}
+
+.openaws-console-bar + .navbar [data-theme-toggle] {
+    display: none;
+}
+
+/* ---- Console service cards: equal height, action pinned to the bottom ---- */
+.service-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0;
+}
+.service-card h2,
+.service-card p { margin-bottom: 0; }
+.service-card .details { align-self: stretch; }
+.service-card > .btn,
+.service-card > .muted:last-child { margin-top: auto; }

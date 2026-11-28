@@ -1,35 +1,31 @@
 {{define "content"}}
-<h1>Queue: {{.Name}}</h1>
-
+<a href="/" class="back-link">← Queues</a>
+<h1>Queue <span class="mono">{{.Name}}</span></h1>
 
 <div class="actions-bar">
-    <a href="/" class="btn btn-secondary">← Back to Queues</a>
-    <form method="POST" action="/queues/{{.Name}}/purge" style="display:inline" onsubmit="return confirm('Purge all messages?')">
-        <button type="submit" class="btn btn-warning">Purge Queue</button>
+    <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages?">
+        <button type="submit" class="btn btn-warning">Purge queue</button>
     </form>
-    <form method="POST" action="/queues/{{.Name}}/delete" style="display:inline" onsubmit="return confirm('Delete this queue? This cannot be undone.')">
-        <button type="submit" class="btn btn-danger">Delete Queue</button>
+    <form method="POST" action="/queues/{{.Name}}/delete" class="inline" data-confirm="Delete this queue? This cannot be undone.">
+        <button type="submit" class="btn btn-danger">Delete queue</button>
     </form>
 </div>
 
 <div class="card">
     <h2>AWS CLI</h2>
-    <p class="hint">Set these environment variables so the AWS CLI talks to this OpenSQS instance, then use the commands below.</p>
-    <div class="form-group">
-        <label>Environment Variables</label>
-        <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-        <button type="button" class="btn btn-primary btn-copy" onclick="copyToClipboard('cli-env-vars', this)">Copy</button>
-    </div>
+    <p class="hint">Point the AWS CLI or SDKs at this OpenSQS instance, then use the commands below.</p>
+    <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
     <div class="form-row">
         <div class="form-group">
             <label>Send a message</label>
             <pre class="export-block" id="cli-send">{{.CLISendCommand}}</pre>
-            <button type="button" class="btn btn-primary btn-copy" onclick="copyToClipboard('cli-send', this)">Copy</button>
+            <button type="button" class="btn btn-primary btn-copy" data-copy="cli-send">Copy</button>
         </div>
         <div class="form-group">
             <label>Receive messages</label>
             <pre class="export-block" id="cli-recv">{{.CLIRecvCommand}}</pre>
-            <button type="button" class="btn btn-primary btn-copy" onclick="copyToClipboard('cli-recv', this)">Copy</button>
+            <button type="button" class="btn btn-primary btn-copy" data-copy="cli-recv">Copy</button>
         </div>
     </div>
 </div>
@@ -46,7 +42,7 @@
                 </tr>
                 {{end}}
                 <tr><th>Available</th><td class="num">{{.Available}}</td></tr>
-                <tr><th>In-Flight</th><td class="num">{{.InFlight}}</td></tr>
+                <tr><th>In-flight</th><td class="num">{{.InFlight}}</td></tr>
                 <tr><th>Delayed</th><td class="num">{{.Delayed}}</td></tr>
             </tbody>
         </table>
@@ -69,10 +65,10 @@
 </div>
 
 <div class="card">
-    <h2>Send Message</h2>
+    <h2>Send message</h2>
     <form method="POST" action="/queues/{{.Name}}/messages">
         <div class="form-group">
-            <label for="body">Message Body</label>
+            <label for="body">Message body</label>
             <textarea name="body" id="body" rows="4" required></textarea>
         </div>
         <div class="form-row">
@@ -82,16 +78,16 @@
             </div>
             {{if .IsFifo}}
             <div class="form-group">
-                <label for="messageGroupId">Message Group ID</label>
+                <label for="messageGroupId">Message group ID</label>
                 <input type="text" name="messageGroupId" id="messageGroupId" placeholder="Required for FIFO">
             </div>
             <div class="form-group">
-                <label for="messageDeduplicationId">Dedup ID</label>
+                <label for="messageDeduplicationId">Deduplication ID</label>
                 <input type="text" name="messageDeduplicationId" id="messageDeduplicationId" placeholder="Optional">
             </div>
             {{end}}
         </div>
-        <button type="submit" class="btn btn-primary">Send Message</button>
+        <button type="submit" class="btn btn-primary">Send message</button>
     </form>
 </div>
 
@@ -103,7 +99,7 @@
             <tr>
                 <th>Message ID</th>
                 <th>Body</th>
-                <th>Receive Count</th>
+                <th>Receive count</th>
                 <th>Sent</th>
                 <th>Actions</th>
             </tr>
@@ -113,10 +109,10 @@
             <tr>
                 <td data-label="Message ID" class="mono">{{.MessageID}}</td>
                 <td data-label="Body" class="body-cell">{{.Body}}</td>
-                <td data-label="Receive Count" class="num">{{.ReceiveCount}}</td>
+                <td data-label="Receive count" class="num">{{.ReceiveCount}}</td>
                 <td data-label="Sent">{{.SentTimestamp}}</td>
                 <td data-label="Actions">
-                    <form method="POST" action="/queues/{{$.Name}}/messages/{{.ReceiptHandle}}/delete" style="display:inline" onsubmit="return confirm('Delete this message?')">
+                    <form method="POST" action="/queues/{{$.Name}}/messages/{{.ReceiptHandle}}/delete" class="inline" data-confirm="Delete this message?">
                         <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                     </form>
                 </td>

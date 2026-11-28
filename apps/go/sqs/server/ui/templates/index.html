@@ -1,9 +1,9 @@
 {{define "content"}}
 <h1>Queues</h1>
-
+<p class="muted">Standard and FIFO queues served by this OpenSQS instance.</p>
 
 <div class="actions-bar">
-    <a href="/queues/new" class="btn btn-primary">+ Create Queue</a>
+    <a href="/queues/new" class="btn btn-primary">+ Create queue</a>
 </div>
 
 {{if .Queues}}
@@ -13,7 +13,7 @@
             <th>Name</th>
             <th>Type</th>
             <th>Available</th>
-            <th>In-Flight</th>
+            <th>In-flight</th>
             <th>Delayed</th>
             <th>URL</th>
             <th>Actions</th>
@@ -25,14 +25,14 @@
             <td data-label="Name"><a href="/queues/{{.Name}}">{{.Name}}</a></td>
             <td data-label="Type">{{if .IsFifo}}<span class="badge badge-fifo">FIFO</span>{{else}}<span class="badge badge-standard">Standard</span>{{end}}</td>
             <td data-label="Available" class="num">{{.Available}}</td>
-            <td data-label="In-Flight" class="num">{{.InFlight}}</td>
+            <td data-label="In-flight" class="num">{{.InFlight}}</td>
             <td data-label="Delayed" class="num">{{.Delayed}}</td>
             <td data-label="URL" class="url-cell">{{.URL}}</td>
             <td data-label="Actions" class="action-cell">
-                <form method="POST" action="/queues/{{.Name}}/purge" style="display:inline" onsubmit="return confirm('Purge all messages from {{.Name}}?')">
+                <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages from {{.Name}}?">
                     <button type="submit" class="btn btn-sm btn-warning">Purge</button>
                 </form>
-                <form method="POST" action="/queues/{{.Name}}/delete" style="display:inline" onsubmit="return confirm('Delete queue {{.Name}}? This cannot be undone.')">
+                <form method="POST" action="/queues/{{.Name}}/delete" class="inline" data-confirm="Delete queue {{.Name}}? This cannot be undone.">
                     <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                 </form>
             </td>
@@ -46,11 +46,8 @@
 
 <div class="card">
     <h2>AWS CLI</h2>
-    <p class="hint">Set these environment variables so the AWS CLI talks to this OpenSQS instance.</p>
-    <div class="form-group">
-        <label>Environment Variables</label>
-        <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-        <button type="button" class="btn btn-primary btn-copy" onclick="copyToClipboard('cli-env-vars', this)">Copy</button>
-    </div>
+    <p class="hint">Point the AWS CLI or SDKs at this OpenSQS instance.</p>
+    <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
 </div>
 {{end}}
