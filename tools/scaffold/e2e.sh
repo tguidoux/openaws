@@ -25,15 +25,18 @@ fail() { echo "❌ e2e: $*" >&2; exit 1; }
 step() { echo ""; echo "▶ $*"; }
 
 # bazel() runs bazel or bazelisk, whichever is on PATH (bazelisk manages the
-# pinned version from .bazelversion).
+# pinned version from .bazelversion). The function shadows the real bazel
+# binary, so the lookup must ignore shell functions (type -P).
 bazel() {
-  if command -v bazel >/dev/null 2>&1; then
-    command bazel "$@"
-  elif command -v bazelisk >/dev/null 2>&1; then
-    command bazelisk "$@"
-  else
+  local bin
+  bin=$(type -P bazel || true)
+  if [[ -z "$bin" ]]; then
+    bin=$(type -P bazelisk || true)
+  fi
+  if [[ -z "$bin" ]]; then
     fail "neither bazel nor bazelisk is on PATH (set SKIP_BAZEL=1 to skip the bazel steps)"
   fi
+  "$bin" "$@"
 }
 
 worktree=$(mktemp -d /tmp/openaws-scaffold-e2e.XXXXXX)
