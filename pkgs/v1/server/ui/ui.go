@@ -1,0 +1,302 @@
+// Package ui provides the shared Web UI foundation used by every openaws
+// server: the HTML layout (with service-provided title and nav), the unified
+// stylesheet and JavaScript, security-header and CSRF middleware, a shared
+// credentials page backed by pkgs/v1/common/credentials, and a generic
+// Prometheus metrics page. Services register their own pages and routes on
+// top of this base.
+package ui
+
+import (
+	"embed"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strings"
+
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+)
+
+//go:embed static/* templates/*.html
+var assetsFS embed.FS
+
+// Layout returns the shared layout template source. Services parse it together
+// with each of their own page templates:
+//
+//	t := template.Must(template.New("layout").Parse(ui.Layout()))
+//	t = template.Must(t.New("index.html").Parse(myPageHTML))
+//
+// The layout executes the page's "content" definition and expects the page
+// data to expose: ServiceName, Title, Nav, NavLinks, MetricsEnabled, Error,
+// Success and optionally Refresh and ShowRefreshToggle — satisfied by
+// embedding ui.Page (and its ui.Base). Services that need a different chrome
+// can keep their own layout instead.
+func Layout() string {
+	return mustRead(assetsFS, "templates/layout.html")
+}
+
+// CredentialsTemplate returns the shared credentials page template source.
+// The page expects data of type *ui.CredentialsPage (or a struct embedding
+// it with the same fields).
+func CredentialsTemplate() string {
+	return mustRead(assetsFS, "templates/credentials.html")
+}
+
+// StaticFS returns the embedded static assets (app.js, style.css) shared by
+// every service UI, served under /static/ with
+// http.StripPrefix("/static/", http.FileServer(http.FS(ui.StaticFS()))).
+func StaticFS() embed.FS {
+	sub, err := fsSub(assetsFS, "static")
+	if err != nil {
+		panic(fmt.Sprintf("failed to create static sub-filesystem: %v", err))
+	}
+	return sub
+}
+
+// NavLink is one entry in the shared layout's navigation bar. Key is matched
+// against the page's Nav field to highlight the active link.
+type NavLink struct {
+	Key  string
+	Href string
+	Text string
+}
+
+// Base carries the service identity and navigation rendered by the shared
+// layout. It is embedded in each service's page-data struct (usually via
+// ui.Page) and filled once at server construction.
+type Base struct {
+	ServiceName string
+	NavLinks    []NavLink
+	// ShowRefreshToggle shows the auto-refresh button in the nav bar
+	// (services with live-updating tables).
+	ShowRefreshToggle bool
+}
+
+// Page is the data for one rendered page. It embeds the service Base so the
+// layout can render the nav; services embed *Page in their own page structs,
+// or use it directly for simple pages.
+type Page struct {
+	Base
+	Title          string
+	Nav            string
+	Error          string
+	Success        string
+	MetricsEnabled bool
+	CLIEnvVars     string
+	// Refresh, when > 0, reloads the page every N seconds (live status pages).
+	Refresh int
+	Data    any
+}
+
+// CredentialView is the view-model for a credential in the shared
+// credentials template. SecretAccessKey and ExportCommands are only
+// populated for a credential that was just created (shown once).
+type CredentialView struct {
+	ID              string
+	Label           string
+	AccessKeyID     string
+	SecretAccessKey string
+	Region          string
+	AccountID       string
+	CreatedAt       string
+	ExportCommands  string
+}
+
+// CredentialsPage is the data for the shared credentials template. Services
+// needing extra fields on the page embed *CredentialsPage in their own
+// struct.
+type CredentialsPage struct {
+	*Page
+	// Credentials are the stored credentials (without secrets).
+	Credentials []CredentialView
+	// Created is the credential that was just created, with its secret
+	// (shown once).
+	Created *CredentialView
+	// Region and AccountID are the defaults offered in the create form.
+	Region    string
+	AccountID string
+}
+
+// NewCredentialView builds a CredentialView from a stored credential.
+// withSecret controls whether the secret access key (visible only at
+// creation time) is included.
+func NewCredentialView(c *credentials.Credential, endpointURL string, withSecret bool) CredentialView {
+	v := CredentialView{
+		ID:          c.ID,
+		Label:       c.Label,
+		AccessKeyID: c.AccessKeyID,
+		Region:      c.Region,
+		AccountID:   c.AccountID,
+		CreatedAt:   c.CreatedAt.Local().Format("2006-01-02 15:04:05"),
+	}
+	if withSecret {
+		v.SecretAccessKey = c.SecretAccessKey
+		v.ExportCommands = fmt.Sprintf(
+			"export AWS_ACCESS_KEY_ID=%q\nexport AWS_SECRET_ACCESS_KEY=%q\nexport AWS_DEFAULT_REGION=%q\nexport AWS_ENDPOINT_URL=%q",
+			c.AccessKeyID, c.SecretAccessKey, c.Region, endpointURL)
+	}
+	return v
+}
+
+// CredentialHandler serves the shared credentials pages against a credential
+// store. Create it with NewCredentialHandler and register it with
+// RegisterRoutes (or wire the individual methods when the service's route
+// shape differs, e.g. SQS's POST /credentials/create).
+type CredentialHandler struct {
+	store       credentials.CredentialStore
+	log         logger.LoggerInterface
+	endpointURL string
+	region      string
+	accountID   string
+	render      func(http.ResponseWriter, *CredentialsPage)
+}
+
+// NewCredentialHandler creates the shared credentials handler.
+// endpointURL is the service API endpoint shown in the export commands;
+// region and accountID are the defaults offered in the create form.
+// render executes the service's credentials template (usually the shared
+// ui.CredentialsTemplate parsed with the service layout).
+func NewCredentialHandler(store credentials.CredentialStore, log logger.LoggerInterface, endpointURL, region, accountID string, render func(http.ResponseWriter, *CredentialsPage)) *CredentialHandler {
+	return &CredentialHandler{
+		store: store, log: log,
+		endpointURL: endpointURL, region: region, accountID: accountID,
+		render: render,
+	}
+}
+
+// RegisterRoutes registers the shared credentials pages and JSON API on mux:
+//
+//	GET  /credentials            — list credentials
+//	POST /credentials            — create credential (form: label, region, accountId)
+//	POST /credentials/{id}/delete — delete a credential
+//	GET  /api/credentials        — JSON list for auto-refresh (secrets never included)
+func (h *CredentialHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /credentials", h.List)
+	mux.HandleFunc("POST /credentials", h.Create)
+	mux.HandleFunc("POST /credentials/{id}/delete", h.Delete)
+	mux.HandleFunc("GET /api/credentials", h.ListAPI)
+}
+
+// page builds the credentials page data from the store.
+func (h *CredentialHandler) page(r *http.Request, created *credentials.Credential) (*CredentialsPage, error) {
+	creds, err := h.store.List()
+	p := &CredentialsPage{
+		Page:      &Page{Title: "Credentials", Nav: "credentials"},
+		Region:    h.region,
+		AccountID: h.accountID,
+	}
+	for _, c := range creds {
+		p.Credentials = append(p.Credentials, NewCredentialView(c, h.endpointURL, false))
+	}
+	if created != nil {
+		v := NewCredentialView(created, h.endpointURL, true)
+		p.Created = &v
+	}
+	p.Error = r.URL.Query().Get("error")
+	p.Success = r.URL.Query().Get("success")
+	return p, err
+}
+
+// List renders the credentials page.
+func (h *CredentialHandler) List(w http.ResponseWriter, r *http.Request) {
+	p, err := h.page(r, nil)
+	if err != nil {
+		h.log.Errorf("failed to list credentials: %v", err)
+	}
+	h.render(w, p)
+}
+
+// Create creates a credential from the POST form (label, region, accountId)
+// and re-renders the page with the secret shown once.
+func (h *CredentialHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Redirect(w, r, "/credentials?error=Invalid+form+data", http.StatusSeeOther)
+		return
+	}
+	region := strings.TrimSpace(r.FormValue("region"))
+	if region == "" {
+		region = h.region
+	}
+	accountID := strings.TrimSpace(r.FormValue("accountId"))
+	if accountID == "" {
+		accountID = h.accountID
+	}
+	cred, err := h.store.Create(r.FormValue("label"), region, accountID)
+	if err != nil {
+		h.log.Errorf("failed to create credential: %v", err)
+		http.Redirect(w, r, "/credentials?error=Failed+to+create+credential", http.StatusSeeOther)
+		return
+	}
+	h.log.Infof("created credential %q (label=%s)", cred.ID, cred.Label)
+	p, _ := h.page(r, cred)
+	p.Success = "Credential created. Copy the secret access key now — it won't be shown again."
+	h.render(w, p)
+}
+
+// Delete removes the credential whose ID is the {id} path value.
+func (h *CredentialHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := h.store.Delete(id); err != nil {
+		h.log.Errorf("failed to delete credential %q: %v", id, err)
+		http.Redirect(w, r, "/credentials?error=Failed+to+delete+credential", http.StatusSeeOther)
+		return
+	}
+	h.log.Infof("deleted credential %q", id)
+	http.Redirect(w, r, "/credentials?success=Credential+deleted", http.StatusSeeOther)
+}
+
+// ListAPI returns the credentials as JSON for auto-refresh. Secrets are never
+// included.
+func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
+	creds, err := h.store.List()
+	if err != nil {
+		h.log.Errorf("failed to list credentials: %v", err)
+		http.Error(w, `{"error":"failed to list credentials"}`, http.StatusInternalServerError)
+		return
+	}
+	items := make([]CredentialView, 0, len(creds))
+	for _, c := range creds {
+		items = append(items, NewCredentialView(c, h.endpointURL, false))
+	}
+	writeJSON(w, items)
+}
+
+// ---------------------------------------------------------------------------
+// Template helpers
+// ---------------------------------------------------------------------------
+
+// Funcs returns the template function map shared by service UIs (path
+// escaping, time formatting, joins, lists). Services may add their own
+// entries on top (e.g. SSM's statusClass badge helper).
+func Funcs() template.FuncMap {
+	return template.FuncMap{
+		"pathEscape":  pathEscape,
+		"queryEscape": queryEscape,
+		"fmtGoTime":   fmtGoTime,
+		"join":        strings.Join,
+		"list":        func(items ...string) []string { return items },
+	}
+}
+
+// ParsePages parses the shared layout together with the given page template
+// sources and returns a map keyed by page name. Every page is parsed into its
+// own *template.Template instance so {{define "content"}} blocks don't
+// conflict across pages. Extra funcs are merged over the shared Funcs().
+func ParsePages(pages map[string]string, extra template.FuncMap) map[string]*template.Template {
+	layout := Layout()
+	funcs := Funcs()
+	for k, v := range extra {
+		funcs[k] = v
+	}
+	out := make(map[string]*template.Template, len(pages))
+	for name, body := range pages {
+		t := template.Must(template.New("layout").Funcs(funcs).Parse(layout))
+		out[name] = template.Must(t.New(name).Parse(body))
+	}
+	return out
+}
+
+func writeJSON(w http.ResponseWriter, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = jsonEncode(w, data)
+}

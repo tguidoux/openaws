@@ -1,0 +1,46 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.ServiceName}} — {{.Title}}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="/">{{.ServiceName}}</a>
+        </div>
+        <div class="nav-links">
+            {{range .NavLinks}}
+            <a href="{{.Href}}" class="nav-link{{if eq $.Nav .Key}} active{{end}}">{{.Text}}</a>
+            {{else}}
+            <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}">Credentials</a>
+            {{end}}
+            {{if .MetricsEnabled}}
+            <a href="/metrics" class="nav-link{{if eq .Nav "metrics"}} active{{end}}">Metrics</a>
+            {{end}}
+        </div>
+        <div class="nav-actions">
+            {{if .ShowRefreshToggle}}
+            <button id="refresh-toggle" class="btn btn-icon" title="Auto-refresh">
+                <span class="refresh-dot"></span>
+                <span class="refresh-label">5s</span>
+            </button>
+            {{end}}
+            <button id="theme-toggle" class="btn btn-icon" title="Toggle theme">
+                <span class="theme-icon-dark">🌙</span>
+                <span class="theme-icon-light">☀️</span>
+            </button>
+        </div>
+    </nav>
+    <main class="container">
+        {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+        {{if .Success}}<div class="alert alert-success">{{.Success}}</div>{{end}}
+        {{template "content" .}}
+    </main>
+    <script src="/static/app.js"></script>
+</body>
+</html>
+{{end}}
