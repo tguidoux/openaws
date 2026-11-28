@@ -1,5 +1,5 @@
 load("@bazel_skylib//:sh_binary.bzl", "sh_binary")
-load("//tools/rules/golang:defs.bzl", "openaws_go_library", "openaws_go_test")
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 
 alias(
     name = "scaffold",
