@@ -4,12 +4,12 @@ dependencies:
   version: 0.1.0
 - name: console
   repository: file://../console
-  version: 0.1.0
+  version: 0.2.0
 - name: ssm
   repository: file://../ssm
-  version: 0.1.2
+  version: 0.2.0
 - name: sqs
   repository: file://../sqs
-  version: 0.1.4
-digest: sha256:0523d7057b311946378239c3016dcbc0ecf39b9998de98e1a07a39a909259e31
-generated: "2026-11-28T16:31:20.123328+01:00"
+  version: 0.2.0
+digest: sha256:816595d4e4eab0570bc70ed98df87dcdb371e52239ddb4bc34ad3eb96273ab79
+generated: "2026-11-28T17:54:36.017998+01:00"

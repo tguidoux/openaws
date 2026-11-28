@@ -457,12 +457,16 @@ func main() {
 		}
 	}
 
-	// Push the version bump commit
+	// Push the version bump commit. The tag already points at it, so when the
+	// branch is protected (changes must go through a pull request) the release
+	// continues and the bump is left for a follow-up PR.
 	if !f.dryRun {
 		if err := runCommandInteractive("git", "push", remoteName, currentBranch); err != nil {
-			fail("Failed to push branch: %v", err)
+			warn("Could not push the version bump to %s/%s (protected branch?): %v", remoteName, currentBranch, err)
+			warn("The tag %s contains the bump; open a PR to update %s on %s.", tag, rel.chartFile, currentBranch)
+		} else {
+			ok("Pushed commits to %s/%s", remoteName, currentBranch)
 		}
-		ok("Pushed commits to %s/%s", remoteName, currentBranch)
 	}
 
 	// ─── Step 4: Build and Push OCI Image ────────────────────────────────────
