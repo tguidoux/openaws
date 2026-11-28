@@ -1,0 +1,11 @@
+apiVersion: v2
+name: openaws-common
+description: Library chart shared by every openaws service chart (Deployment, Service, Ingress, Secret, ConfigMap, HPA, PDB, PVC, NetworkPolicy, ServiceAccount, ServiceMonitor).
+type: library
+version: "0.1.0"
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+    url: https://github.com/tguidoux/openaws

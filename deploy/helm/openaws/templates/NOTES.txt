@@ -1,0 +1,10 @@
+openaws installed with:
+{{- if .Values.ssm.enabled }}
+  - ssm  (svc/{{ .Release.Name }}-ssm, API port {{ .Values.ssm.service.ports.api | default 9330 }})
+{{- end }}
+{{- if .Values.sqs.enabled }}
+  - sqs  (svc/{{ .Release.Name }}-sqs, API port {{ .Values.sqs.service.ports.api | default 9324 }})
+{{- end }}
+{{- if not (or .Values.ssm.enabled .Values.sqs.enabled) }}
+  (no service enabled: set ssm.enabled=true and/or sqs.enabled=true)
+{{- end }}

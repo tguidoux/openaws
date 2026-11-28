@@ -82,7 +82,8 @@ The default config returns `ws://ssmmessages.us-east-1.localhost:9330/...` (`*.l
 ```bash
 docker compose -f examples/ssm/docker-compose/docker-compose.with-creds.yml up
 docker compose -f examples/ssm/docker-compose/docker-compose.agent.yml up     # server + managed instance
-helm install ssm deploy/helm/ssm --set openssm.ssm.serverSecret=$(openssl rand -hex 32)
+helm dependency build deploy/helm/ssm
+helm install ssm deploy/helm/ssm --set secret.serverSecret=$(openssl rand -hex 32)
 ```
 
 See [examples/ssm/README.md](../../examples/ssm/README.md) and [deploy/helm/ssm/values.yaml](../../deploy/helm/ssm/values.yaml).

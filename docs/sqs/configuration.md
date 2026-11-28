@@ -367,3 +367,7 @@ serverConfig := cfg.WithValidation()
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `CONFIG_PATH` | `config.yaml` | Path to the YAML config file |
+
+## Kubernetes (Helm)
+
+In the `sqs` Helm chart, the `config:` value is this file, rendered verbatim, so every field above can be set as `config.<section>.<field>`. The server secret comes from `secret.serverSecret` or `secret.existingSecret`. See [docs/helm.md](../helm.md).

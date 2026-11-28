@@ -1,0 +1,14 @@
+# openaws umbrella chart. Enable the services you want; every service accepts the
+# same values as its own chart (deploy/helm/<svc>/values.yaml) under its key.
+
+ssm:
+  # -- Install the ssm service
+  enabled: false
+  secret:
+    serverSecret: ""
+
+sqs:
+  # -- Install the sqs service
+  enabled: false
+  secret:
+    serverSecret: ""

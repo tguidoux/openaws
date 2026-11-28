@@ -3,17 +3,17 @@ OpenSSM has been deployed!
 1. Get the endpoint:
 {{- if .Values.ingress.enabled }}
 {{- with (index .Values.ingress.hosts 0) }}
-  export OPENSSM_HOST={{ .host }}
-  export AWS_ENDPOINT_URL=https://$OPENSSM_HOST
+  export SSM_HOST={{ .host }}
+  export AWS_ENDPOINT_URL=https://$SSM_HOST
 {{- end }}
 {{- else }}
   {{- if eq .Values.service.type "LoadBalancer" }}
-  export OPENSSM_HOST=$(kubectl get svc {{ include "openssm.fullname" . }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+  export SSM_HOST=$(kubectl get svc {{ include "openaws.fullname" . }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
   {{- else }}
-  kubectl port-forward svc/{{ include "openssm.fullname" . }} {{ .Values.service.port }}:api {{ .Values.service.uiPort }}:ui
-  export OPENSSM_HOST=localhost
+  kubectl port-forward svc/{{ include "openaws.fullname" . }} {{ .Values.service.ports.api }}:api {{ .Values.service.ports.ui }}:ui
+  export SSM_HOST=localhost
   {{- end }}
-  export AWS_ENDPOINT_URL=http://$OPENSSM_HOST:{{ .Values.service.port }}
+  export AWS_ENDPOINT_URL=http://$SSM_HOST:{{ .Values.service.ports.api }}
 {{- end }}
 
 2. Use the AWS CLI / SDKs as usual (create credentials in the Web UI first):
@@ -21,17 +21,17 @@ OpenSSM has been deployed!
    aws ssm get-parameter --name /demo/hello
 
 3. Register hosts as managed instances:
-   aws ssm create-activation --iam-role openssm
+   aws ssm create-activation --iam-role ssm
    ssm-agent -server $AWS_ENDPOINT_URL -activation-id <id> -activation-code <code>
 {{- if .Values.agent.enabled }}
    (an ssm-agent DaemonSet is also running on every node)
 {{- end }}
 
-4. Web UI:   http://$OPENSSM_HOST:{{ .Values.service.uiPort }}
-   Metrics:  kubectl port-forward svc/{{ include "openssm.fullname" . }} {{ .Values.service.metricsPort }}:metrics
-{{- if not .Values.openssm.sessions.streamUrlBase }}
+4. Web UI:   http://$SSM_HOST:{{ .Values.service.ports.ui }}
+   Metrics:  kubectl port-forward svc/{{ include "openaws.fullname" . }} {{ .Values.service.ports.metrics }}:metrics
+{{- if not .Values.config.sessions.streamUrlBase }}
 
-NOTE: openssm.sessions.streamUrlBase is empty. `aws ssm start-session` only accepts
+NOTE: config.sessions.streamUrlBase is empty. `aws ssm start-session` only accepts
 stream hosts shaped like ssmmessages.<region>.<domain>; set streamUrlBase or export
 AWS_SSM_PLUGIN_ADDITIONAL_STREAM_HOSTS=<host> on clients.
 {{- end }}

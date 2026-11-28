@@ -5,19 +5,19 @@
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: {{ include "openssm.fullname" . }}-agent
+  name: {{ include "openaws.fullname" . }}-agent
   labels:
-    {{- include "openssm.labels" . | nindent 4 }}
+    {{- include "openaws.labels" . | nindent 4 }}
     app.kubernetes.io/component: agent
 spec:
   selector:
     matchLabels:
-      {{- include "openssm.selectorLabels" . | nindent 6 }}
+      {{- include "openaws.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: agent
   template:
     metadata:
       labels:
-        {{- include "openssm.selectorLabels" . | nindent 8 }}
+        {{- include "openaws.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: agent
     spec:
       containers:
@@ -26,7 +26,7 @@ spec:
           imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
           env:
             - name: OPENSSM_SERVER
-              value: {{ .Values.agent.serverUrl | default (printf "http://%s.%s.svc:%v" (include "openssm.fullname" .) .Release.Namespace .Values.service.port) | quote }}
+              value: {{ .Values.agent.serverUrl | default (printf "http://%s.%s.svc:%v" (include "openaws.fullname" .) .Release.Namespace .Values.service.ports.api) | quote }}
             - name: OPENSSM_ACTIVATION_ID
               valueFrom:
                 secretKeyRef:

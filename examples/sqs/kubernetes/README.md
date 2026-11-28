@@ -153,10 +153,11 @@ For production deployments, use the [Helm chart](../../../deploy/helm/sqs/) inst
 - Readiness/liveness/startup probes
 
 ```bash
-helm install opensqs deploy/helm/sqs \
-  --set image.tag=v0.0.7 \
-  --set sqs.serverSecret="your-secret-key" \
-  --set opensqs.sqs.storageType="badger" \
+helm dependency build deploy/helm/sqs
+helm install sqs deploy/helm/sqs \
+  --set image.tag=v0.1.4 \
+  --set secret.serverSecret="your-secret-key" \
+  --set config.sqs.storageType="badger" \
   --set persistence.enabled=true
 ```
 

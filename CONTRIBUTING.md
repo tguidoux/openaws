@@ -56,7 +56,7 @@ openaws/
 ├── apps/go/agent/     # openaws-agent binary
 ├── pkgs/v1/           # Shared libraries (config, logger, kv, ssm domain services, agent, ssmmessages)
 ├── tools/             # Custom Bazel rules and dev tooling
-├── deploy/helm/       # Helm chart for Kubernetes deployment
+├── deploy/helm/       # Helm charts: openaws-common library, per-service charts, openaws umbrella
 ├── examples/          # Docker, Compose, Kubernetes and AWS CLI examples
 ├── docs/              # Documentation
 └── .github/           # CI workflows, issue/PR templates
@@ -271,7 +271,7 @@ Releases can also be triggered via the **Release** GitHub Actions workflow (manu
 
 ### Release Process
 
-1. The tool updates `deploy/helm/Chart.yaml` (`version` and `appVersion`)
+1. The tool updates `deploy/helm/<svc>/Chart.yaml` (`version` and `appVersion`)
 2. Commits the version bump
 3. Creates an annotated git tag and pushes it
 4. Builds and pushes the multi-arch OCI image to GHCR via `bazel run //apps/go/server:openaws_server_image_push --stamp`
