@@ -268,6 +268,13 @@ func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
 // Template helpers
 // ---------------------------------------------------------------------------
 
+// ThemeToggle is the theme switch button rendered in the shared layout and
+// in the console bar the openaws console injects above proxied service UIs.
+const ThemeToggle = `<button type="button" class="btn btn-icon" data-theme-toggle title="Toggle theme" aria-label="Toggle theme">` +
+	`<svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>` +
+	`<svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>` +
+	`</button>`
+
 // Funcs returns the template function map shared by service UIs (path
 // escaping, time formatting, joins, lists). Services may add their own
 // entries on top (e.g. SSM's statusClass badge helper).
@@ -278,6 +285,7 @@ func Funcs() template.FuncMap {
 		"fmtGoTime":   fmtGoTime,
 		"join":        strings.Join,
 		"list":        func(items ...string) []string { return items },
+		"themeToggle": func() template.HTML { return template.HTML(ThemeToggle) },
 	}
 }
 

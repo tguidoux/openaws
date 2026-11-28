@@ -139,7 +139,7 @@ func TestQueueDetailPage(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "detail-queue")
 	assert.Contains(t, w.Body.String(), "Attributes")
-	assert.Contains(t, w.Body.String(), "Send Message")
+	assert.Contains(t, w.Body.String(), "Send message")
 }
 
 func TestQueueDetailNotFound(t *testing.T) {

@@ -742,3 +742,51 @@ fieldset legend { font-size: 0.8rem; color: var(--text-muted); padding: 0 0.3rem
 .theme-switching * {
     transition: none !important;
 }
+
+/* ---- Page lead: the muted sentence under a page title ---- */
+h1 + p.muted {
+    margin-top: -0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+/* ---- Back link above a detail page title ---- */
+.back-link {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+}
+
+/* ---- Embedded in the openaws console ----
+   The console injects its navbar (.openaws-console-bar) above the service UI.
+   It stays the primary, sticky bar; the service navbar becomes a secondary
+   tab bar and defers the theme switch to the console bar. */
+.openaws-console-bar + .navbar {
+    position: static;
+    background: var(--bg);
+    box-shadow: none;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.openaws-console-bar + .navbar .nav-brand a {
+    font-size: 1rem;
+    color: var(--text-muted);
+}
+
+.openaws-console-bar + .navbar [data-theme-toggle] {
+    display: none;
+}
+
+/* ---- Console service cards: equal height, action pinned to the bottom ---- */
+.service-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0;
+}
+.service-card h2,
+.service-card p { margin-bottom: 0; }
+.service-card .details { align-self: stretch; }
+.service-card > .btn,
+.service-card > .muted:last-child { margin-top: auto; }

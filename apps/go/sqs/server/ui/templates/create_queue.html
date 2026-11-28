@@ -1,14 +1,11 @@
 {{define "content"}}
-<h1>Create Queue</h1>
-
-<div class="actions-bar">
-    <a href="/" class="btn btn-secondary">← Back to Queues</a>
-</div>
+<a href="/" class="back-link">← Queues</a>
+<h1>Create queue</h1>
 
 <div class="card">
     <form method="POST" action="/queues/create" id="create-queue-form">
         <div class="form-group">
-            <label for="queueName">Queue Name</label>
+            <label for="queueName">Queue name</label>
             <input type="text" name="queueName" id="queueName" required placeholder="my-queue or my-queue.fifo">
             <p class="hint">FIFO queue names must end with <code>.fifo</code></p>
         </div>
@@ -30,15 +27,15 @@
 
         <div class="form-row">
             <div class="form-group">
-                <label for="visibilityTimeout">Visibility Timeout (s)</label>
+                <label for="visibilityTimeout">Visibility timeout (s)</label>
                 <input type="number" name="visibilityTimeout" id="visibilityTimeout" value="30" min="0" max="43200">
             </div>
             <div class="form-group">
-                <label for="delaySeconds">Delay Seconds</label>
+                <label for="delaySeconds">Delay (seconds)</label>
                 <input type="number" name="delaySeconds" id="delaySeconds" value="0" min="0" max="900">
             </div>
             <div class="form-group">
-                <label for="receiveMessageWaitTimeSeconds">Receive Wait Time (s)</label>
+                <label for="receiveMessageWaitTimeSeconds">Receive wait time (s)</label>
                 <input type="number" name="receiveMessageWaitTimeSeconds" id="receiveMessageWaitTimeSeconds" value="0" min="0" max="20">
             </div>
         </div>
@@ -51,7 +48,7 @@
                     <input type="text" name="dlqArn" id="dlqArn" placeholder="arn:aws:sqs:us-east-1:123456789012:dead-letter">
                 </div>
                 <div class="form-group">
-                    <label for="maxReceiveCount">Max Receive Count</label>
+                    <label for="maxReceiveCount">Max receive count</label>
                     <input type="number" name="maxReceiveCount" id="maxReceiveCount" value="3" min="1" max="1000">
                 </div>
             </div>
@@ -63,11 +60,8 @@
 
 <div class="card">
     <h2>AWS CLI</h2>
-    <p class="hint">Set these environment variables so the AWS CLI talks to this OpenSQS instance.</p>
-    <div class="form-group">
-        <label>Environment Variables</label>
-        <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-        <button type="button" class="btn btn-primary btn-copy" onclick="copyToClipboard('cli-env-vars', this)">Copy</button>
-    </div>
+    <p class="hint">Point the AWS CLI or SDKs at this OpenSQS instance.</p>
+    <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
 </div>
 {{end}}

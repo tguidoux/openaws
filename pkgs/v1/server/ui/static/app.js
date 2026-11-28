@@ -12,13 +12,14 @@ function uiPath(path) {
 (function() {
 'use strict';
 
-// Theme toggle (persisted). Each service stores its own theme key.
-const THEME_KEY = (document.querySelector('.nav-brand a')?.textContent || 'openaws').toLowerCase() + '-theme';
+// Theme toggle (persisted). One key for every service so the console and the
+// service UIs it proxies (same origin) always share the theme.
+const THEME_KEY = 'openaws-theme';
 const savedTheme = localStorage.getItem(THEME_KEY);
 if (savedTheme) {
     document.documentElement.setAttribute('data-theme', savedTheme);
 }
-document.getElementById('theme-toggle')?.addEventListener('click', function() {
+document.querySelectorAll('[data-theme-toggle]').forEach(function(btn) { btn.addEventListener('click', function() {
     const root = document.documentElement;
     const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     // Suppress transitions so every color does not animate at once.
@@ -29,7 +30,7 @@ document.getElementById('theme-toggle')?.addEventListener('click', function() {
         requestAnimationFrame(function() { root.classList.remove('theme-switching'); });
     });
     localStorage.setItem(THEME_KEY, next);
-});
+}); });
 
 // Confirmation dialogs for destructive forms: <form data-confirm="...">
 // Delegated so forms re-rendered by auto-refresh are covered too.
