@@ -202,8 +202,15 @@ func TestRegistryEdits(t *testing.T) {
 	assert.Equal(t, services.Ports{API: 9400, UI: 9401, Metrics: 9402}, svc.Ports)
 	assert.Equal(t, "//apps/go/dummy/server:dummy_server_image", svc.Images[0].Target)
 
-	// BUILD.bazel gains the service_files dep.
-	assert.Contains(t, string(edits["BUILD.bazel"]), "//apps/go/dummy/server:service_files")
+	// BUILD.bazel gains the service_files dep, sorted with the other entries
+	// (gazelle resorts the list, so insertion order must be alphabetical).
+	build := string(edits["BUILD.bazel"])
+	assert.Contains(t, build, "//apps/go/dummy/server:service_files")
+	dummyIdx := strings.Index(build, "//apps/go/dummy/server:service_files")
+	sqsIdx := strings.Index(build, "//apps/go/sqs/server:service_files")
+	ssmIdx := strings.Index(build, "//apps/go/ssm/server:service_files")
+	assert.Less(t, dummyIdx, sqsIdx)
+	assert.Less(t, sqsIdx, ssmIdx)
 
 	// Umbrella chart gains the dependency with the right condition.
 	chart := string(edits[filepath.Join("deploy", "helm", "openaws", "Chart.yaml")])

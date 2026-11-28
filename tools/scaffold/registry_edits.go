@@ -45,8 +45,8 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 		return nil, err
 	}
 	entry := fmt.Sprintf("        \"//apps/go/%s/server:service_files\",\n", opts.Name)
-	if !bytes.Contains(build, []byte(entry)) {
-		build, err = insertAfterLine(build, `"//apps/go/sqs/server:service_files",`, entry)
+	if !bytes.Contains(build, []byte(strings.TrimSpace(entry))) {
+		build, err = insertSorted(build, "//apps/go/", opts.Name, "/server:service_files\",")
 		if err != nil {
 			return nil, fmt.Errorf("editing BUILD.bazel: %w", err)
 		}
@@ -183,6 +183,50 @@ func addToServicesList(data []byte, name string) ([]byte, error) {
 	out = append(out, ' ')
 	out = append(out, []byte(name)...)
 	out = append(out, data[end:]...)
+	return out, nil
+}
+
+// insertSorted inserts a `//apps/go/<name><suffix>` label line into the
+// service_files list of the root BUILD.bazel, keeping the list sorted by
+// label (gazelle's bzl language resorts it, so unsorted entries cause a
+// permanent diff).
+func insertSorted(data []byte, prefix, name, suffix string) ([]byte, error) {
+	label := prefix + name + suffix
+	// Find every existing "//apps/go/<svc>/server:service_files" entry.
+	re := regexp.MustCompile(`(?m)^(\s*)"//apps/go/([a-z0-9]+)/server:service_files",$`)
+	matches := re.FindAllSubmatchIndex(data, -1)
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("cannot find any service_files entry")
+	}
+	indent := string(data[matches[0][2]:matches[0][3]]) // group 1: the indent
+	entryLine := indent + "\"" + label + "\n"
+
+	insertAt := -1
+	for _, m := range matches {
+		existing := string(data[m[4]:m[5]]) // group 2: the service name
+		if existing > name {
+			insertAt = m[0]
+			break
+		}
+	}
+
+	if insertAt < 0 {
+		// After the last entry.
+		last := matches[len(matches)-1]
+		end := last[1]
+		if nl := bytes.IndexByte(data[end:], '\n'); nl >= 0 {
+			end += nl + 1
+		}
+		out := make([]byte, 0, len(data)+len(entryLine)+1)
+		out = append(out, data[:end]...)
+		out = append(out, []byte(entryLine)...)
+		out = append(out, data[end:]...)
+		return out, nil
+	}
+	out := make([]byte, 0, len(data)+len(entryLine))
+	out = append(out, data[:insertAt]...)
+	out = append(out, []byte(entryLine)...)
+	out = append(out, data[insertAt:]...)
 	return out, nil
 }
 
