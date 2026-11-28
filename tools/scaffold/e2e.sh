@@ -81,7 +81,9 @@ step "go test the generated service"
 go test ./apps/go/dummy/... ./pkgs/v1/dummy/...
 
 step "services:check conventions"
-go run ./tools/services/check check
+check_out=$(go run ./tools/services/check check)
+echo "$check_out"
+[[ "$check_out" == *"dummy"* ]] || fail "the scaffolded service is not registered in services.yaml"
 
 step "deploy/helm/test.sh"
 deploy/helm/test.sh
@@ -110,6 +112,7 @@ helm template t deploy/helm/dummy \
     --set secret.serverSecret=x --set config.environment=local \
     --set 'config.auth.initialCredentials[0].accessKeyId=AKIAE2EDUMMY00000001' \
     --set 'config.auth.initialCredentials[0].secretAccessKey=e2e-dummy-secret' \
+    --set 'config.openaws.token=e2e-openaws-token' \
     --show-only templates/all.yaml \
   | awk '/^kind: ConfigMap$/{f=1} f&&/^  config.yaml: \|$/{p=1;next} p&&/^---/{exit} p{sub(/^    /,"");print}' \
   > "$worktree/.e2e-config.yaml"
@@ -141,6 +144,13 @@ echo "  UI      (:$ui_port): $(curl -s "http://127.0.0.1:$ui_port/" | head -c 60
 echo "  metrics (:$metrics_port): $(curl -s "http://127.0.0.1:$metrics_port/metrics" | head -1)"
 metrics_body=$(curl -s "http://127.0.0.1:$metrics_port/metrics")
 [[ "$metrics_body" == *"# HELP"* ]] || fail "metrics endpoint did not return Prometheus metrics"
+
+# Admin API (credentials without any UI) through the openaws CLI.
+cli="$worktree/.e2e-openaws"
+go build -o "$cli" ./apps/go/cli
+cli_out=$("$cli" credentials create --endpoint "http://127.0.0.1:$api_port" --token e2e-openaws-token --label cli)
+echo "  CLI credentials create: $(grep -o 'AWS_ACCESS_KEY_ID=[A-Z0-9]*' <<<"$cli_out")"
+[[ "$cli_out" == *"AWS_SECRET_ACCESS_KEY="* ]] || fail "openaws CLI could not create a credential through the admin API"
 
 for page in /credentials /metrics; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ui_port$page")

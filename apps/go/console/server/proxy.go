@@ -1,0 +1,158 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// servicePrefix is where each service UI is mounted: /services/<name>/...
+const servicePrefix = "/services/"
+
+// maxRewriteSize bounds the HTML bodies the proxy rewrites in memory.
+const maxRewriteSize = 8 << 20
+
+// absURLAttr matches root-relative URLs in href/action/src attributes
+// (but not protocol-relative "//host" URLs).
+var absURLAttr = regexp.MustCompile(`((?:href|action|src)\s*=\s*["'])/([^/"'][^"']*|)(["'])`)
+
+// newServiceProxy reverse-proxies /services/<name>/<path> to the service UI at
+// target/<path>. Service UIs are written for "/" so the proxy rewrites
+// root-relative links in HTML and Location headers to stay under the prefix,
+// sets <meta name="openaws-base-path"> for the shared app.js, and injects the
+// console bar so every service looks part of one console.
+func newServiceProxy(name string, target *url.URL, bar func(r *http.Request) string) http.Handler {
+	base := servicePrefix + name
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.URL.Path = singleJoin(target.Path, strings.TrimPrefix(pr.In.URL.Path, base))
+			pr.Out.URL.RawPath = ""
+			pr.Out.Host = target.Host
+			// The service UIs reject cross-origin form posts by comparing
+			// Origin with Host. The console already checked the browser's
+			// Origin against its own host, so present the service's origin.
+			if pr.In.Header.Get("Origin") != "" {
+				pr.Out.Header.Set("Origin", target.Scheme+"://"+target.Host)
+			}
+			if ref := pr.In.Header.Get("Referer"); ref != "" {
+				pr.Out.Header.Set("Referer", target.Scheme+"://"+target.Host+"/")
+			}
+			// Never forward the console session or credentials to services.
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("Authorization")
+			// Ask for an uncompressed body so HTML can be rewritten.
+			pr.Out.Header.Del("Accept-Encoding")
+			pr.SetXForwarded()
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			if loc := resp.Header.Get("Location"); loc != "" {
+				resp.Header.Set("Location", rewriteLocation(loc, base, target))
+			}
+			// Service UIs forbid framing; the console does not frame them, and
+			// its own headers apply to the proxied pages.
+			resp.Header.Del("Set-Cookie")
+			if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+				return nil
+			}
+			body, err := readBody(resp)
+			if err != nil {
+				return err
+			}
+			out := rewriteHTML(body, base, bar(resp.Request))
+			resp.Body = io.NopCloser(bytes.NewReader(out))
+			resp.ContentLength = int64(len(out))
+			resp.Header.Set("Content-Length", strconv.Itoa(len(out)))
+			resp.Header.Del("Content-Encoding")
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			http.Error(w, fmt.Sprintf("The %s service UI is unreachable: %v", name, err), http.StatusBadGateway)
+		},
+	}
+	return rp
+}
+
+func readBody(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+	var reader io.Reader = resp.Body
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+		gz, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		reader = gz
+	}
+	b, err := io.ReadAll(io.LimitReader(reader, maxRewriteSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxRewriteSize {
+		return nil, fmt.Errorf("service page too large to proxy")
+	}
+	return b, nil
+}
+
+// rewriteHTML prefixes root-relative URLs with base, adds the base-path meta
+// tag and inserts the console bar right after <body>.
+func rewriteHTML(body []byte, base, bar string) []byte {
+	out := absURLAttr.ReplaceAll(body, []byte("${1}"+base+"/${2}${3}"))
+	meta := []byte(`<meta name="openaws-base-path" content="` + html.EscapeString(base) + `">`)
+	if i := bytes.Index(bytes.ToLower(out), []byte("<head>")); i >= 0 {
+		out = insertAt(out, i+len("<head>"), meta)
+	}
+	if bar != "" {
+		lower := bytes.ToLower(out)
+		if i := bytes.Index(lower, []byte("<body")); i >= 0 {
+			if j := bytes.IndexByte(out[i:], '>'); j >= 0 {
+				out = insertAt(out, i+j+1, []byte(bar))
+			}
+		}
+	}
+	return out
+}
+
+func insertAt(b []byte, i int, ins []byte) []byte {
+	out := make([]byte, 0, len(b)+len(ins))
+	out = append(out, b[:i]...)
+	out = append(out, ins...)
+	return append(out, b[i:]...)
+}
+
+// rewriteLocation maps a redirect from the service UI back under base.
+func rewriteLocation(loc, base string, target *url.URL) string {
+	u, err := url.Parse(loc)
+	if err != nil {
+		return loc
+	}
+	if u.IsAbs() {
+		if u.Host != target.Host {
+			return loc
+		}
+		u.Scheme, u.Host = "", ""
+	}
+	if strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, base+"/") {
+		u.Path = base + u.Path
+	}
+	return u.String()
+}
+
+func singleJoin(a, b string) string {
+	a = strings.TrimSuffix(a, "/")
+	if b == "" {
+		b = "/"
+	}
+	if !strings.HasPrefix(b, "/") {
+		b = "/" + b
+	}
+	return a + b
+}

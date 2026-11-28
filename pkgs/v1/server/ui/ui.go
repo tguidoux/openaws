@@ -70,6 +70,9 @@ type Base struct {
 	// ShowRefreshToggle shows the auto-refresh button in the nav bar
 	// (services with live-updating tables).
 	ShowRefreshToggle bool
+	// HideBuiltinLinks hides the built-in Credentials and Metrics nav links
+	// (used by the openaws console, which has its own pages).
+	HideBuiltinLinks bool
 }
 
 // Page is the data for one rendered page. It embeds the service Base so the

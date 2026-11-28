@@ -19,6 +19,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
@@ -176,6 +177,24 @@ func main() {
 	if len(middlewares) > 0 {
 		rootHandler = middleware.Chain(middlewares...)(mux)
 	}
+
+	// Optional admin API (/openaws/admin/v1/) and console registration.
+	uiURL := ""
+	if cfg.UI.Enabled {
+		uiURL = console.HTTPURL(fmt.Sprintf("localhost:%d", cfg.UI.Port), cfg.UI.TLS.Enabled)
+	}
+	rootHandler, stopConsole := console.Setup(cfg.OpenAWS, console.Service{
+		Name:          "ssm",
+		Title:         "OpenSSM",
+		Description:   "Systems Manager (Parameter Store, KMS, Documents, Run Command, Session Manager)",
+		Region:        cfg.SSM.Region,
+		AccountID:     cfg.SSM.AccountID,
+		AuthEnabled:   cfg.Auth.IsEnabled(),
+		DefaultAPIURL: endpointURL(cfg.SSM.NodeAddress, cfg.Server.TLS.Enabled),
+		DefaultUIURL:  uiURL,
+		Credentials:   store.credentials,
+	}, rootHandler, log)
+	defer stopConsole()
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS.ToTLSConfig())
 	if err != nil {

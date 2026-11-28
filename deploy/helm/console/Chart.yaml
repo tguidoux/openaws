@@ -1,0 +1,15 @@
+apiVersion: v2
+name: console
+description: Optional openaws console — one web UI for every registered openaws service, onboarding and cross-service access keys.
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

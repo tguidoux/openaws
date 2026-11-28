@@ -1,0 +1,64 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_image", "openaws_go_library", "openaws_go_test")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "app.go",
+        "config.go",
+        "main.go",
+        "proxy.go",
+        "registry.go",
+        "state.go",
+    ],
+    embedsrcs = [
+        "templates/_partials.html",
+        "templates/access_keys.html",
+        "templates/home.html",
+        "templates/login.html",
+        "templates/onboarded.html",
+        "templates/onboarding.html",
+        "templates/settings.html",
+        "templates/set_password.html",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/console/server",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//pkgs/v1/common/config:go_default_library",
+        "//pkgs/v1/common/environment:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/admin:go_default_library",
+        "//pkgs/v1/server/console:go_default_library",
+        "//pkgs/v1/server/health:go_default_library",
+        "//pkgs/v1/server/serverbase:go_default_library",
+        "//pkgs/v1/server/ui:go_default_library",
+    ],
+)
+
+openaws_go_binary(
+    name = "console",
+    auto_load_config = True,
+    data = ["config.yaml"],
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)
+
+openaws_go_image(
+    name = "console_image",
+    binary = ":console",
+    image_tags = ["console:latest"],
+    registry = "ghcr.io/tguidoux/openaws",
+)
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["app_test.go"],
+    embed = [":go_default_library"],
+    deps = [
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/admin:go_default_library",
+        "//pkgs/v1/server/console:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

@@ -1,0 +1,35 @@
+{{define "content"}}
+<h1>Access keys</h1>
+<p class="muted">Keys created here are imported into every registered service, so one AWS profile works everywhere.
+You can also manage keys without the UI with the <code>openaws</code> CLI or the admin API (<code>/openaws/admin/v1/credentials</code> on each service).</p>
+
+{{template "created" .}}
+
+<div class="card">
+    <h2>Create an access key for all services</h2>
+    <form method="POST" action="/access-keys">
+        <div class="form-group">
+            <label for="label">Label</label>
+            <input type="text" name="label" id="label" placeholder="e.g. ci-cd, laptop">
+        </div>
+        <button type="submit" class="btn btn-primary">Create</button>
+    </form>
+</div>
+
+{{range .Keys}}
+<div class="card">
+    <h2>{{.Title}} <span class="badge badge-standard">{{.Service}}</span></h2>
+    {{if .Error}}<p class="muted">⚠️ {{.Error}}</p>{{end}}
+    {{if .Keys}}
+    <table class="table">
+        <thead><tr><th>Label</th><th>Access key ID</th><th>Region</th><th>Created</th></tr></thead>
+        <tbody>
+        {{range .Keys}}
+        <tr><td>{{.Label}}</td><td class="mono">{{.AccessKeyID}}</td><td>{{.Region}}</td><td>{{fmtGoTime .CreatedAt}}</td></tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else if not .Error}}<p class="muted">No access keys.</p>{{end}}
+</div>
+{{end}}
+{{end}}

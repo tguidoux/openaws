@@ -1,12 +1,6 @@
 {{define "content"}}
 <h1>Queues</h1>
 
-{{if .Error}}
-<div class="alert alert-error">{{.Error}}</div>
-{{end}}
-{{if .Success}}
-<div class="alert alert-success">{{.Success}}</div>
-{{end}}
 
 <div class="actions-bar">
     <a href="/queues/new" class="btn btn-primary">+ Create Queue</a>

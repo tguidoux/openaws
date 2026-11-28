@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 )
 
@@ -31,6 +32,9 @@ type ServerConfig struct {
 	RateLimit RateLimitConfig `yaml:"rateLimit"`
 	// Auth controls credential-based request authentication.
 	Auth AuthConfig `yaml:"auth"`
+	// OpenAWS configures the optional admin API and console registration
+	// (pkgs/v1/server/console).
+	OpenAWS console.Integration `yaml:"openaws"`
 }
 
 // QueuesConfig holds queue startup and auto-create configuration.

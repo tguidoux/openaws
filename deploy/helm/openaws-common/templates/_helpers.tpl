@@ -93,3 +93,50 @@ written to the ConfigMap.
 {{- $_ := set $cfg $svc $section -}}
 {{- toYaml $cfg -}}
 {{- end }}
+
+{{/*
+openaws integration (admin API + console registration).
+Values come from the service chart (`openaws:`) or, when installed through the
+umbrella chart, from `global.openaws` so every service registers with the
+console automatically.
+  openaws.token.secretName / secretKey : Secret holding the shared token
+  openaws.console.url                  : console URL (empty = no registration)
+*/}}
+{{- define "openaws.integration" -}}
+{{- $local := .Values.openaws | default dict -}}
+{{- $global := (.Values.global | default dict).openaws | default dict -}}
+{{- $gt := $global.token | default dict -}}
+{{- $gc := $global.console | default dict -}}
+{{- $lt := $local.token | default dict -}}
+{{- $lc := $local.console | default dict -}}
+{{- /* Umbrella: a token value means the umbrella created the openaws-token Secret. */ -}}
+{{- $secretName := $lt.secretName | default $gt.secretName | default (ternary "openaws-token" "" (not (empty $gt.value))) -}}
+{{- $secretKey := $lt.secretKey | default $gt.secretKey | default "token" -}}
+{{- $url := $lc.url | default $gc.url | default (ternary "http://openaws-console:9320" "" (eq (toString $global.consoleEnabled) "true")) -}}
+{{- dict "token" (dict "secretName" $secretName "secretKey" $secretKey) "console" (dict "url" $url) | toYaml -}}
+{{- end }}
+
+{{- define "openaws.integrationEnv" -}}
+{{- $i := include "openaws.integration" . | fromYaml -}}
+{{- if $i.token.secretName }}
+- name: OPENAWS__TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ $i.token.secretName }}
+      key: {{ $i.token.secretKey | default "token" }}
+{{- end }}
+{{- if $i.console.url }}
+- name: OPENAWS__CONSOLE__URL
+  value: {{ $i.console.url | quote }}
+- name: OPENAWS__CONSOLE__APIURL
+  value: {{ printf "http://%s.%s.svc:%v" (include "openaws.fullname" .) .Release.Namespace .Values.service.ports.api | quote }}
+{{- with (get (get .Values.config (include "openaws.service" .) | default dict) "nodeAddress") }}
+- name: OPENAWS__CONSOLE__PUBLICURL
+  value: {{ (hasPrefix "http" .) | ternary . (printf "http://%s" .) | quote }}
+{{- end }}
+{{- if .Values.config.ui.enabled }}
+- name: OPENAWS__CONSOLE__UIURL
+  value: {{ printf "http://%s.%s.svc:%v" (include "openaws.fullname" .) .Release.Namespace .Values.service.ports.ui | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

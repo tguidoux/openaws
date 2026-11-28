@@ -1,9 +1,15 @@
 dependencies:
+- name: openaws-common
+  repository: file://../openaws-common
+  version: 0.1.0
+- name: console
+  repository: file://../console
+  version: 0.1.0
 - name: ssm
   repository: file://../ssm
   version: 0.1.2
 - name: sqs
   repository: file://../sqs
   version: 0.1.4
-digest: sha256:e460bb20fdac4233916cda0ba3abc53187726a2774e3ae16285f765681e7655d
-generated: "2026-11-28T13:14:24.365637+01:00"
+digest: sha256:0523d7057b311946378239c3016dcbc0ecf39b9998de98e1a07a39a909259e31
+generated: "2026-11-28T16:31:20.123328+01:00"

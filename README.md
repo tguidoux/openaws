@@ -19,6 +19,16 @@ rules and Helm-based deployment.
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
+### Optional: console, onboarding and credentials management
+
+| Component | What it is |
+|-----------|------------|
+| **openaws console** (`ghcr.io/tguidoux/openaws/console`, port 9320) | One web UI for every service that registers with it: the same look for each service, onboarding (console password, first access key, display name, default region and account), and access keys that work on every service. Services register themselves, and services that are not running are not shown. |
+| **Admin API** (`/openaws/admin/v1/` on each service) | Manage access keys over HTTP, no UI needed. Enabled by the shared `openaws.token`. |
+| **`openaws` CLI** (`apps/go/cli`) | `openaws credentials create/list/delete`, `openaws onboard`. |
+
+All three are optional, and so is each service's own UI. See [docs/console.md](docs/console.md).
+
 ## Quickstart
 
 ```bash
@@ -46,6 +56,8 @@ Every service is deployed the same way:
 | Compose | `docker compose -f examples/<svc>/docker-compose/docker-compose.with-creds.yml up` |
 | Helm (one service) | `helm install <svc> deploy/helm/<svc> --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
+| Helm + console | add `--set global.openaws.token.value=$(openssl rand -hex 32) --set console.enabled=true --set global.openaws.consoleEnabled=true`: every enabled service registers with the console |
+| Compose + console | `OPENAWS_TOKEN=$(openssl rand -hex 32) docker compose -f examples/openaws/docker-compose.yml up` |
 
 Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
 `secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
@@ -56,11 +68,13 @@ Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same 
 ```
 apps/go/<svc>/server/    # <svc>-server (main.go, config.yaml, handlers, Web UI)
 apps/go/ssm/agent/       # ssm-agent
+apps/go/console/server/  # optional openaws console (one UI for all registered services, onboarding)
+apps/go/cli/             # openaws CLI (credentials and onboarding without a UI)
 pkgs/v1/common/          # shared libraries (config, credentials, environment, id, kv, logger)
 pkgs/v1/<svc>/           # service domain packages
 tools/                   # openaws_go_* Bazel macros, release tool, CI helpers, service scaffold
-deploy/helm/             # openaws-common library chart, <svc> charts, openaws umbrella chart
-examples/<svc>/          # Docker / Compose / Kubernetes / CLI examples
+deploy/helm/             # openaws-common library chart, <svc> charts, console chart, openaws umbrella chart
+examples/<svc>/          # Docker / Compose / Kubernetes / CLI examples (examples/openaws: full stack + console)
 docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ```
 

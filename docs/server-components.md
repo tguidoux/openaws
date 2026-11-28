@@ -10,6 +10,8 @@ specific to it: its AWS actions and wire protocol, its own metrics, and its own 
 | [`metrics`](../pkgs/v1/server/metrics) | `metrics.NewServer(port, tlsCfg)` serves the default Prometheus registry. `NewServerForRegistry` takes a custom handler | Metrics port. Service-specific collectors live in `apps/go/<svc>/server/metrics` and register on the default registry |
 | [`tls`](../pkgs/v1/server/tls) | `tls.Config{Enabled, CertFile, KeyFile}` and `LoadFromConfig` / `LoadTLSConfig` | Optional TLS on every listener |
 | [`middleware`](../pkgs/v1/server/middleware) | `Middleware`, `Chain`, `RequestLogger`, `GlobalRateLimiter`, `PerKeyRateLimiter` (`PerActionRateLimiter`, `PerQueueRateLimiter`), `Auth(AuthOptions)` | API request pipeline |
+| [`admin`](../pkgs/v1/server/admin) | Token-protected credentials API at `/openaws/admin/v1/`, plus a Go `Client` | Manage access keys without any UI (CLI, console) |
+| [`console`](../pkgs/v1/server/console) | `console.Setup(cfg.OpenAWS, svc, apiHandler, log)`: mounts the admin API and registers with the console (heartbeat) | Optional console integration (see [console.md](console.md)) |
 | [`ui`](../pkgs/v1/server/ui) | Shared layout, CSS/JS (`StaticFS`), credentials page (`NewCredentialHandler`), metrics page (`MetricRoutes`), `ParsePages`, `NewServer` (with security headers and CSRF protection) | Web UI |
 
 ## SigV4 authentication

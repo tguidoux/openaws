@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 )
 
@@ -25,6 +26,9 @@ type ServerConfig struct {
 	Environment environment.Environment `yaml:"environment"`
 	// Auth controls SigV4 request authentication.
 	Auth AuthConfig `yaml:"auth"`
+	// OpenAWS configures the optional admin API and console registration
+	// (pkgs/v1/server/console).
+	OpenAWS console.Integration `yaml:"openaws"`
 }
 
 // ServerHTTPConfig holds HTTP server settings.

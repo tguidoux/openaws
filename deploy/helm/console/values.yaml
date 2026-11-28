@@ -1,0 +1,101 @@
+# openaws console Helm chart values.
+
+replicaCount: 1  # login sessions are kept in memory: keep a single replica
+
+image:
+  repository: ghcr.io/tguidoux/openaws/console
+  pullPolicy: IfNotPresent
+  # -- Image tag (defaults to chart appVersion)
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  fsGroup: 65532
+  runAsNonRoot: true
+  runAsUser: 65532
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  annotations: {}
+  port: 9320
+
+# Shared openaws token (services register with it; the console uses it to call
+# the services' admin API). With the umbrella chart it comes from global.openaws.
+openaws:
+  token:
+    # -- Existing Secret with the token. Empty: the chart creates one from `value`.
+    secretName: ""
+    # -- Key of the token in the Secret (default "token")
+    secretKey: ""
+    # -- Token value used when secretName is empty (generate with: openssl rand -hex 32)
+    value: ""
+
+# Onboarding state (password hash, settings). Persist it so onboarding
+# survives restarts.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 64Mi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: console.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 20m
+    memory: 32Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# -- Console configuration, rendered as config.yaml (apps/go/console/server/config.yaml)
+config:
+  server:
+    host: "0.0.0.0"
+    port: 9320
+  log:
+    level: "info"
+  health:
+    port: 8001
+  environment: "prod"
+  console:
+    displayName: "openaws"
+    region: "us-east-1"
+    accountId: "123456789012"
+    # -- Require the password chosen during onboarding
+    login: true
+    serviceTtlSeconds: 45
+    services: []

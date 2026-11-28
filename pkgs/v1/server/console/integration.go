@@ -1,0 +1,99 @@
+package console
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/admin"
+)
+
+// Integration is the `openaws` config section shared by every service. It
+// groups the optional management features:
+//
+//	openaws:
+//	  token: "..."              # admin API + console registration token (OPENAWS__TOKEN)
+//	  console:
+//	    url: "http://console:8080"   # register with the console (OPENAWS__CONSOLE__URL)
+//	    apiUrl: "http://sqs:9324"    # how the console reaches this service
+//	    uiUrl:  "http://sqs:9325"
+//	    publicUrl: "https://sqs.example.com"  # endpoint shown to users
+//
+// With no token, the admin API is off and the service does not register.
+type Integration struct {
+	// Token enables the admin API (/openaws/admin/v1/) and authenticates
+	// console registration. Use the same value on the console and every service.
+	Token string `yaml:"token"`
+	// Console configures registration with the openaws console.
+	Console Config `yaml:"console"`
+}
+
+// Service is what a service passes to Setup.
+type Service struct {
+	Name        string
+	Title       string
+	Description string
+	Region      string
+	AccountID   string
+	AuthEnabled bool
+	// DefaultAPIURL is used when openaws.console.apiUrl is empty, typically
+	// "http://<nodeAddress>".
+	DefaultAPIURL string
+	// DefaultUIURL is used when openaws.console.uiUrl is empty (empty when the
+	// UI is disabled).
+	DefaultUIURL string
+	// Credentials is the service credential store (nil when none).
+	Credentials credentials.CredentialStore
+}
+
+// Setup wires the admin API in front of apiHandler and starts console
+// registration. It returns the wrapped API handler and a stop function.
+func Setup(cfg Integration, svc Service, apiHandler http.Handler, log logger.LoggerInterface) (http.Handler, func()) {
+	adminCfg := admin.Config{Token: cfg.Token}
+	h := admin.New(adminCfg, admin.Info{
+		Service: svc.Name, Title: svc.Title, Region: svc.Region,
+		AccountID: svc.AccountID, AuthEnabled: svc.AuthEnabled,
+	}, svc.Credentials, log)
+	if adminCfg.Enabled() {
+		log.Infof("admin API enabled on %s", admin.PathPrefix)
+	}
+
+	consoleCfg := cfg.Console
+	if consoleCfg.Token == "" {
+		consoleCfg.Token = cfg.Token
+	}
+	apiURL := firstNonEmpty(consoleCfg.APIURL, svc.DefaultAPIURL)
+	uiURL := firstNonEmpty(consoleCfg.UIURL, svc.DefaultUIURL)
+	stop := Start(consoleCfg, Registration{
+		Name: svc.Name, Title: svc.Title, Description: svc.Description,
+		APIURL: apiURL, UIURL: uiURL,
+		PublicURL: firstNonEmpty(consoleCfg.PublicURL, svc.DefaultAPIURL),
+		Region:    svc.Region, AccountID: svc.AccountID,
+		AdminAPI: adminCfg.Enabled(),
+	}, log)
+	return h.Wrap(apiHandler), stop
+}
+
+// HTTPURL builds "http(s)://<address>" from a host:port address (or returns
+// address unchanged when it is already a URL).
+func HTTPURL(address string, tls bool) string {
+	if address == "" || strings.HasPrefix(address, "http://") || strings.HasPrefix(address, "https://") {
+		return address
+	}
+	scheme := "http"
+	if tls {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s", scheme, address)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}

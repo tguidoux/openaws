@@ -28,14 +28,18 @@ Build-system details also live in `.github/copilot-instructions.md`.
 apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml, handlers/, ui/, ...)
 apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
+apps/go/console/server/      # optional openaws console: one UI for registered services, onboarding, access keys
+apps/go/cli/                 # openaws CLI: credentials + onboarding without a UI
 pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
-pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui
+pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui,
+                             #   admin (token-protected credentials API), console (registration + console.Setup)
 pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
 deploy/helm/openaws-common/  # Helm library chart shared by all services
 deploy/helm/<svc>/           # thin Helm chart per service (values: shared layout + `config:`)
-deploy/helm/openaws/         # umbrella chart (<svc>.enabled)
+deploy/helm/console/         # console chart
+deploy/helm/openaws/         # umbrella chart (<svc>.enabled, console.enabled, global.openaws.token)
 examples/<svc>/              # Docker, Compose, Kubernetes, CLI examples
 docs/<svc>/                  # service docs (architecture, api-reference, configuration, protocol, ...)
 ```
@@ -49,6 +53,12 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
   env overrides), and the shared components from `pkgs/v1/server` (health, metrics, SigV4 auth + rate limiting
   middleware, TLS, Web UI base). Each service only adds its actions, wire-format error writer, metrics and pages.
   See [docs/server-components.md](docs/server-components.md).
+- Each server calls `console.Setup` (`pkgs/v1/server/console`) on its API handler and has an `openaws:` config
+  section. This gives it the optional admin API and console registration. Both stay off without `openaws.token`.
+  The console, the CLI and each service UI are all optional, so never make a service depend on them.
+  See [docs/console.md](docs/console.md).
+- UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
+  `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
 
 ## Adding a new service
