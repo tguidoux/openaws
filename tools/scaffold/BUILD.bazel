@@ -1,8 +1,15 @@
+load("@bazel_skylib//:sh_binary.bzl", "sh_binary")
 load("//tools/rules/golang:defs.bzl", "openaws_go_library", "openaws_go_test")
 
 alias(
     name = "scaffold",
     actual = "//tools/scaffold/cmd",
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "e2e",
+    srcs = ["e2e.sh"],
     visibility = ["//visibility:public"],
 )
 
@@ -16,15 +23,4 @@ openaws_go_library(
     importpath = "github.com/tguidoux/openaws/tools/scaffold",
     visibility = ["//visibility:public"],
     deps = ["//tools/services:go_default_library"],
-)
-
-openaws_go_test(
-    name = "go_default_test",
-    srcs = ["scaffold_test.go"],
-    embed = [":go_default_library"],
-    deps = [
-        "//tools/services:go_default_library",
-        "@com_github_stretchr_testify//assert:go_default_library",
-        "@com_github_stretchr_testify//require:go_default_library",
-    ],
 )
