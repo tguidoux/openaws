@@ -214,7 +214,7 @@ The `MoveTaskManager` (in `pkgs/v1/sqs/queue/dlq/move_task.go`) handles backgrou
 
 ### Helm Chart Deployment
 
-OpenSQS includes a production-ready Helm chart in `deploy/helm/sqs/` for Kubernetes deployment:
+OpenSQS includes a production-ready Helm chart in `deploy/helm/sqs/`, built on the shared `openaws-common` library chart (see [docs/helm.md](../helm.md)):
 
 - **Deployment** — Configurable replicas, image, resources, probes
 - **Service** — ClusterIP/NodePort/LoadBalancer
@@ -223,6 +223,7 @@ OpenSQS includes a production-ready Helm chart in `deploy/helm/sqs/` for Kuberne
 - **Ingress** — Optional ingress with TLS
 - **HorizontalPodAutoscaler** — CPU/memory-based autoscaling
 - **PodDisruptionBudget** — Availability guarantees
+- **NetworkPolicy / ServiceMonitor** — Optional
 
 ### Web UI Server
 

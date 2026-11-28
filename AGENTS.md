@@ -31,7 +31,9 @@ apps/go/sqs/playground/      # SQS SDK examples
 pkgs/v1/common/              # shared libraries: config, environment, id, logger
 pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*)
 tools/                       # openaws_go_* Bazel macros, release tool, CI helpers
-deploy/helm/<svc>/           # Helm chart per service
+deploy/helm/openaws-common/  # Helm library chart shared by all services
+deploy/helm/<svc>/           # thin Helm chart per service (values: shared layout + `config:`)
+deploy/helm/openaws/         # umbrella chart (<svc>.enabled)
 examples/<svc>/              # Docker, Compose, Kubernetes, CLI examples
 docs/<svc>/                  # service docs (architecture, api-reference, configuration, protocol, ...)
 ```
@@ -50,7 +52,8 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 Mirror an existing service:
 1. `apps/go/<svc>/server` (copy the structure of `apps/go/sqs/server`).
 2. Domain code in `pkgs/v1/<svc>/...`; reuse `pkgs/v1/common/*`.
-3. Helm chart `deploy/helm/<svc>`, docs `docs/<svc>`, examples `examples/<svc>`.
+3. Helm chart `deploy/helm/<svc>` (copy `deploy/helm/sqs`: Chart.yaml + values.yaml `config:` + `templates/all.yaml`),
+   add it to `deploy/helm/openaws` and `deploy/helm/test.sh`; docs `docs/<svc>`, examples `examples/<svc>`.
 4. Register the image in the release tooling and add the service to `README.md`.
 
 ## Documentation Maintenance

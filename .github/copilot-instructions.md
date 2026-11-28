@@ -26,7 +26,7 @@ openaws is a monorepo of lightweight, self-hostable AWS-compatible services.
 - `pkgs/v1/ssm/` - SSM domain services, kv store, credentials, agent, agentproto, ssmmessages
 - `pkgs/v1/sqs/` - SQS queue engine (`queue/`, stores, DLQ)
 - `tools/` - Custom Bazel rules, release tool, CI helpers
-- `deploy/helm/<svc>/` - Helm chart per service
+- `deploy/helm/` - `openaws-common` library chart, thin per-service charts (`<svc>/`), `openaws` umbrella chart (see docs/helm.md)
 - `examples/<svc>/` - Deployment examples (Docker, Docker Compose, Kubernetes, CLI commands)
 - `docs/<svc>/` - Service documentation (see also `docs/<svc>/AGENTS.md`)
 

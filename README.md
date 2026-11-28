@@ -44,9 +44,12 @@ Every service is deployed the same way:
 |-----|---------|
 | Docker | `docker run -p 9324:9324 ghcr.io/tguidoux/openaws/sqs-server:latest` |
 | Compose | `docker compose -f examples/<svc>/docker-compose/docker-compose.with-creds.yml up` |
-| Helm | `helm install ssm deploy/helm/ssm --set openssm.ssm.serverSecret=$(openssl rand -hex 32)` (sqs: `deploy/helm/sqs`, `opensqs.sqs.serverSecret`) |
+| Helm (one service) | `helm install <svc> deploy/helm/<svc> --set secret.serverSecret=$(openssl rand -hex 32)` |
+| Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
 
-See [examples/ssm](examples/ssm/README.md) and [examples/sqs](examples/sqs/README.md).
+Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
+`secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
+[examples/ssm](examples/ssm/README.md) and [examples/sqs](examples/sqs/README.md).
 
 ## Repository layout
 
@@ -56,7 +59,7 @@ apps/go/ssm/agent/       # ssm-agent
 pkgs/v1/common/          # shared libraries (config, environment, id, logger)
 pkgs/v1/<svc>/           # service domain packages
 tools/                   # openaws_go_* Bazel macros, release tool, CI helpers
-deploy/helm/<svc>/       # Helm charts
+deploy/helm/             # openaws-common library chart, <svc> charts, openaws umbrella chart
 examples/<svc>/          # Docker / Compose / Kubernetes / CLI examples
 docs/<svc>/              # service documentation
 ```

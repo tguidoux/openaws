@@ -1,7 +1,7 @@
-# OpenSSM Helm Chart Values
-# This file contains default configuration values for the OpenSSM Helm chart.
+# ssm (OpenSSM) Helm chart values (openaws).
+# Shared Kubernetes settings are identical across openaws service charts (see deploy/helm/openaws-common).
 
-# -- Number of replicas. OpenSSM keeps state in a single local database, so run 1 replica (use sqlite/badger with a PVC for persistence).
+# -- Number of replicas (state lives in a single local database unless storage is shared; keep 1 with sqlite/badger)
 replicaCount: 1
 
 image:
@@ -14,10 +14,8 @@ image:
 
 # -- Image pull secrets for private registries
 imagePullSecrets: []
-
 # -- Override the chart name
 nameOverride: ""
-
 # -- Override the full name
 fullnameOverride: ""
 
@@ -31,6 +29,8 @@ serviceAccount:
 
 # -- Pod annotations
 podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
 
 # -- Pod security context
 podSecurityContext:
@@ -49,169 +49,28 @@ securityContext:
 service:
   # -- Service type
   type: ClusterIP
-  # -- SSM API port (also serves the agent API and Session Manager data channels)
-  port: 9330
-  # -- UI port
-  uiPort: 9331
-  # -- Metrics port
-  metricsPort: 9332
-  # -- Health check port
-  healthPort: 8001
+  # -- Service annotations
+  annotations: {}
+  # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
+  ports:
+    api: 9330
+    ui: 9331
+    metrics: 9332
 
-# OpenSSM server configuration
-openssm:
-  # -- Server host
-  host: "0.0.0.0"
-  # -- Server port
-  port: 9330
+# Server secret, injected as the SSM__SERVERSECRET environment variable (REQUIRED).
+secret:
+  # -- Server secret value (ignored when existingSecret is set)
+  serverSecret: ""
+  # -- Existing Secret with a "serverSecret" key
+  existingSecret: ""
 
-  # SSM configuration
-  ssm:
-    # -- External address clients and agents use (service DNS or ingress host, host:port or URL)
-    nodeAddress: ""
-    # -- AWS account ID used in ARNs
-    accountId: "123456789012"
-    # -- AWS region
-    region: "us-east-1"
-    # -- Storage type: "memory", "sqlite", "badger", or "postgres"
-    storageType: "memory"
-    # -- SQLite database path (used when storageType is "sqlite")
-    sqlitePath: "/data/openssm.db"
-    # -- BadgerDB directory path (used when storageType is "badger")
-    badgerPath: "/data/badger"
-    # -- PostgreSQL connection string (used when storageType is "postgres")
-    postgresDsn: ""
-    # -- Server secret: signs agent/session tokens and wraps KMS keys (REQUIRED)
-    # Set this value, or use existingSecret to reference a Kubernetes Secret.
-    # If both are empty, the chart will fail to render.
-    serverSecret: ""
-
-  # Local KMS used for SecureString parameters
-  kms:
-    # -- Create unknown key IDs/aliases on first use instead of returning InvalidKeyId
-    autoCreateKeys: false
-    # -- Customer keys created at startup
-    keys: []
-    # - alias: "alias/my-app"
-    #   description: "My application key"
-
-  # Parameter Store
-  parameters:
-    # -- Default tier: Standard, Advanced, or Intelligent-Tiering
-    defaultTier: "Standard"
-    # -- Maximum Standard parameters (0 = unlimited)
-    maxStandardParameters: 10000
-    # -- Maximum Advanced parameters (0 = unlimited)
-    maxAdvancedParameters: 100000
-    # -- Parameters created at startup (skipped if they exist)
-    startup: []
-    # - name: "/my-app/prod/url"
-    #   value: "https://example.com"
-    #   type: "String"
-
-  # Managed instances
-  agents:
-    # -- Seconds without heartbeat before an instance is ConnectionLost
-    pingTimeoutSeconds: 120
-
-  # Session Manager
-  sessions:
-    # -- StreamUrl base returned by StartSession. session-manager-plugin only
-    # connects to hosts shaped like "ssmmessages.<region>.<domain>" (or hosts
-    # in AWS_SSM_PLUGIN_ADDITIONAL_STREAM_HOSTS), e.g.
-    # "wss://ssmmessages.us-east-1.openssm.example.com". Defaults to the API endpoint.
-    streamUrlBase: ""
-
-  # -- Log level: "debug", "info", "warn", "error"
-  logLevel: "info"
-
-  # Health check server
-  health:
-    enabled: true
-    port: 8001
-
-  # Web UI server
-  ui:
-    enabled: true
-    port: 9331
-
-  # Prometheus metrics server
-  metrics:
-    enabled: true
-    port: 9332
-
-  # -- Environment: "local", "staging", "prod"
-  environment: "prod"
-
-  # Request logging middleware
-  requestLogging:
-    # -- Enable structured HTTP request logging
-    enabled: false
-
-  # Rate limiting middleware
-  rateLimit:
-    # -- Enable rate limiting
-    enabled: false
-    # -- Requests per second
-    requestsPerSecond: 1000
-    # -- Burst capacity
-    burst: 100
-    # -- Per-action rate limiting (vs global)
-    perAction: false
-
-  # SigV4 authentication
-  auth:
-    # -- Require SigV4-signed requests
-    enabled: true
-
-  # TLS configuration
-  tls:
-    # -- Enable TLS for the SSM API server
-    enabled: false
-    # -- TLS certificate file path
-    certFile: ""
-    # -- TLS private key file path
-    keyFile: ""
-
-# Optional ssm-agent DaemonSet (registers every node as a managed instance)
-agent:
-  # -- Deploy ssm-agent as a DaemonSet
-  enabled: false
-  image:
-    # -- Agent image repository
-    repository: ghcr.io/tguidoux/openaws/ssm-agent
-    # -- Agent image tag (defaults to chart appVersion)
-    tag: ""
-    # -- Image pull policy
-    pullPolicy: IfNotPresent
-  # -- Server URL the agent connects to (defaults to the in-cluster service)
-  serverUrl: ""
-  # -- Secret with "activationId" and "activationCode" keys (from aws ssm create-activation)
-  activationSecret: ""
-  # -- Disable Session Manager sessions on agents
-  disableSessions: false
-  # -- Agent resources
-  resources:
-    limits:
-      cpu: 500m
-      memory: 256Mi
-    requests:
-      cpu: 50m
-      memory: 32Mi
-  # -- Node selector for agent pods
-  nodeSelector: {}
-  # -- Tolerations for agent pods
-  tolerations: []
-
-# -- Existing secret containing the server secret
-# If set, openssm.ssm.serverSecret will be ignored and the secret's key "serverSecret" will be used
-existingSecret: ""
-
-# Persistence configuration
+# Persistence (required for sqlite/badger storage)
 persistence:
-  # -- Enable persistent storage (required for sqlite/badger storage types)
+  # -- Enable a PersistentVolumeClaim mounted at mountPath
   enabled: false
-  # -- Storage class name (uses cluster default if not set)
+  # -- Use an existing claim instead of creating one
+  existingClaim: ""
+  # -- Storage class name ("-" for none, empty for cluster default)
   storageClass: ""
   # -- Access modes
   accessModes:
@@ -221,29 +80,23 @@ persistence:
   # -- Mount path
   mountPath: /data
 
-# Ingress configuration
 ingress:
-  # -- Enable ingress for the SSM API (must support WebSockets for Session Manager)
+  # -- Enable ingress
   enabled: false
   # -- Ingress class name
   className: ""
-  # -- Annotations for the ingress
+  # -- Ingress annotations
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Hosts configuration
+  # -- Hosts; each host routes to `port` (api|ui, default api), overridable per path
   hosts:
-    - host: openssm.local
+    - host: ssm.local
       paths:
         - path: /
           pathType: Prefix
-  # -- TLS configuration for ingress
+  # -- TLS configuration
   tls: []
-  #  - secretName: openssm-tls
-  #    hosts:
-  #      - openssm.local
 
-# Resource limits and requests
+# -- Resource limits and requests
 resources:
   limits:
     cpu: 1000m
@@ -254,18 +107,17 @@ resources:
 
 # -- Node selector
 nodeSelector: {}
-
 # -- Tolerations
 tolerations: []
-
 # -- Affinity rules
 affinity: {}
+# -- Priority class name
+priorityClassName: ""
 
 # -- Pod disruption budget
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  # maxUnavailable: 1
 
 # -- Readiness probe
 readinessProbe:
@@ -274,7 +126,6 @@ readinessProbe:
     port: health
   initialDelaySeconds: 5
   periodSeconds: 10
-
 # -- Liveness probe
 livenessProbe:
   httpGet:
@@ -282,40 +133,31 @@ livenessProbe:
     port: health
   initialDelaySeconds: 15
   periodSeconds: 20
-
-# -- Startup probe (useful for slow-starting instances)
+# -- Startup probe
 startupProbe:
   httpGet:
     path: /health
     port: health
-  initialDelaySeconds: 0
   periodSeconds: 5
   failureThreshold: 30
 
-# -- Autoscaling (requires metrics server)
+# -- Autoscaling (requires shared storage)
 autoscaling:
   enabled: false
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
 
-# -- Extra environment variables
+# -- Extra environment variables (any config value can be overridden with SECTION__KEY)
 extraEnv: []
-
-# -- Extra envFrom (e.g., ConfigMap or Secret references)
+# -- Extra envFrom sources
 extraEnvFrom: []
-
 # -- Extra volumes
 extraVolumes: []
-
 # -- Extra volume mounts
 extraVolumeMounts: []
 
-# -- Priority class name for the pod
-priorityClassName: ""
-
-# -- Network policy configuration
+# -- Network policy
 networkPolicy:
   enabled: false
   ingress:
@@ -324,3 +166,88 @@ networkPolicy:
   egress:
     allowAll: true
     rules: []
+
+# -- Prometheus Operator ServiceMonitor
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/ssm/server/config.yaml).
+# ssm.nodeAddress defaults to the in-cluster service address; ssm.serverSecret comes from `secret`.
+config:
+  server:
+    host: "0.0.0.0"
+    port: 9330
+    tls:
+      enabled: false
+      certFile: ""
+      keyFile: ""
+  ssm:
+    # External address clients and agents use (service DNS or ingress host, host:port or URL)
+    nodeAddress: ""
+    accountId: "123456789012"
+    region: "us-east-1"
+    # memory | sqlite | badger | postgres (sqlite/badger need persistence.enabled)
+    storageType: "memory"
+    sqlitePath: "/data/ssm.db"
+    badgerPath: "/data/badger"
+    postgresDsn: ""
+  kms:
+    autoCreateKeys: false
+    keys: []
+  parameters:
+    defaultTier: "Standard"
+    maxStandardParameters: 10000
+    maxAdvancedParameters: 100000
+    startup: []
+  agents:
+    pingTimeoutSeconds: 120
+  sessions:
+    # session-manager-plugin only connects to hosts shaped like ssmmessages.<region>.<domain>,
+    # e.g. "wss://ssmmessages.us-east-1.ssm.example.com". Defaults to the API endpoint.
+    streamUrlBase: ""
+  log:
+    level: "info"
+  health:
+    port: 8001
+  ui:
+    enabled: true
+    port: 9331
+  metrics:
+    enabled: true
+    port: 9332
+  environment: "prod"
+  requestLogging:
+    enabled: false
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
+    perAction: false
+  auth:
+    enabled: true
+
+# Optional ssm-agent DaemonSet (registers every node as a managed instance)
+agent:
+  # -- Deploy ssm-agent as a DaemonSet
+  enabled: false
+  image:
+    repository: ghcr.io/tguidoux/openaws/ssm-agent
+    tag: ""
+    pullPolicy: IfNotPresent
+  # -- Server URL the agent connects to (defaults to the in-cluster service)
+  serverUrl: ""
+  # -- Secret with "activationId" and "activationCode" keys (from aws ssm create-activation)
+  activationSecret: ""
+  # -- Disable Session Manager sessions on agents
+  disableSessions: false
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 32Mi
+  nodeSelector: {}
+  tolerations: []

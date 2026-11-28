@@ -1,7 +1,7 @@
-# OpenSQS Helm Chart Values
-# This file contains default configuration values for the OpenSQS Helm chart.
+# sqs (OpenSQS) Helm chart values (openaws).
+# Shared Kubernetes settings are identical across openaws service charts (see deploy/helm/openaws-common).
 
-# -- Number of replicas (warning: with memory storage, each pod has its own independent state — use sqlite/badger with PVC for shared state)
+# -- Number of replicas (state lives in a single local database unless storage is shared; keep 1 with sqlite/badger)
 replicaCount: 1
 
 image:
@@ -14,10 +14,8 @@ image:
 
 # -- Image pull secrets for private registries
 imagePullSecrets: []
-
 # -- Override the chart name
 nameOverride: ""
-
 # -- Override the full name
 fullnameOverride: ""
 
@@ -31,6 +29,8 @@ serviceAccount:
 
 # -- Pod annotations
 podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
 
 # -- Pod security context
 podSecurityContext:
@@ -49,116 +49,28 @@ securityContext:
 service:
   # -- Service type
   type: ClusterIP
-  # -- SQS API port
-  port: 9324
-  # -- UI port
-  uiPort: 9325
-  # -- Metrics port
-  metricsPort: 9326
-  # -- Health check port
-  healthPort: 8001
+  # -- Service annotations
+  annotations: {}
+  # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
+  ports:
+    api: 9324
+    ui: 9325
+    metrics: 9326
 
-# OpenSQS server configuration
-opensqs:
-  # -- Server host
-  host: "0.0.0.0"
-  # -- Server port
-  port: 9324
+# Server secret, injected as the SQS__SERVERSECRET environment variable (REQUIRED).
+secret:
+  # -- Server secret value (ignored when existingSecret is set)
+  serverSecret: ""
+  # -- Existing Secret with a "serverSecret" key
+  existingSecret: ""
 
-  # SQS configuration
-  sqs:
-    # -- External node address (set to the service DNS or ingress host)
-    nodeAddress: ""
-    # -- AWS account ID used in queue URLs
-    accountId: "123456789012"
-    # -- AWS region
-    region: "us-east-1"
-    # -- Storage type: "memory", "sqlite", or "badger"
-    storageType: "memory"
-    # -- SQLite database path (used when storageType is "sqlite")
-    sqlitePath: "/data/opensqs.db"
-    # -- BadgerDB directory path (used when storageType is "badger")
-    badgerPath: "/data/badger"
-    # -- Enforce SQS limits strictly
-    strictLimits: true
-    # -- Server secret for signing receipt handles (REQUIRED in production)
-    # Set this value, or use existingSecret to reference a Kubernetes Secret.
-    # If both are empty, the chart will fail to render.
-    serverSecret: ""
-
-  # -- Log level: "debug", "info", "warn", "error"
-  logLevel: "info"
-
-  # SigV4 authentication
-  auth:
-    # -- Require SigV4-signed requests
-    enabled: true
-
-  # Health check server
-  health:
-    enabled: true
-    port: 8001
-
-  # Web UI server
-  ui:
-    enabled: true
-    port: 9325
-
-  # Prometheus metrics server
-  metrics:
-    enabled: true
-    port: 9326
-
-  # -- Environment: "local", "staging", "prod"
-  environment: "prod"
-
-  # Request logging middleware
-  requestLogging:
-    # -- Enable structured HTTP request logging
-    enabled: false
-
-  # Rate limiting middleware
-  rateLimit:
-    # -- Enable rate limiting
-    enabled: false
-    # -- Requests per second
-    requestsPerSecond: 1000
-    # -- Burst capacity
-    burst: 100
-    # -- Per-queue rate limiting (vs global)
-    perQueue: false
-
-  # TLS configuration
-  tls:
-    # -- Enable TLS for the SQS API server
-    enabled: false
-    # -- TLS certificate file path
-    certFile: ""
-    # -- TLS private key file path
-    keyFile: ""
-
-  # Startup queues to create on boot
-  queues:
-    autoCreate: true
-    startup: []
-    # - name: "my-queue"
-    #   attributes:
-    #     VisibilityTimeout: "30"
-    #     MessageRetentionPeriod: "345600"
-    # - name: "my-fifo-queue.fifo"
-    #   attributes:
-    #     FifoQueue: "true"
-    #     ContentBasedDeduplication: "true"
-
-# -- Existing secret containing the server secret
-# If set, opensqs.sqs.serverSecret will be ignored and the secret's key "serverSecret" will be used
-existingSecret: ""
-
-# Persistence configuration
+# Persistence (required for sqlite/badger storage)
 persistence:
-  # -- Enable persistent storage (required for sqlite/badger storage types)
+  # -- Enable a PersistentVolumeClaim mounted at mountPath
   enabled: false
-  # -- Storage class name (uses cluster default if not set)
+  # -- Use an existing claim instead of creating one
+  existingClaim: ""
+  # -- Storage class name ("-" for none, empty for cluster default)
   storageClass: ""
   # -- Access modes
   accessModes:
@@ -168,29 +80,23 @@ persistence:
   # -- Mount path
   mountPath: /data
 
-# Ingress configuration
 ingress:
-  # -- Enable ingress for the SQS API
+  # -- Enable ingress
   enabled: false
   # -- Ingress class name
   className: ""
-  # -- Annotations for the ingress
+  # -- Ingress annotations
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Hosts configuration
+  # -- Hosts; each host routes to `port` (api|ui, default api), overridable per path
   hosts:
-    - host: opensqs.local
+    - host: sqs.local
       paths:
         - path: /
           pathType: Prefix
-  # -- TLS configuration for ingress
+  # -- TLS configuration
   tls: []
-  #  - secretName: opensqs-tls
-  #    hosts:
-  #      - opensqs.local
 
-# Resource limits and requests
+# -- Resource limits and requests
 resources:
   limits:
     cpu: 1000m
@@ -201,18 +107,17 @@ resources:
 
 # -- Node selector
 nodeSelector: {}
-
 # -- Tolerations
 tolerations: []
-
 # -- Affinity rules
 affinity: {}
+# -- Priority class name
+priorityClassName: ""
 
 # -- Pod disruption budget
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  # maxUnavailable: 1
 
 # -- Readiness probe
 readinessProbe:
@@ -221,7 +126,6 @@ readinessProbe:
     port: health
   initialDelaySeconds: 5
   periodSeconds: 10
-
 # -- Liveness probe
 livenessProbe:
   httpGet:
@@ -229,40 +133,31 @@ livenessProbe:
     port: health
   initialDelaySeconds: 15
   periodSeconds: 20
-
-# -- Startup probe (useful for slow-starting instances)
+# -- Startup probe
 startupProbe:
   httpGet:
     path: /health
     port: health
-  initialDelaySeconds: 0
   periodSeconds: 5
   failureThreshold: 30
 
-# -- Autoscaling (requires metrics server)
+# -- Autoscaling (requires shared storage)
 autoscaling:
   enabled: false
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
 
-# -- Extra environment variables
+# -- Extra environment variables (any config value can be overridden with SECTION__KEY)
 extraEnv: []
-
-# -- Extra envFrom (e.g., ConfigMap or Secret references)
+# -- Extra envFrom sources
 extraEnvFrom: []
-
 # -- Extra volumes
 extraVolumes: []
-
 # -- Extra volume mounts
 extraVolumeMounts: []
 
-# -- Priority class name for the pod
-priorityClassName: ""
-
-# -- Network policy configuration
+# -- Network policy
 networkPolicy:
   enabled: false
   ingress:
@@ -271,3 +166,59 @@ networkPolicy:
   egress:
     allowAll: true
     rules: []
+
+# -- Prometheus Operator ServiceMonitor
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/sqs/server/config.yaml).
+# sqs.nodeAddress defaults to the in-cluster service address; sqs.serverSecret comes from `secret`.
+config:
+  server:
+    host: "0.0.0.0"
+    port: 9324
+    tls:
+      enabled: false
+      certFile: ""
+      keyFile: ""
+  sqs:
+    nodeAddress: ""
+    accountId: "123456789012"
+    region: "us-east-1"
+    # memory | sqlite | badger (sqlite/badger need persistence.enabled)
+    storageType: "memory"
+    sqlitePath: "/data/sqs.db"
+    badgerPath: "/data/badger"
+    strictLimits: true
+  log:
+    level: "info"
+  health:
+    port: 8001
+  ui:
+    enabled: true
+    port: 9325
+  metrics:
+    enabled: true
+    port: 9326
+  environment: "prod"
+  requestLogging:
+    enabled: false
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
+    perQueue: false
+  auth:
+    enabled: true
+  queues:
+    autoCreate: true
+    startup: []
+    # - name: "orders"
+    #   attributes:
+    #     visibilityTimeout: 60
+    # - name: "events.fifo"
+    #   attributes:
+    #     fifoQueue: true
+    #     contentBasedDeduplication: true

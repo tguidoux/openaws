@@ -102,3 +102,7 @@ stop the server at startup. The configuration is validated before anything start
 ## Agent configuration
 
 `ssm-agent` is configured with flags or environment variables — see [agent.md](agent.md).
+
+## Kubernetes (Helm)
+
+In the `ssm` Helm chart, the `config:` value is this file, rendered verbatim, so every field above can be set as `config.<section>.<field>`. The server secret comes from `secret.serverSecret` or `secret.existingSecret`. See [docs/helm.md](../helm.md).

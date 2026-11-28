@@ -109,3 +109,29 @@ jobs:
             exit 1
           fi
           echo "✅ No large files found"
+
+  # ==============================================================================
+  # Lint and render all Helm charts (library, service charts, umbrella) and boot
+  # every server with the config rendered by its chart.
+  # ==============================================================================
+  helm:
+    name: Helm Charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Test charts
+        run: BOOT=1 deploy/helm/test.sh

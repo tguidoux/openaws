@@ -72,3 +72,4 @@ coverage.html
 # Internal Artifacts
 # =====================
 .internal/
+deploy/helm/*/charts/
