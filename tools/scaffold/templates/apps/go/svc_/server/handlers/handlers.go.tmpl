@@ -159,10 +159,11 @@ type UIServer struct{ startable }
 
 // NewUIServer creates the UI server on the given port.
 func NewUIServer(port int, metricsEnabled bool, log logger.LoggerInterface) *UIServer {
+	metricsNote := fmt.Sprintf("Metrics are served on the dedicated metrics port: /metrics. The metrics server is %s.", map[bool]string{true: "enabled", false: "disabled"}[metricsEnabled])
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, uiPage, "{{.Title}}", metricsEnabled)
+		fmt.Fprintf(w, uiPage, "{{.Title}}", "{{.Title}}", metricsNote, "{{.Name}}")
 	})
 	return &UIServer{startable{srv: &http.Server{
 		Addr:              fmt.Sprintf(":%d", port),
@@ -174,8 +175,8 @@ func NewUIServer(port int, metricsEnabled bool, log logger.LoggerInterface) *UIS
 	}}}
 }
 
-// uiPage is the placeholder UI page. It takes the service title and whether
-// metrics are enabled.
+// uiPage is the placeholder UI page. It takes the service title, a note and
+// the service name.
 const uiPage = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -191,6 +192,7 @@ p { color: #8b949e; }
 <body>
 <main>
 <h1>%s</h1>
+<p>%s</p>
 <p>Web UI placeholder &mdash; replace apps/go/%s/server/handlers with the real dashboard.</p>
 </main>
 </body>

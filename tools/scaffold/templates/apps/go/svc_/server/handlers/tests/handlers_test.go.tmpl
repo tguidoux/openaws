@@ -30,13 +30,10 @@ func TestHandle_UnknownAction(t *testing.T) {
 
 func TestHandle_UnknownActionIsJSONWireCompatible(t *testing.T) {
 	// The error must marshal to the AWS JSON 1.1 error shape.
-	apiErr := newHandler().Handle(context.Background(), "NoSuchAction", nil)
-	// Handle returns (*Response, *APIError); the second value is the error.
 	body := handlers.ErrorBody{Type: "UnknownOperationException", Message: "x"}
 	data, err := json.Marshal(body)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `"__type":"UnknownOperationException"`)
-	_ = apiErr
 }
 
 func TestExtractAction(t *testing.T) {
