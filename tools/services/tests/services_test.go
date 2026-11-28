@@ -1,0 +1,82 @@
+package tests
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tguidoux/openaws/tools/services"
+)
+
+const valid = `
+services:
+  - name: foo
+    ports: {api: 1000, ui: 1001, metrics: 1002}
+    images:
+      - name: foo-server
+        target: //apps/go/foo/server:foo_server_image
+`
+
+func TestParse_Valid(t *testing.T) {
+	r, err := services.Parse([]byte(valid))
+	require.NoError(t, err)
+	s, err := r.Get("foo")
+	require.NoError(t, err)
+	assert.Equal(t, "apps/go/foo/server", s.ServerDir())
+	assert.Equal(t, "deploy/helm/foo", s.ChartDir())
+	assert.Equal(t, "foo-server", s.ServerBinary())
+	assert.Equal(t, "foo/", s.TagPrefix())
+	assert.Equal(t, []string{"foo"}, r.Names())
+	_, err = r.Get("bar")
+	assert.ErrorContains(t, err, "unknown service")
+}
+
+func TestParse_Invalid(t *testing.T) {
+	cases := map[string]string{
+		"empty":           `services: []`,
+		"bad name":        `services: [{name: Foo, ports: {api: 1, ui: 2, metrics: 3}, images: [{name: Foo-server, target: "//a:b"}]}]`,
+		"duplicate":       `services: [{name: foo, ports: {api: 1, ui: 2, metrics: 3}, images: [{name: foo-server, target: "//apps/go/foo/server:foo_server_image"}]}, {name: foo, ports: {api: 4, ui: 5, metrics: 6}, images: [{name: foo-server, target: "//apps/go/foo/server:foo_server_image"}]}]`,
+		"port clash":      `services: [{name: foo, ports: {api: 1, ui: 2, metrics: 3}, images: [{name: foo-server, target: "//apps/go/foo/server:foo_server_image"}]}, {name: bar, ports: {api: 1, ui: 5, metrics: 6}, images: [{name: bar-server, target: "//apps/go/bar/server:bar_server_image"}]}]`,
+		"no server image": `services: [{name: foo, ports: {api: 1, ui: 2, metrics: 3}, images: [{name: foo-agent, target: "//a:b"}]}]`,
+		"wrong target":    `services: [{name: foo, ports: {api: 1, ui: 2, metrics: 3}, images: [{name: foo-server, target: "//x:y"}]}]`,
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := services.Parse([]byte(content))
+			assert.Error(t, err)
+		})
+	}
+}
+
+// TestRepositoryFollowsConventions runs the conformance check against the
+// real repository files (provided as Bazel data dependencies).
+func TestRepositoryFollowsConventions(t *testing.T) {
+	root := repoRoot(t)
+	r, err := services.Load(filepath.Join(root, services.RegistryFile))
+	require.NoError(t, err)
+	assert.Empty(t, services.Check(root, r, services.RegistryFile))
+}
+
+func TestCheck_ReportsMissingService(t *testing.T) {
+	root := repoRoot(t)
+	r, err := services.Parse([]byte(valid))
+	require.NoError(t, err)
+	problems := services.Check(root, r, services.RegistryFile)
+	assert.NotEmpty(t, problems)
+	assert.Contains(t, problems[0], "foo:")
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	// Under Bazel, data files live in the runfiles tree rooted at the workspace.
+	for _, dir := range []string{os.Getenv("TEST_SRCDIR") + "/_main", "../../.."} {
+		if _, err := os.Stat(filepath.Join(dir, services.RegistryFile)); err == nil {
+			return dir
+		}
+	}
+	t.Fatal("cannot locate repository root containing services.yaml")
+	return ""
+}

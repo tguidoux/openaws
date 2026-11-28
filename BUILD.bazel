@@ -3,7 +3,27 @@ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_go//go:def.bzl", "TOOLS_NOGO", "nogo")
 load("//tools/multirun:defs.bzl", "multi_run")
 
-exports_files(["WORKSPACE"])
+exports_files([
+    "WORKSPACE",
+    "services.yaml",
+])
+
+# Files the service conformance check (//tools/services) reads. Server packages
+# contribute their own files through a `service_files` filegroup.
+filegroup(
+    name = "service_files",
+    srcs = ["services.yaml"] + glob([
+        "deploy/helm/*/Chart.yaml",
+        "deploy/helm/*/values.yaml",
+        "deploy/helm/*/templates/all.yaml",
+        "docs/*/README.md",
+        "docs/*/configuration.md",
+    ]) + [
+        "//apps/go/sqs/server:service_files",
+        "//apps/go/ssm/server:service_files",
+    ],
+    visibility = ["//tools/services:__subpackages__"],
+)
 
 gazelle_binary(
     name = "gazelle_multilang",

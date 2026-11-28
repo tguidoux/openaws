@@ -1,0 +1,34 @@
+# openaws service registry.
+#
+# Every service listed here is built, tested, released and deployed the same way.
+# Paths are derived by convention from `name`:
+#   apps/go/<name>/server    server binary <name>-server, image target <name>_server_image
+#   pkgs/v1/<name>           domain packages
+#   deploy/helm/<name>       Helm chart (built on deploy/helm/openaws-common)
+#   docs/<name>              docs (README.md, configuration.md, AGENTS.md, ...)
+#   examples/<name>          examples
+# `bazel run //tools/services:check` verifies that the repository matches this file.
+services:
+  - name: ssm
+    title: OpenSSM
+    aws: Systems Manager (Parameter Store, KMS, Documents, Run Command, Session Manager)
+    ports:
+      api: 9330
+      ui: 9331
+      metrics: 9332
+    images:
+      - name: ssm-server
+        target: //apps/go/ssm/server:ssm_server_image
+      - name: ssm-agent
+        target: //apps/go/ssm/agent:ssm_agent_image
+
+  - name: sqs
+    title: OpenSQS
+    aws: Simple Queue Service (Standard and FIFO queues, DLQ, redrive)
+    ports:
+      api: 9324
+      ui: 9325
+      metrics: 9326
+    images:
+      - name: sqs-server
+        target: //apps/go/sqs/server:sqs_server_image
