@@ -1,0 +1,12 @@
+load("//tools/rules/docker_compose:defs.bzl", "docker_compose")
+
+# bazel run //apps/docker_compose/openaws:stack.up   (also :stack.stop, :stack.down)
+docker_compose(
+    name = "stack",
+    compose_files = ["docker-compose.yml"],
+    images = [
+        "//apps/go/console/server:console_image_platform_transition_load_docker",
+        "//apps/go/sqs/server:sqs_server_image_platform_transition_load_docker",
+        "//apps/go/ssm/server:ssm_server_image_platform_transition_load_docker",
+    ],
+)

@@ -1,0 +1,64 @@
+# openaws stack built from this repository (console + sqs + ssm).
+#
+#   bazel run //apps/docker_compose/openaws:stack.up     # build images, load them, start (foreground)
+#   bazel run //apps/docker_compose/openaws:stack.stop   # stop
+#   bazel run //apps/docker_compose/openaws:stack.down   # stop and remove containers
+#
+# Images are built by Bazel from the working tree and loaded into Docker as
+# <name>:latest, so the stack always runs your local code. For the released
+# images, use examples/openaws/docker-compose.yml instead.
+#
+# Every service registers with the console using the shared token. Override it
+# with OPENAWS_TOKEN in your environment. Then open http://localhost:9320.
+
+name: openaws
+
+x-openaws: &openaws
+  OPENAWS__TOKEN: ${OPENAWS_TOKEN:-dev-only-openaws-token}
+  OPENAWS__CONSOLE__URL: http://console:9320
+
+services:
+  console:
+    image: console:latest
+    ports:
+      - "9320:9320"
+    environment:
+      OPENAWS__TOKEN: ${OPENAWS_TOKEN:-dev-only-openaws-token}
+      CONSOLE__STATEPATH: /data/console.json
+    volumes:
+      - console-data:/data
+
+  sqs:
+    image: sqs-server:latest
+    ports:
+      - "9324:9324"
+      - "9325:9325"
+    environment:
+      <<: *openaws
+      SQS__NODEADDRESS: localhost:9324
+      SQS__SERVERSECRET: dev-only-sqs-secret
+      SQS__SQLITEPATH: /data/sqs.db
+      OPENAWS__CONSOLE__APIURL: http://sqs:9324
+      OPENAWS__CONSOLE__UIURL: http://sqs:9325
+    volumes:
+      - sqs-data:/data
+
+  ssm:
+    image: ssm-server:latest
+    ports:
+      - "9330:9330"
+      - "9331:9331"
+    environment:
+      <<: *openaws
+      SSM__NODEADDRESS: localhost:9330
+      SSM__SERVERSECRET: dev-only-ssm-secret
+      SSM__SQLITEPATH: /data/ssm.db
+      OPENAWS__CONSOLE__APIURL: http://ssm:9330
+      OPENAWS__CONSOLE__UIURL: http://ssm:9331
+    volumes:
+      - ssm-data:/data
+
+volumes:
+  console-data:
+  sqs-data:
+  ssm-data:

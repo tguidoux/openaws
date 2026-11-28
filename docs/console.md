@@ -133,6 +133,19 @@ kubectl port-forward svc/openaws-console 9320
 A standalone service chart supports the same wiring through its own values:
 `openaws.token.secretName` and `openaws.console.url`.
 
+### Local stack from source (Bazel)
+
+```bash
+bazel run //apps/docker_compose/openaws:stack.up     # build images from the working tree, load them, start
+bazel run //apps/docker_compose/openaws:stack.down   # stop and remove containers (named volumes keep the data)
+```
+
+`apps/docker_compose/openaws` uses the same wiring as the compose example below, but with the locally built
+images (`console:latest`, `sqs-server:latest`, `ssm-server:latest`). The token defaults to
+`dev-only-openaws-token`; set `OPENAWS_TOKEN` to override it. The `docker_compose` rule is in
+`tools/rules/docker_compose` (ported from tguidoux/source). It downloads a pinned docker-compose binary, and you
+need a running Docker daemon.
+
 ### Docker Compose
 
 [`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) runs the console, sqs and ssm, wired

@@ -10,6 +10,8 @@ module(name = "openaws")
 
 GO_VERSION = "1.26.11"
 
+DOCKER_COMPOSE_VERSION = "2.35.1"
+
 ########################################
 # Generic deps
 ########################################
@@ -153,3 +155,12 @@ bazel_dep(name = "bazel_skylib_gazelle_plugin", version = "1.9.0", dev_dependenc
 # Register shell toolchain
 ########################################
 bazel_dep(name = "rules_shell", version = "0.8.0")
+
+########################################
+# Set up docker_compose (bazel run //apps/docker_compose/...:stack.up)
+########################################
+docker_compose = use_extension("//tools/rules/docker_compose:extensions.bzl", "docker_compose")
+docker_compose.setup(version = DOCKER_COMPOSE_VERSION)
+use_repo(docker_compose, "docker_compose_toolchains")
+
+register_toolchains("@docker_compose_toolchains//:all")

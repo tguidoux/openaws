@@ -40,6 +40,7 @@ deploy/helm/openaws-common/  # Helm library chart shared by all services
 deploy/helm/<svc>/           # thin Helm chart per service (values: shared layout + `config:`)
 deploy/helm/console/         # console chart
 deploy/helm/openaws/         # umbrella chart (<svc>.enabled, console.enabled, global.openaws.token)
+apps/docker_compose/openaws/ # local stack from source: bazel run //apps/docker_compose/openaws:stack.up
 examples/<svc>/              # Docker, Compose, Kubernetes, CLI examples
 docs/<svc>/                  # service docs (architecture, api-reference, configuration, protocol, ...)
 ```
