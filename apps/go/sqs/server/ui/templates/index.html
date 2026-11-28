@@ -29,10 +29,10 @@
             <td data-label="Delayed" class="num">{{.Delayed}}</td>
             <td data-label="URL" class="url-cell">{{.URL}}</td>
             <td data-label="Actions" class="action-cell">
-                <form method="POST" action="/queues/{{.Name}}/purge" style="display:inline" onsubmit="return confirm('Purge all messages from {{.Name}}?')">
+                <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages from {{.Name}}?">
                     <button type="submit" class="btn btn-sm btn-warning">Purge</button>
                 </form>
-                <form method="POST" action="/queues/{{.Name}}/delete" style="display:inline" onsubmit="return confirm('Delete queue {{.Name}}? This cannot be undone.')">
+                <form method="POST" action="/queues/{{.Name}}/delete" class="inline" data-confirm="Delete queue {{.Name}}? This cannot be undone.">
                     <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                 </form>
             </td>

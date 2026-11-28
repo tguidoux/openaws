@@ -372,9 +372,12 @@ func (a *app) consoleBar(_ *http.Request, current string) string {
 		b.WriteString(`<a` + cls + ` href="` + servicePrefix + template.HTMLEscapeString(s.Name) + `/">` + template.HTMLEscapeString(s.Title) + `</a>`)
 	}
 	b.WriteString(`<a href="/access-keys">Access keys</a></div>`)
-	b.WriteString(`<style>.openaws-console-bar{display:flex;gap:1rem;align-items:center;padding:.4rem 1.25rem;background:#0b0b18;border-bottom:1px solid #383856;font:600 .8rem system-ui,sans-serif}` +
-		`.openaws-console-bar a{color:#9999b5;text-decoration:none}.openaws-console-bar a.active,.openaws-console-bar a:hover{color:#fff}` +
-		`.openaws-console-bar .openaws-console-home{color:#4a9eff;margin-right:.5rem}</style>`)
+	// Uses the shared theme tokens so the bar follows the service UI's light/dark theme.
+	b.WriteString(`<style>.openaws-console-bar{display:flex;gap:1rem;align-items:center;padding:.4rem 1.25rem;background:var(--bg,#141422);border-bottom:1px solid var(--border,#383856);` +
+		`font:600 .8rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:auto;white-space:nowrap}` +
+		`.openaws-console-bar a{color:var(--text-muted,#9999b5);text-decoration:none;transition:color 150ms ease-out}.openaws-console-bar a.active{color:var(--text,#e8e8f0)}` +
+		`@media (hover:hover){.openaws-console-bar a:hover{color:var(--text,#e8e8f0)}}` +
+		`.openaws-console-bar .openaws-console-home{color:var(--link,#6bb0ff);margin-right:.5rem}</style>`)
 	return b.String()
 }
 

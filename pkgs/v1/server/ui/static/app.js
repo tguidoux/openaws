@@ -19,18 +19,25 @@ if (savedTheme) {
     document.documentElement.setAttribute('data-theme', savedTheme);
 }
 document.getElementById('theme-toggle')?.addEventListener('click', function() {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
+    const root = document.documentElement;
+    const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    // Suppress transitions so every color does not animate at once.
+    root.classList.add('theme-switching');
+    root.setAttribute('data-theme', next);
+    window.getComputedStyle(root).opacity;
+    requestAnimationFrame(function() {
+        requestAnimationFrame(function() { root.classList.remove('theme-switching'); });
+    });
     localStorage.setItem(THEME_KEY, next);
 });
 
 // Confirmation dialogs for destructive forms: <form data-confirm="...">
-document.querySelectorAll('form[data-confirm]').forEach(function(form) {
-    form.addEventListener('submit', function(e) {
-        if (!confirm(form.getAttribute('data-confirm'))) {
-            e.preventDefault();
-        }
-    });
+// Delegated so forms re-rendered by auto-refresh are covered too.
+document.addEventListener('submit', function(e) {
+    const form = e.target.closest ? e.target.closest('form[data-confirm]') : null;
+    if (form && !confirm(form.getAttribute('data-confirm'))) {
+        e.preventDefault();
+    }
 });
 
 // Copy buttons: <button data-copy="element-id">
@@ -143,7 +150,7 @@ function refreshCredentialTable() {
                         <td data-label="Account ID">${escapeHtml(c.AccountID)}</td>
                         <td data-label="Created">${escapeHtml(c.CreatedAt)}</td>
                         <td data-label="Actions" class="action-cell">
-                            <form method="POST" action="${uiPath('/credentials/' + encodedID + '/delete')}" style="display:inline" data-confirm="Delete credential ${escapeJsString(c.Label)}? This cannot be undone.">
+                            <form method="POST" action="${uiPath('/credentials/' + encodedID + '/delete')}" class="inline" data-confirm="Delete credential ${escapeJsString(c.Label)}? This cannot be undone.">
                                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                             </form>
                         </td>

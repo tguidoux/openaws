@@ -4,10 +4,10 @@
 
 <div class="actions-bar">
     <a href="/" class="btn btn-secondary">← Back to Queues</a>
-    <form method="POST" action="/queues/{{.Name}}/purge" style="display:inline" onsubmit="return confirm('Purge all messages?')">
+    <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages?">
         <button type="submit" class="btn btn-warning">Purge Queue</button>
     </form>
-    <form method="POST" action="/queues/{{.Name}}/delete" style="display:inline" onsubmit="return confirm('Delete this queue? This cannot be undone.')">
+    <form method="POST" action="/queues/{{.Name}}/delete" class="inline" data-confirm="Delete this queue? This cannot be undone.">
         <button type="submit" class="btn btn-danger">Delete Queue</button>
     </form>
 </div>
@@ -116,7 +116,7 @@
                 <td data-label="Receive Count" class="num">{{.ReceiveCount}}</td>
                 <td data-label="Sent">{{.SentTimestamp}}</td>
                 <td data-label="Actions">
-                    <form method="POST" action="/queues/{{$.Name}}/messages/{{.ReceiptHandle}}/delete" style="display:inline" onsubmit="return confirm('Delete this message?')">
+                    <form method="POST" action="/queues/{{$.Name}}/messages/{{.ReceiptHandle}}/delete" class="inline" data-confirm="Delete this message?">
                         <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                     </form>
                 </td>
