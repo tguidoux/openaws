@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"

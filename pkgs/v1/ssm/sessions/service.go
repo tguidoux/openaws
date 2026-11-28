@@ -20,13 +20,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/ssmmessages"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
 )
 
 // Session statuses.

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	ui "github.com/tguidoux/openaws/apps/go/sqs/server/ui"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/memory"
 )
 

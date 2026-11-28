@@ -2,8 +2,8 @@ package credentials
 
 // Package credentials provides storage for AWS-style credentials
 // (Access Key ID, Secret Access Key, Region, Account ID) generated
-// via the OpenSSM web UI. Implementations include in-memory, SQLite,
-// and BadgerDB backends, matching the server's storageType config.
+// via the openaws web UI. Implementations include in-memory, SQLite,
+// BadgerDB, and Postgres backends, matching the server's storageType config.
 
 import (
 	"crypto/rand"

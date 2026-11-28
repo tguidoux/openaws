@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	ui "github.com/tguidoux/openaws/apps/go/ssm/server/ui"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"

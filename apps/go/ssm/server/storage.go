@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 	kvbadger "github.com/tguidoux/openaws/pkgs/v1/common/kv/badger"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"

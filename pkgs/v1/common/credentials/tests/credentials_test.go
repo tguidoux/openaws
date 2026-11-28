@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	badger "github.com/tguidoux/openaws/pkgs/v1/common/kv/badger"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )
 
 // newTestDB creates a temporary SQLite database for testing.
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dbPath := "/tmp/openssm-cred-test-" + strconv.FormatInt(time.Now().UnixNano(), 36) + ".db"
+	dbPath := "/tmp/openaws-cred-test-" + strconv.FormatInt(time.Now().UnixNano(), 36) + ".db"
 	db, err := sql.Open("sqlite", dbPath)
 	require.NoError(t, err)
 	t.Cleanup(func() {

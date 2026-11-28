@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/apps/go/sqs/server/serverbase"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 )
 
 // Server is the web dashboard HTTP server.

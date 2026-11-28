@@ -148,7 +148,7 @@ All persistent state lives in one kv store selected by `ssm.storageType`:
 | `commands`, `invocations`, `command_queue` | commands | command ID / `<command>\x00<instance>` / `<instance>\x00<command>` |
 | `sessions`, `session_queue` | sessions | session ID / `<instance>\x00<session>` |
 
-Credentials use their own table/prefix in the same database (`pkgs/v1/ssm/credentials`).
+Credentials use their own table/prefix in the same database (`pkgs/v1/common/credentials`).
 
 OpenSSM is designed to run as a **single replica**: state is local to the process (SQLite/Badger files or memory),
 and the agent hub and session relays are in-memory.
