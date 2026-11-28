@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"

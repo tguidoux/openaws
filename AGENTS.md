@@ -29,6 +29,7 @@ apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml
 apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
 pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
+pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui
 pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
@@ -45,7 +46,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
   `openaws_go_test`, `openaws_go_image` from `//tools/rules/golang:defs.bzl`.
 - Binaries `<svc>-server`, images `ghcr.io/tguidoux/openaws/<svc>-server`, release tags `<svc>/vX.Y.Z`.
 - Each server: `main.go`, `config.go` + `config.yaml` (loaded through `pkgs/v1/common/config`, `SECTION__KEY`
-  env overrides), health server, Prometheus metrics server, SigV4 auth middleware, optional TLS, Web UI.
+  env overrides), and the shared components from `pkgs/v1/server` (health, metrics, SigV4 auth + rate limiting
+  middleware, TLS, Web UI base). Each service only adds its actions, wire-format error writer, metrics and pages.
+  See [docs/server-components.md](docs/server-components.md).
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
 
 ## Adding a new service

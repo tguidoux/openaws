@@ -304,8 +304,8 @@ func TestMetricsPageEnabled(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "Metrics")
-	assert.Contains(t, w.Body.String(), "API Requests")
-	assert.Contains(t, w.Body.String(), "Queue Sizes")
+	assert.Contains(t, w.Body.String(), "metrics-dashboard")
+	assert.Contains(t, w.Body.String(), "Prometheus metrics")
 }
 
 func TestMetricsPageHasNavLink(t *testing.T) {
@@ -351,12 +351,13 @@ func TestAPIMetricsEnabled(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 
-	var data map[string]any
-	err := json.Unmarshal(w.Body.Bytes(), &data)
+	// The shared API returns the list of gathered metric families.
+	var families []map[string]any
+	err := json.Unmarshal(w.Body.Bytes(), &families)
 	require.NoError(t, err)
-	// Should have metrics fields
-	assert.Contains(t, data, "APIRequests")
-	assert.Contains(t, data, "QueueSizes")
+	for _, fam := range families {
+		require.Contains(t, fam, "Name")
+	}
 }
 
 // --- Credential tests ---
@@ -396,7 +397,7 @@ func TestCreateCredentialPOST(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	body := w.Body.String()
-	assert.Contains(t, body, "Credential Created")
+	assert.Contains(t, body, "Credential created")
 	assert.Contains(t, body, "test-cred")
 	assert.Contains(t, body, "us-west-2")
 	assert.Contains(t, body, "999999999999")

@@ -73,26 +73,20 @@ apps/go/sqs/server/
 │   ├── json.go           # AWS JSON Protocol 1.0 parser
 │   ├── marshal.go        # XML/JSON response types and marshallers
 │   └── errors.go         # SQSErrorResponse (XML/JSON error formatting)
-├── middleware/           # HTTP middleware
-│   ├── middleware.go      # Middleware type, Chain function
-│   ├── request_logger.go # RequestLogger middleware (structured per-request logging)
-│   └── rate_limiter.go    # RateLimiter middleware (token bucket, global or per-queue)
-├── tls/                  # TLS configuration
-│   └── tls.go            # TLS config loader (cert/key files, min TLS 1.2)
-├── metrics/              # Prometheus metrics server
-│   ├── server.go         # Metrics HTTP server, /metrics endpoint
-│   └── metrics.go        # Metric definitions (counters, gauges, histograms)
-├── ui/                   # Web UI server (optional, enabled by config)
-│   ├── server.go         # HTTP server, route registration, start/stop
-│   ├── handlers.go       # Page handlers (index, queue detail, create), JSON API, helpers
-│   ├── templates/        # HTML templates (layout, index, queue, create_queue)
-│   ├── static/           # CSS and JavaScript assets
+├── auth_middleware.go    # Wires the shared SigV4 middleware: sqs scope, Query XML errors (403), legacy query auth
+├── startup_credentials.go # Seeds auth.initialCredentials
+├── metrics/              # SQS-specific Prometheus collectors (registered on the shared registry)
+├── ui/                   # SQS pages (index, queue detail, create) on top of the shared UI base
+│   ├── server.go         # Route registration, shared credentials + metrics pages
+│   ├── handlers.go       # Page handlers, JSON API, helpers
+│   ├── templates/        # SQS page templates (layout, CSS and JS come from pkgs/v1/server/ui)
 │   └── tests/            # Handler tests
-├── health/               # Health check HTTP server
-│   └── server.go         # GET /health → 200 OK
 └── integration/          # Integration tests (15 tests covering all major features)
     └── integration_test.go
 ```
+
+Health, metrics server, TLS loading, middleware (request logging, rate limiting, SigV4) and the UI base are shared by
+all services in `pkgs/v1/server`. See [server-components.md](../server-components.md).
 
 ## Startup Flow
 
@@ -185,14 +179,15 @@ In-flight messages with active visibility timers continue their timeout behavior
 
 ### Middleware Layer
 
-HTTP middleware follows the standard Go `func(http.Handler) http.Handler` pattern. The `Chain` function composes multiple middlewares in order. Available middlewares:
+HTTP middleware (`pkgs/v1/server/middleware`) follows the standard Go `func(http.Handler) http.Handler` pattern. The `Chain` function composes multiple middlewares in order. Available middlewares:
 
 - **RequestLogger** — Logs each request with request ID, method, path, status code, bytes written, duration, remote address, and user agent. Generates a unique request ID for correlation.
-- **RateLimiter** — Token bucket rate limiting using `golang.org/x/time/rate`. Supports global or per-queue limiting. Returns `429 Too Many Requests` with `Retry-After: 1` header when rate exceeded.
+- **Auth** — Shared SigV4 verification, configured by `apps/go/sqs/server/auth_middleware.go` (Query XML errors, legacy `AWSAccessKeyId` query auth).
+- **RateLimiter** — Token bucket rate limiting using `golang.org/x/time/rate`. Supports global or per-queue limiting (`PerQueueRateLimiter`). Returns `429 Too Many Requests` with `Retry-After: 1` header when rate exceeded.
 
 ### TLS Support
 
-Each HTTP server (SQS API, UI, metrics, health) can be individually configured for TLS. The TLS config loader (`tls/tls.go`) reads certificate and key files, enforces minimum TLS 1.2, and returns a `*tls.Config`. When TLS is disabled, the server uses plain HTTP.
+Each HTTP server (SQS API, UI, metrics, health) can be individually configured for TLS. The TLS config loader (`pkgs/v1/server/tls`) reads certificate and key files, enforces minimum TLS 1.2, and returns a `*tls.Config`. When TLS is disabled, the server uses plain HTTP.
 
 ### Prometheus Metrics
 

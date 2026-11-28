@@ -1,9 +1,0 @@
-load("//tools/rules/golang:defs.bzl", "openaws_go_library")
-
-openaws_go_library(
-    name = "go_default_library",
-    srcs = ["server.go"],
-    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/health",
-    visibility = ["//visibility:public"],
-    deps = ["//apps/go/sqs/server/serverbase:go_default_library"],
-)

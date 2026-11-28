@@ -23,6 +23,7 @@ openaws is a monorepo of lightweight, self-hostable AWS-compatible services.
 - `apps/go/sqs/server/` - sqs-server: SQS API (AWS JSON 1.0 + Query protocol), Web UI
 - `apps/go/sqs/playground/` - SQS SDK examples
 - `pkgs/v1/common/` - Libraries shared by all services: config, credentials, environment, id, kv, logger
+- `pkgs/v1/server/` - Server components shared by all services: health, metrics, middleware (SigV4 auth, rate limiting, request logging), tls, serverbase, ui (see docs/server-components.md)
 - `pkgs/v1/ssm/` - SSM domain services, agent, agentproto, ssmmessages (kv store and credentials live in `pkgs/v1/common`)
 - `pkgs/v1/sqs/` - SQS queue engine (`queue/`, stores, DLQ)
 - `tools/` - Custom Bazel rules, release tool, CI helpers

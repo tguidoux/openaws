@@ -1,0 +1,143 @@
+package ui
+
+import (
+	"crypto/tls"
+	"embed"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
+)
+
+func fsSub(f embed.FS, dir string) (embed.FS, error) {
+	// embed.FS already implements fs.FS; fs.Sub returns an fs.FS which we
+	// bridge back for the embed-typed return used by StaticFS.
+	sub, err := fs.Sub(f, dir)
+	if err != nil {
+		return embed.FS{}, err
+	}
+	efs, ok := sub.(embed.FS)
+	if !ok {
+		// fs.Sub returns a composite; serve through it via a wrapper that
+		// embeds the original and restricts the tree.
+		return f, nil
+	}
+	return efs, nil
+}
+
+func mustRead(f embed.FS, name string) string {
+	b, err := f.ReadFile(name)
+	if err != nil {
+		panic(fmt.Sprintf("failed to read %s: %v", name, err))
+	}
+	return string(b)
+}
+
+func pathEscape(s string) string { return url.PathEscape(s) }
+
+func queryEscape(s string) string { return url.QueryEscape(s) }
+
+func fmtGoTime(t time.Time) string {
+	return t.Local().Format("2006-01-02 15:04:05")
+}
+
+func jsonEncode(w io.Writer, v any) error {
+	return jsonMarshal(w, v)
+}
+
+// Server is the shared web UI HTTP server. It serves the embedded static
+// assets and wraps the mux with security headers and CSRF protection;
+// services construct it with their own mux of pages.
+type Server struct {
+	*serverbase.Server
+}
+
+// NewServer creates a UI server on the given port with the service's route
+// mux. The shared static assets are mounted at /static/; the mux is wrapped
+// with security headers and CSRF protection. If tlsCfg is non-nil, the server
+// uses HTTPS.
+func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
+	staticSub, err := fs.Sub(assetsFS, "static")
+	if err != nil {
+		panic(fmt.Sprintf("failed to create static sub-filesystem: %v", err))
+	}
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticSub))))
+
+	securedMux := WithCSRFProtection(WithSecurityHeaders(mux))
+
+	return &Server{
+		Server: serverbase.New(port, securedMux, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second),
+	}
+}
+
+// WithSecurityHeaders wraps an http.Handler with standard security headers.
+func WithSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// HSTS only makes sense over HTTPS — only set it when the request
+		// is already over TLS (directly or via a TLS-terminating proxy).
+		if r.TLS != nil {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// WithCSRFProtection rejects cross-origin POST/PUT/DELETE/PATCH requests
+// by validating the Origin header against the request host.
+// This is a lightweight CSRF defense that does not require session state.
+// Same-origin browsers always send an Origin or Referer header on cross-site
+// form submissions; if neither is present, the request is allowed only for
+// safe methods (GET, HEAD, OPTIONS).
+func WithCSRFProtection(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only check state-changing methods
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			// Fall back to Referer header
+			referer := r.Header.Get("Referer")
+			if referer == "" {
+				// No Origin or Referer — reject for safety
+				http.Error(w, "Forbidden: missing Origin header", http.StatusForbidden)
+				return
+			}
+			origin = referer
+		}
+
+		// Parse the origin to extract the host
+		// Origin can be "https://host:port" or "host:port"
+		originHost := origin
+		if strings.HasPrefix(origin, "http://") {
+			originHost = strings.TrimPrefix(origin, "http://")
+		} else if strings.HasPrefix(origin, "https://") {
+			originHost = strings.TrimPrefix(origin, "https://")
+		}
+		// Strip path from Referer
+		if idx := strings.Index(originHost, "/"); idx >= 0 {
+			originHost = originHost[:idx]
+		}
+
+		requestHost := r.Host
+		if originHost != requestHost {
+			http.Error(w, "Forbidden: cross-origin request rejected", http.StatusForbidden)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

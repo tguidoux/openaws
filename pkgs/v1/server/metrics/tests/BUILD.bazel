@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_test")
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["metrics_test.go"],
+    deps = [
+        "//pkgs/v1/server/metrics:go_default_library",
+        "@com_github_prometheus_client_golang//prometheus:go_default_library",
+        "@com_github_prometheus_client_golang//prometheus/promhttp:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

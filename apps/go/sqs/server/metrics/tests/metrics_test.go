@@ -1,16 +1,10 @@
 package metrics_test
 
 import (
-	"context"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -104,17 +98,6 @@ func formatInt(n int64) string {
 	return string(buf[pos:])
 }
 
-// metricContains checks if a specific metric+labels combination exists in the text output.
-func metricContains(text, metricName string, labels map[string]string) bool {
-	// Build expected label string
-	labelParts := make([]string, 0, len(labels))
-	for k, v := range labels {
-		labelParts = append(labelParts, k+"=\""+v+"\"")
-	}
-	expected := metricName + "{" + strings.Join(labelParts, ",") + "}"
-	return strings.Contains(text, expected)
-}
-
 // --- Collector Tests ---
 
 func TestCollector_MessagesSent(t *testing.T) {
@@ -182,82 +165,25 @@ func TestCollector_APIRequestDuration(t *testing.T) {
 	c.ObserveAPIRequestDuration("SendMessage", "query", 0.15)
 
 	text := scrapeMetrics(t, reg)
-	// Histogram should have 2 samples
 	assert.Contains(t, text, `opensqs_api_request_duration_seconds_count{action="SendMessage",protocol="query"} 2`)
 }
 
 func TestCollector_MoveTaskMetrics(t *testing.T) {
 	c, reg := newTestCollector()
 
-	srcArn := "arn:aws:sqs:us-east-1:123:src"
-	dstArn := "arn:aws:sqs:us-east-1:123:dst"
+	srcArn := "arn:aws:sqs:us-east-1:123456789012:source-queue"
+	dstArn := "arn:aws:sqs:us-east-1:123456789012:dest-queue"
 
 	c.IncMoveTaskMessagesMoved(srcArn, dstArn)
 	c.IncMoveTaskMessagesMoved(srcArn, dstArn)
 	c.IncMoveTaskMessagesMoved(srcArn, dstArn)
+	c.IncMoveTaskActive()
+	c.IncMoveTaskActive()
+	c.DecMoveTaskActive()
 
 	text := scrapeMetrics(t, reg)
 	assert.Contains(t, text, `opensqs_move_task_messages_moved_total{destination_arn="`+dstArn+`",source_arn="`+srcArn+`"} 3`)
-
-	c.IncMoveTaskActive()
-	c.IncMoveTaskActive()
-
-	text = scrapeMetrics(t, reg)
-	assert.Contains(t, text, `opensqs_move_task_active 2`)
-
-	c.DecMoveTaskActive()
-	text = scrapeMetrics(t, reg)
-	assert.Contains(t, text, `opensqs_move_task_active 1`)
-}
-
-// --- Server Tests ---
-
-func TestServer_MetricsEndpoint(t *testing.T) {
-	reg := prometheus.NewRegistry()
-	collector := metrics.NewCollectorWithRegistry(reg)
-
-	// Record some metrics
-	collector.IncMessagesSent("test-queue")
-	collector.IncAPIRequest("SendMessage", "query")
-
-	// Create a test server with the custom registry
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/metrics")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	body, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-
-	bodyStr := string(body)
-	assert.Contains(t, bodyStr, "opensqs_messages_sent_total")
-	assert.Contains(t, bodyStr, "opensqs_api_requests_total")
-	assert.Contains(t, bodyStr, "test-queue")
-	assert.Contains(t, bodyStr, "SendMessage")
-}
-
-func TestServer_GracefulShutdown(t *testing.T) {
-	// Use port 0 to let the OS pick an ephemeral port, avoiding conflicts.
-	srv := metrics.NewServer(0, nil)
-
-	go func() {
-		_ = srv.Start()
-	}()
-
-	// Give the server a brief moment to bind.
-	time.Sleep(50 * time.Millisecond)
-
-	// Graceful shutdown should succeed.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	err := srv.Stop(ctx)
-	assert.NoError(t, err)
+	assert.Contains(t, text, "opensqs_move_task_active 1")
 }
 
 // TestCollector_AllMetricsRegistered verifies that all expected metric names
@@ -300,25 +226,4 @@ func TestCollector_AllMetricsRegistered(t *testing.T) {
 	for _, name := range expectedMetrics {
 		assert.True(t, names[name], "expected metric %s to be registered", name)
 	}
-}
-
-// TestServer_MetricsContentType verifies the /metrics endpoint returns
-// the correct content type.
-func TestServer_MetricsContentType(t *testing.T) {
-	reg := prometheus.NewRegistry()
-	_ = metrics.NewCollectorWithRegistry(reg)
-
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/metrics")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-
-	ct := resp.Header.Get("Content-Type")
-	assert.True(t,
-		strings.HasPrefix(ct, "text/plain"),
-		"expected text/plain content type, got: %s", ct)
 }

@@ -1,10 +1,12 @@
+// Package ui serves the OpenSQS web dashboard: server-rendered queue
+// management pages plus the shared openaws credentials and metrics pages,
+// built on pkgs/v1/server/ui.
 package ui
 
 import (
 	"crypto/md5"
 	"embed"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -13,10 +15,10 @@ import (
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
-	dto "github.com/prometheus/client_model/go"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/types"
 )
@@ -24,31 +26,25 @@ import (
 //go:embed templates/*.html
 var templatesFS embed.FS
 
-//go:embed static/*
-var staticFS embed.FS
+// pages lists every SQS page template; each is parsed together with the
+// shared layout. The credentials and metrics pages use the shared templates.
+var pages = map[string]string{
+	"index.html":        mustRead("templates/index.html"),
+	"queue.html":        mustRead("templates/queue.html"),
+	"create_queue.html": mustRead("templates/create_queue.html"),
+	"credentials.html":  sharedui.CredentialsTemplate(),
+	"metrics.html":      sharedui.MetricsTemplate(),
+}
 
-// templates maps each page name to its own *template.Template instance.
-// Each instance is parsed from layout.html + that page only, so
-// {{define "content"}} blocks don't conflict across pages.
-var templates map[string]*template.Template
+var templates = sharedui.ParsePages(pages, nil)
 
-func init() {
-	layoutBytes, err := templatesFS.ReadFile("templates/layout.html")
+// mustRead reads one of this package's embedded page templates.
+func mustRead(name string) string {
+	b, err := templatesFS.ReadFile(name)
 	if err != nil {
-		panic(fmt.Sprintf("failed to read layout template: %v", err))
+		panic(fmt.Sprintf("failed to read template %s: %v", name, err))
 	}
-
-	pages := []string{"index.html", "queue.html", "create_queue.html", "credentials.html", "metrics.html"}
-	templates = make(map[string]*template.Template, len(pages))
-	for _, page := range pages {
-		pageBytes, err := templatesFS.ReadFile("templates/" + page)
-		if err != nil {
-			panic(fmt.Sprintf("failed to read template %s: %v", page, err))
-		}
-		t := template.Must(template.New("layout").Parse(string(layoutBytes)))
-		t = template.Must(t.New(page).Parse(string(pageBytes)))
-		templates[page] = t
-	}
+	return string(b)
 }
 
 // handler holds dependencies for UI HTTP handlers.
@@ -57,23 +53,55 @@ type handler struct {
 	credStore      credentials.CredentialStore
 	log            logger.LoggerInterface
 	metricsEnabled bool
+	creds          *sharedui.CredentialHandler
 }
 
 func newHandler(manager *queue.QueueManager, credStore credentials.CredentialStore, log logger.LoggerInterface, metricsEnabled bool) *handler {
-	return &handler{manager: manager, credStore: credStore, log: log, metricsEnabled: metricsEnabled}
+	h := &handler{manager: manager, credStore: credStore, log: log, metricsEnabled: metricsEnabled}
+	h.creds = sharedui.NewCredentialHandler(
+		credStore, log,
+		buildEndpointURL(manager.NodeAddress()),
+		manager.Region(), manager.AccountID(),
+		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
+			h.decorateSharedPage(cp.Page)
+			h.renderTemplate(w, "credentials.html", cp)
+		},
+	)
+	return h
 }
 
-// pageData is the base data passed to every template.
+// decorateSharedPage fills the service identity on a page built by the
+// shared credentials/metrics handlers.
+func (h *handler) decorateSharedPage(p *sharedui.Page) {
+	p.Base = sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true}
+	p.MetricsEnabled = h.metricsEnabled
+}
+
+// pageData is the base data passed to SQS queue templates. It carries the
+// shared layout fields plus the queue list.
 type pageData struct {
-	Title          string
-	Queues         []queueListItem
-	Error          string
-	Success        string
-	MetricsEnabled bool
-	Metrics        *metricsData
-	Credentials    []credentialDisplay
-	CreatedCred    *credentialDisplay
-	CLIEnvVars     string
+	sharedui.Page
+	Queues []queueListItem
+}
+
+// queueDetailData is the data for the queue detail page.
+type queueDetailData struct {
+	sharedui.Page
+	Name           string
+	IsFifo         bool
+	URL            string
+	ARN            string
+	Attrs          []attrPair
+	Tags           map[string]string
+	Available      int
+	InFlight       int
+	Delayed        int
+	Messages       []messageDisplay
+	EndpointURL    string
+	Region         string
+	AccountID      string
+	CLISendCommand string
+	CLIRecvCommand string
 }
 
 // --- Data models for templates ---
@@ -85,29 +113,6 @@ type queueListItem struct {
 	InFlight  int
 	Delayed   int
 	URL       string
-}
-
-type queueDetailData struct {
-	Title          string
-	Name           string
-	IsFifo         bool
-	URL            string
-	ARN            string
-	Attrs          []attrPair
-	Tags           map[string]string
-	Available      int
-	InFlight       int
-	Delayed        int
-	Messages       []messageDisplay
-	Error          string
-	Success        string
-	MetricsEnabled bool
-	EndpointURL    string
-	Region         string
-	AccountID      string
-	CLIEnvVars     string
-	CLISendCommand string
-	CLIRecvCommand string
 }
 
 type attrPair struct {
@@ -146,48 +151,8 @@ func newMessageDisplay(m *types.Message) messageDisplay {
 	}
 }
 
-// --- Credential data models ---
-
-// credentialDisplay is the view-model for a credential in templates.
-// SecretAccessKey is only populated when the credential was just created.
-type credentialDisplay struct {
-	ID              string
-	Label           string
-	AccessKeyID     string
-	SecretAccessKey string
-	Region          string
-	AccountID       string
-	CreatedAt       string
-	ExportCommands  string
-}
-
-// newCredentialDisplay builds a credentialDisplay from a Credential.
-// includeSecret controls whether the secret access key is included.
-func newCredentialDisplay(c *credentials.Credential, includeSecret bool) credentialDisplay {
-	d := credentialDisplay{
-		ID:          c.ID,
-		Label:       c.Label,
-		AccessKeyID: c.AccessKeyID,
-		Region:      c.Region,
-		AccountID:   c.AccountID,
-		CreatedAt:   c.CreatedAt.Format("2006-01-02 15:04:05"),
-	}
-	if includeSecret {
-		d.SecretAccessKey = c.SecretAccessKey
-		d.ExportCommands = buildExportCommands(c)
-	}
-	return d
-}
-
-// buildExportCommands produces shell export commands for a credential.
-func buildExportCommands(c *credentials.Credential) string {
-	return fmt.Sprintf("export AWS_ACCESS_KEY_ID=\"%s\"\nexport AWS_SECRET_ACCESS_KEY=\"%s\"\nexport AWS_DEFAULT_REGION=\"%s\"\nexport AWS_ACCOUNT_ID=\"%s\"",
-		c.AccessKeyID, c.SecretAccessKey, c.Region, c.AccountID)
-}
-
 // buildEndpointURL converts a node address like "localhost:9324" into a
-// full URL with the http scheme (https when the port is 443 or the address
-// already contains a scheme).
+// full URL with the http scheme (https when the address contains a scheme).
 func buildEndpointURL(nodeAddress string) string {
 	if strings.HasPrefix(nodeAddress, "http://") || strings.HasPrefix(nodeAddress, "https://") {
 		return nodeAddress
@@ -202,40 +167,18 @@ func buildCLIEnvVars(endpointURL, region, accountID string) string {
 		endpointURL, region, accountID)
 }
 
-// --- Metrics data models for templates ---
-
-type metricsData struct {
-	APIRequests      []metricAPIRequest
-	QueueSizes       []metricQueueSize
-	MessagesSent     []metricCounter
-	MessagesReceived []metricCounter
-	MessagesDeleted  []metricCounter
-	MoveTaskMessages []metricMoveTask
-	MoveTaskActive   int
-	Raw              string
-}
-
-type metricAPIRequest struct {
-	Action   string
-	Protocol string
-	Count    int
-}
-
-type metricQueueSize struct {
-	Queue string
-	Type  string
-	Size  int
-}
-
-type metricCounter struct {
-	Queue string
-	Count int
-}
-
-type metricMoveTask struct {
-	SourceARN      string
-	DestinationARN string
-	Count          int
+// newPage returns a page with the service identity, flash messages and CLI
+// env vars filled from the request.
+func (h *handler) newPage(r *http.Request, title string) sharedui.Page {
+	return sharedui.Page{
+		Base:           sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true},
+		Title:          title,
+		Error:          r.URL.Query().Get("error"),
+		Success:        r.URL.Query().Get("success"),
+		MetricsEnabled: h.metricsEnabled,
+		CLIEnvVars: buildCLIEnvVars(
+			buildEndpointURL(h.manager.NodeAddress()), h.manager.Region(), h.manager.AccountID()),
+	}
 }
 
 // --- HTML page handlers ---
@@ -257,17 +200,9 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		items = append(items, newQueueListItem(q, h.manager))
 	}
 
-	endpointURL := buildEndpointURL(h.manager.NodeAddress())
 	data := pageData{
-		Title:      "Queues",
-		Queues:     items,
-		CLIEnvVars: buildCLIEnvVars(endpointURL, h.manager.Region(), h.manager.AccountID()),
-	}
-	if e := r.URL.Query().Get("error"); e != "" {
-		data.Error = e
-	}
-	if s := r.URL.Query().Get("success"); s != "" {
-		data.Success = s
+		Page:   h.newPage(r, "Queues"),
+		Queues: items,
 	}
 	h.renderTemplate(w, "index.html", data)
 }
@@ -278,10 +213,8 @@ func (h *handler) handleCreateQueueForm(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	endpointURL := buildEndpointURL(h.manager.NodeAddress())
 	h.renderTemplate(w, "create_queue.html", pageData{
-		Title:      "Create Queue",
-		CLIEnvVars: buildCLIEnvVars(endpointURL, h.manager.Region(), h.manager.AccountID()),
+		Page: h.newPage(r, "Create Queue"),
 	})
 }
 
@@ -338,29 +271,10 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Optional RedrivePolicy
-	dlqArn := r.FormValue("dlqArn")
-	maxReceiveCountStr := r.FormValue("maxReceiveCount")
-	if dlqArn != "" {
-		maxReceiveCount, err := strconv.Atoi(maxReceiveCountStr)
-		if err != nil || maxReceiveCount < 1 {
-			http.Redirect(w, r, "/queues/new?error=Invalid+maxReceiveCount", http.StatusSeeOther)
-			return
-		}
-		rpJSON, err := json.Marshal(map[string]any{
-			"deadLetterTargetArn": dlqArn,
-			"maxReceiveCount":     maxReceiveCount,
-		})
-		if err != nil {
-			http.Redirect(w, r, "/queues/new?error=Failed+to+create+queue", http.StatusSeeOther)
-			return
-		}
-		attrs.RedrivePolicy = string(rpJSON)
-	}
-
-	if _, err := h.manager.CreateQueue(queueName, attrs); err != nil {
+	_, err := h.manager.CreateQueue(queueName, attrs)
+	if err != nil {
 		h.log.Errorf("failed to create queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/queues/new?error=Failed+to+create+queue", http.StatusSeeOther)
+		http.Redirect(w, r, "/queues/new?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 
@@ -425,84 +339,18 @@ func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// handleQueueDetail renders the queue detail page.
-func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queueName string) {
-	q, err := h.manager.LookupQueue(queueName)
-	if err != nil {
-		endpointURL := buildEndpointURL(h.manager.NodeAddress())
-		h.renderTemplate(w, "queue.html", queueDetailData{
-			Title:      "Queue",
-			Name:       queueName,
-			Error:      fmt.Sprintf("Queue not found: %s", queueName),
-			CLIEnvVars: buildCLIEnvVars(endpointURL, h.manager.Region(), h.manager.AccountID()),
-		})
-		return
-	}
-
-	attrs := q.Attributes()
-	arn := q.ARN(h.manager.Region(), h.manager.AccountID())
-
-	attrPairs := buildAttrPairs(attrs)
-
-	// Peek messages for display using 0-second visibility timeout so they
-	// remain immediately visible to other consumers (non-destructive peek).
-	msgs, err := q.Store().ReceiveMessages(r.Context(), 10, 0, 0)
-	if err != nil {
-		h.log.Errorf("failed to receive messages for queue %q: %v", queueName, err)
-	}
-	msgDisplays := make([]messageDisplay, 0, len(msgs))
-	for _, m := range msgs {
-		msgDisplays = append(msgDisplays, newMessageDisplay(m))
-	}
-
-	data := queueDetailData{
-		Title:       "Queue: " + q.Name(),
-		Name:        q.Name(),
-		IsFifo:      q.IsFifo(),
-		URL:         q.URL(h.manager.NodeAddress(), h.manager.AccountID()),
-		ARN:         arn,
-		Attrs:       attrPairs,
-		Tags:        q.Tags(),
-		Available:   q.ApproximateNumberOfMessages(),
-		InFlight:    q.ApproximateNumberOfMessagesNotVisible(),
-		Delayed:     q.ApproximateNumberOfMessagesDelayed(),
-		Messages:    msgDisplays,
-		EndpointURL: buildEndpointURL(h.manager.NodeAddress()),
-		Region:      h.manager.Region(),
-		AccountID:   h.manager.AccountID(),
-	}
-	data.CLIEnvVars = buildCLIEnvVars(data.EndpointURL, data.Region, data.AccountID)
-	data.CLISendCommand = fmt.Sprintf("aws sqs send-message --queue-url \"%s\" --message-body \"hello\"", data.URL)
-	data.CLIRecvCommand = fmt.Sprintf("aws sqs receive-message --queue-url \"%s\"", data.URL)
-
-	// Check for flash messages from redirect
-	flashQuery := r.URL.Query()
-	if e := flashQuery.Get("error"); e != "" {
-		data.Error = e
-	}
-	if s := flashQuery.Get("success"); s != "" {
-		data.Success = s
-	}
-
-	h.renderTemplate(w, "queue.html", data)
-}
-
-// handleDeleteQueue deletes a queue and redirects to the list.
+// handleDeleteQueue deletes a queue.
 func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queueName string) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	if err := h.manager.DeleteQueue(queueName); err != nil {
 		h.log.Errorf("failed to delete queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/?error=Failed+to+delete+queue", http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	h.log.Infof("deleted queue %q", queueName)
 	http.Redirect(w, r, "/?success=Queue+deleted", http.StatusSeeOther)
 }
 
-// handlePurgeQueue purges all messages from a queue.
+// handlePurgeQueue removes all messages from a queue.
 func (h *handler) handlePurgeQueue(w http.ResponseWriter, r *http.Request, queueName string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -522,7 +370,7 @@ func (h *handler) handlePurgeQueue(w http.ResponseWriter, r *http.Request, queue
 	http.Redirect(w, r, "/queues/"+url.PathEscape(queueName)+"?success=Queue+purged", http.StatusSeeOther)
 }
 
-// handleSendMessage sends a message to a queue from form data.
+// handleSendMessage sends a message typed into the queue detail form.
 func (h *handler) handleSendMessage(w http.ResponseWriter, r *http.Request, queueName string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -600,85 +448,62 @@ func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, qu
 	http.Redirect(w, r, "/queues/"+url.PathEscape(queueName)+"?success=Message+deleted", http.StatusSeeOther)
 }
 
-// --- Credential handlers ---
-
-// handleCredentials renders the credentials list page.
-func (h *handler) handleCredentials(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+// handleQueueDetail renders the queue detail page.
+func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queueName string) {
+	q, err := h.manager.LookupQueue(queueName)
+	if err != nil {
+		data := queueDetailData{
+			Page: h.newPage(r, "Queue"),
+			Name: queueName,
+		}
+		data.Error = fmt.Sprintf("Queue not found: %s", queueName)
+		h.renderTemplate(w, "queue.html", data)
 		return
 	}
 
-	creds, err := h.credStore.List()
+	attrs := q.Attributes()
+	arn := q.ARN(h.manager.Region(), h.manager.AccountID())
+
+	attrPairs := buildAttrPairs(attrs)
+
+	// Peek messages for display using 0-second visibility timeout so they
+	// remain immediately visible to other consumers (non-destructive peek).
+	msgs, err := q.Store().ReceiveMessages(r.Context(), 10, 0, 0)
 	if err != nil {
-		h.log.Errorf("failed to list credentials: %v", err)
+		h.log.Errorf("failed to receive messages for queue %q: %v", queueName, err)
+	}
+	msgDisplays := make([]messageDisplay, 0, len(msgs))
+	for _, m := range msgs {
+		msgDisplays = append(msgDisplays, newMessageDisplay(m))
 	}
 
-	items := make([]credentialDisplay, 0, len(creds))
-	for _, c := range creds {
-		items = append(items, newCredentialDisplay(c, false))
+	data := queueDetailData{
+		Page:        h.newPage(r, "Queue: "+q.Name()),
+		Name:        q.Name(),
+		IsFifo:      q.IsFifo(),
+		URL:         q.URL(h.manager.NodeAddress(), h.manager.AccountID()),
+		ARN:         arn,
+		Attrs:       attrPairs,
+		Tags:        q.Tags(),
+		Available:   q.ApproximateNumberOfMessages(),
+		InFlight:    q.ApproximateNumberOfMessagesNotVisible(),
+		Delayed:     q.ApproximateNumberOfMessagesDelayed(),
+		Messages:    msgDisplays,
+		EndpointURL: buildEndpointURL(h.manager.NodeAddress()),
+		Region:      h.manager.Region(),
+		AccountID:   h.manager.AccountID(),
 	}
+	data.CLISendCommand = fmt.Sprintf("aws sqs send-message --queue-url \"%s\" --message-body \"hello\"", data.URL)
+	data.CLIRecvCommand = fmt.Sprintf("aws sqs receive-message --queue-url \"%s\"", data.URL)
 
-	data := pageData{
-		Title:       "Credentials",
-		Credentials: items,
-	}
-	if e := r.URL.Query().Get("error"); e != "" {
-		data.Error = e
-	}
-	if s := r.URL.Query().Get("success"); s != "" {
-		data.Success = s
-	}
-	h.renderTemplate(w, "credentials.html", data)
+	h.renderTemplate(w, "queue.html", data)
 }
+
+// --- Credential routes (SQS route shapes over the shared handlers) ---
 
 // handleCreateCredential handles POST /credentials/create.
 func (h *handler) handleCreateCredential(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Redirect(w, r, "/credentials?error=Invalid+form+data", http.StatusSeeOther)
-		return
-	}
-
-	label := r.FormValue("label")
-	region := r.FormValue("region")
-	if region == "" {
-		region = h.manager.Region()
-	}
-	accountID := r.FormValue("accountId")
-	if accountID == "" {
-		accountID = h.manager.AccountID()
-	}
-
-	cred, err := h.credStore.Create(label, region, accountID)
-	if err != nil {
-		h.log.Errorf("failed to create credential: %v", err)
-		http.Redirect(w, r, "/credentials?error=Failed+to+create+credential", http.StatusSeeOther)
-		return
-	}
-
-	h.log.Infof("created credential %q (label=%s)", cred.ID, cred.Label)
-
-	// Show the credential with its secret (only available at creation time)
-	creds, err := h.credStore.List()
-	if err != nil {
-		h.log.Errorf("failed to list credentials: %v", err)
-	}
-	items := make([]credentialDisplay, 0, len(creds))
-	for _, c := range creds {
-		items = append(items, newCredentialDisplay(c, false))
-	}
-
-	data := pageData{
-		Title:       "Credentials",
-		Credentials: items,
-		Success:     "Credential created. Copy your secret key now — it won't be shown again.",
-		CreatedCred: toPtr(newCredentialDisplay(cred, true)),
-	}
-	h.renderTemplate(w, "credentials.html", data)
+	h.creds.Create(w, r)
 }
 
 // handleCredentialRoutes dispatches credential-specific routes.
@@ -761,45 +586,16 @@ func (h *handler) handleAPIQueueMessages(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, newQueueListItem(q, h.manager))
 }
 
-// handleAPICredentials returns credentials list as JSON for auto-refresh.
-func (h *handler) handleAPICredentials(w http.ResponseWriter, r *http.Request) {
-	creds, err := h.credStore.List()
-	if err != nil {
-		h.log.Errorf("failed to list credentials: %v", err)
-		writeJSONError(w, "failed to list credentials", http.StatusInternalServerError)
-		return
-	}
-	items := make([]credentialDisplay, 0, len(creds))
-	for _, c := range creds {
-		items = append(items, newCredentialDisplay(c, false))
-	}
-	writeJSON(w, items)
-}
-
 // --- Helpers ---
 
 // renderTemplate executes the named template with the given data.
-// It injects MetricsEnabled into the data when the data type supports it.
 func (h *handler) renderTemplate(w http.ResponseWriter, name string, data any) {
-	// Inject MetricsEnabled into known data types
-	switch d := data.(type) {
-	case *pageData:
-		d.MetricsEnabled = h.metricsEnabled
-	case pageData:
-		d.MetricsEnabled = h.metricsEnabled
-		data = d
-	case *queueDetailData:
-		d.MetricsEnabled = h.metricsEnabled
-	case queueDetailData:
-		d.MetricsEnabled = h.metricsEnabled
-		data = d
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, ok := templates[name]
 	if !ok {
 		http.Error(w, "Template not found", http.StatusInternalServerError)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", data); err != nil {
 		// Template execution failed. If headers haven't been written yet,
 		// send a proper error response; otherwise just log — we can't
@@ -810,24 +606,19 @@ func (h *handler) renderTemplate(w http.ResponseWriter, name string, data any) {
 
 func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(data)
+	sharedui.WriteJSON(w, data)
 }
 
 func writeJSONError(w http.ResponseWriter, msg string, code int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
-}
-
-// toPtr returns a pointer to the given value.
-func toPtr[T any](v T) *T {
-	return &v
+	sharedui.WriteJSON(w, map[string]string{"error": msg})
 }
 
 // buildAttrPairs converts QueueAttributes into a sorted list of name-value pairs for display.
 func buildAttrPairs(attrs *queue.QueueAttributes) []attrPair {
 	all := attrs.AllAttributes()
-	pairs := []attrPair{
+	return []attrPair{
 		{"VisibilityTimeout", all[types.AttributeVisibilityTimeout]},
 		{"MaximumMessageSize", all[types.AttributeMaximumMessageSize]},
 		{"MessageRetentionPeriod", all[types.AttributeMessageRetentionPeriod]},
@@ -839,134 +630,6 @@ func buildAttrPairs(attrs *queue.QueueAttributes) []attrPair {
 		{"RedrivePolicy", all[types.AttributeRedrivePolicy]},
 		{"SqsManagedSseEnabled", all[types.AttributeSqsManagedSseEnabled]},
 	}
-	return pairs
-}
-
-// --- Metrics handlers ---
-
-// handleMetrics renders the metrics dashboard page.
-func (h *handler) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if !h.metricsEnabled {
-		http.NotFound(w, r)
-		return
-	}
-	data := pageData{
-		Title:          "Metrics",
-		MetricsEnabled: true,
-		Metrics:        collectMetrics(),
-		CLIEnvVars:     buildCLIEnvVars(buildEndpointURL(h.manager.NodeAddress()), h.manager.Region(), h.manager.AccountID()),
-	}
-	h.renderTemplate(w, "metrics.html", data)
-}
-
-// handleAPIMetrics returns parsed metrics as JSON for auto-refresh.
-func (h *handler) handleAPIMetrics(w http.ResponseWriter, r *http.Request) {
-	if !h.metricsEnabled {
-		writeJSONError(w, "metrics not enabled", http.StatusNotFound)
-		return
-	}
-	writeJSON(w, collectMetrics())
-}
-
-// collectMetrics gathers Prometheus metrics from the default registry
-// and converts them into structured data for display.
-func collectMetrics() *metricsData {
-	mfs, err := prometheus.DefaultGatherer.Gather()
-	if err != nil {
-		return &metricsData{Raw: "Error gathering metrics: " + err.Error()}
-	}
-
-	md := &metricsData{
-		APIRequests:      []metricAPIRequest{},
-		QueueSizes:       []metricQueueSize{},
-		MessagesSent:     []metricCounter{},
-		MessagesReceived: []metricCounter{},
-		MessagesDeleted:  []metricCounter{},
-		MoveTaskMessages: []metricMoveTask{},
-	}
-
-	for _, mf := range mfs {
-		name := mf.GetName()
-		for _, m := range mf.GetMetric() {
-			labels := labelMap(m)
-
-			switch name {
-			case "opensqs_api_requests_total":
-				md.APIRequests = append(md.APIRequests, metricAPIRequest{
-					Action:   labels["action"],
-					Protocol: labels["protocol"],
-					Count:    int(m.GetCounter().GetValue()),
-				})
-
-			case "opensqs_queue_size":
-				md.QueueSizes = append(md.QueueSizes, metricQueueSize{
-					Queue: labels["queue"],
-					Type:  labels["type"],
-					Size:  int(m.GetGauge().GetValue()),
-				})
-
-			case "opensqs_messages_sent_total":
-				md.MessagesSent = append(md.MessagesSent, metricCounter{
-					Queue: labels["queue"],
-					Count: int(m.GetCounter().GetValue()),
-				})
-
-			case "opensqs_messages_received_total":
-				md.MessagesReceived = append(md.MessagesReceived, metricCounter{
-					Queue: labels["queue"],
-					Count: int(m.GetCounter().GetValue()),
-				})
-
-			case "opensqs_messages_deleted_total":
-				md.MessagesDeleted = append(md.MessagesDeleted, metricCounter{
-					Queue: labels["queue"],
-					Count: int(m.GetCounter().GetValue()),
-				})
-
-			case "opensqs_move_task_messages_moved_total":
-				md.MoveTaskMessages = append(md.MoveTaskMessages, metricMoveTask{
-					SourceARN:      labels["source_arn"],
-					DestinationARN: labels["destination_arn"],
-					Count:          int(m.GetCounter().GetValue()),
-				})
-
-			case "opensqs_move_task_active":
-				md.MoveTaskActive = int(m.GetGauge().GetValue())
-			}
-		}
-	}
-
-	md.Raw = gatherRaw(mfs)
-	return md
-}
-
-// labelMap converts a metric's labels into a map for easy lookup.
-func labelMap(m *dto.Metric) map[string]string {
-	out := make(map[string]string, len(m.GetLabel()))
-	for _, lp := range m.GetLabel() {
-		out[lp.GetName()] = lp.GetValue()
-	}
-	return out
-}
-
-// gatherRaw produces a text representation of all metrics (Prometheus exposition format).
-func gatherRaw(mfs []*dto.MetricFamily) string {
-	var sb strings.Builder
-	for _, mf := range mfs {
-		sb.WriteString(mf.String())
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
-// computeMD5 returns the hex-encoded MD5 hash of the input string.
-func computeMD5(s string) string {
-	h := md5.Sum([]byte(s))
-	return hex.EncodeToString(h[:])
 }
 
 // isValidQueueName checks if a queue name contains only allowed characters.
@@ -978,4 +641,13 @@ func isValidQueueName(name string) bool {
 		}
 	}
 	return true
+}
+
+var _ = template.Must // keep html/template imported for ParsePages type parity
+var _ = prometheus.DefaultGatherer
+
+// computeMD5 returns the hex-encoded MD5 hash of the input string.
+func computeMD5(s string) string {
+	h := md5.Sum([]byte(s))
+	return hex.EncodeToString(h[:])
 }
