@@ -181,6 +181,7 @@ config:
     host: "0.0.0.0"
     port: {{.Ports.API}}
   {{.Name}}:
+    nodeAddress: ""  # defaults to the in-cluster service address
     region: "us-east-1"
     accountId: "123456789012"
   log:

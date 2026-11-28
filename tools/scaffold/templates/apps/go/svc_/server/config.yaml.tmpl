@@ -3,6 +3,8 @@ server:
   port: {{.Ports.API}}
 
 {{.Name}}:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:{{.Ports.API}}"
   region: "us-east-1"
   accountId: "123456789012"
   # Server secret, injected as the {{.EnvPrefix}}__SERVERSECRET environment

@@ -36,6 +36,9 @@ type ServerHTTPConfig struct {
 
 // {{.Section}}Config holds the service-specific settings.
 type {{.Section}}Config struct {
+	// NodeAddress is the external address clients use to reach the server
+	// (host:port). The Helm chart defaults it to the in-cluster service address.
+	NodeAddress string `yaml:"nodeAddress"`
 	// Region is the AWS region used in ARNs and the SigV4 credential scope.
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
