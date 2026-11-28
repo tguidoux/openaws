@@ -1,0 +1,34 @@
+# OpenFlags
+
+OpenFlags is a self-hosted, AWS-API-compatible server for AppConfig (feature flags, targeting rules, rollouts, experiments). It was generated with the
+openaws service scaffold; this page documents what was generated and what to build next.
+
+| Document | Description |
+|----------|-------------|
+| [Configuration](configuration.md) | Server configuration file format and options |
+| [Adding a service](../../docs/adding-a-service.md) | How the scaffold works and what to implement next |
+
+## Quick Start
+
+```bash
+bazel run //apps/go/flags/server:flags-server
+```
+
+- API: `http://localhost:9340` (AWS JSON 1.1, `X-Amz-Target: OpenFlags.<Action>`)
+- Web UI: `http://localhost:9341` (placeholder page)
+- Metrics: `http://localhost:9342/metrics`
+- Health: `http://localhost:8001/health` (non-local environments)
+
+The scaffold implements a single example action flow: every request is dispatched through the
+`apps/go/flags/server/handlers` package and unknown actions return a valid AWS
+`UnknownOperationException` error response. Implement real actions by registering them in the
+`actions` map in [handlers.go](../../apps/go/flags/server/handlers/handlers.go).
+
+## Deploy
+
+| How | Command |
+|-----|---------|
+| Helm | `helm install flags deploy/helm/flags --set secret.serverSecret=$(openssl rand -hex 32)` |
+| Umbrella | `helm install openaws deploy/helm/openaws --set flags.enabled=true --set flags.secret.serverSecret=...` |
+
+See [examples/flags](../../examples/flags/README.md) for more.

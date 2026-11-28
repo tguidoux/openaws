@@ -47,3 +47,9 @@ sqs:
   enabled: false
   secret:
     serverSecret: ""
+
+flags:
+  # -- Install the flags service
+  enabled: false
+  secret:
+    serverSecret: ""
