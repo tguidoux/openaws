@@ -9,7 +9,7 @@ openaws_go_library(
         "request_logger.go",
         "response_writer.go",
     ],
-    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/middleware",
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/server/middleware",
     visibility = ["//visibility:public"],
     deps = [
         "//pkgs/v1/common/credentials:go_default_library",

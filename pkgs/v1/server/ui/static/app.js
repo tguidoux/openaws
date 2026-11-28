@@ -67,11 +67,49 @@ function startRefresh() {
 function doRefresh() {
     // Refresh dynamic content when the page registers handler tables.
     // Services provide their own refresh logic by defining
-    // window.openawsRefresh; the shared credential refresh runs everywhere.
+    // window.openawsRefresh; the shared credential and metrics refresh run
+    // everywhere.
     if (typeof window.openawsRefresh === 'function') {
         window.openawsRefresh();
     }
     refreshCredentialTable();
+    refreshMetricsDashboard();
+}
+
+// refreshMetricsDashboard updates the shared metrics page's family tables
+// from /api/metrics ([]{Name, Help, Rows:[{Labels, Value}]}).
+function refreshMetricsDashboard() {
+    const dashboard = document.getElementById('metrics-dashboard');
+    if (!dashboard) return;
+    fetch('/api/metrics')
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(families => {
+            if (!Array.isArray(families)) return;
+            families.forEach(fam => {
+                const card = dashboard.querySelector('[data-family-name="' + CSS.escape(fam.Name) + '"]');
+                if (!card) return;
+                const tbody = card.querySelector('tbody');
+                if (!tbody) return;
+                if (!fam.Rows || fam.Rows.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="2" class="empty-state">No data yet.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = '';
+                fam.Rows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    const tdLabels = document.createElement('td');
+                    tdLabels.className = 'mono small';
+                    tdLabels.textContent = row.Labels;
+                    const tdValue = document.createElement('td');
+                    tdValue.className = 'num';
+                    tdValue.textContent = row.Value;
+                    tr.appendChild(tdLabels);
+                    tr.appendChild(tdValue);
+                    tbody.appendChild(tr);
+                });
+            });
+        })
+        .catch(() => {});
 }
 
 function refreshCredentialTable() {
@@ -146,9 +184,9 @@ document.getElementById('refresh-toggle')?.addEventListener('click', function() 
 });
 
 updateRefreshUI();
-// Only auto-start refresh on pages with dynamic content (credential table or
-// a service-registered refresh handler).
-if (document.getElementById('credential-table') || document.getElementById('queue-table') || document.getElementById('message-table')) {
+// Only auto-start refresh on pages with dynamic content (credential table,
+// queue/message tables or a service-registered refresh handler).
+if (document.getElementById('credential-table') || document.getElementById('queue-table') || document.getElementById('message-table') || document.getElementById('metrics-dashboard')) {
     startRefresh();
 }
 

@@ -13,15 +13,16 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/apps/go/sqs/server/handlers"
-	"github.com/tguidoux/openaws/apps/go/sqs/server/health"
-	"github.com/tguidoux/openaws/apps/go/sqs/server/metrics"
-	"github.com/tguidoux/openaws/apps/go/sqs/server/middleware"
-	tlsconfig "github.com/tguidoux/openaws/apps/go/sqs/server/tls"
+	sqsmetrics "github.com/tguidoux/openaws/apps/go/sqs/server/metrics"
 	"github.com/tguidoux/openaws/apps/go/sqs/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/badger"
@@ -143,9 +144,9 @@ func main() {
 	seedInitialCredentials(credStore, cfg.Auth, cfg.SQS.Region, cfg.SQS.AccountID, log)
 
 	// Create the metrics collector (if metrics enabled)
-	var metricsCollector *metrics.Collector
+	var metricsCollector *sqsmetrics.Collector
 	if cfg.Metrics.Enabled {
-		metricsCollector = metrics.NewCollector()
+		metricsCollector = sqsmetrics.NewCollector()
 	}
 
 	// Create the action handler
@@ -163,7 +164,7 @@ func main() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, middleware.Auth(credStore, cfg.SQS.Region, log))
+		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.SQS.Region, log))
 		log.Info("credential authentication enabled")
 	} else {
 		log.Info("credential authentication disabled")

@@ -2,7 +2,7 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 
 openaws_go_library(
     name = "go_default_library",
-    srcs = ["tls.go"],
-    importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/tls",
+    srcs = ["serverbase.go"],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/server/serverbase",
     visibility = ["//visibility:public"],
 )

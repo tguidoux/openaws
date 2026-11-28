@@ -8,9 +8,9 @@ openaws_go_test(
         "rate_limiter_test.go",
     ],
     deps = [
-        "//apps/go/sqs/server/middleware:go_default_library",
         "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/middleware:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
     ],
 )
