@@ -45,6 +45,9 @@ Go services: `apps/go/<svc>/server/{main.go,config.go,config.yaml,BUILD.bazel}`.
 Binary `<svc>-server`, image target `<svc>_server_image`, published to `ghcr.io/tguidoux/openaws/<svc>-server`.
 Every service is registered in `services.yaml`; `bazel run //tools/services:check` enforces the conventions, CI builds each
 service in a matrix, and `bazel run //tools/release -- --service <svc>` releases it (tag `<svc>/vX.Y.Z`).
+Generate a new service with `bazel run //tools/scaffold -- new <svc> --title "..." --aws "..."` (see
+`docs/adding-a-service.md`); it creates the server skeleton, the `pkgs/v1/<svc>` stub, the Helm chart, docs,
+examples and all registry entries.
 
 ## Configuration
 Environment-specific configuration in YAML files (config.yaml for local, values.{env}.yaml for deployments).

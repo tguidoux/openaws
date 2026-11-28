@@ -1,4 +1,4 @@
-// Package authconfig wires the shared SigV4 middleware (pkgs/v1/server/
+// This file wires the shared SigV4 middleware (pkgs/v1/server/
 // middleware) with OpenSQS's wire format and policy: SQS Query Protocol XML
 // errors (HTTP 403), the legacy AWSAccessKeyId/AWSSecretAccessKey query auth
 // used by awslocal, and the sqs service scope.

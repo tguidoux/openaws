@@ -72,3 +72,6 @@ their own routes and templates (for example sqs queue pages and ssm parameter, d
 2. Wire the API with `middleware.Chain(middleware.RequestLogger(log), rateLimiter, middleware.Auth(opts))`,
    where `opts` uses your service name and wire-format error writer.
 3. Build the UI from `ui.Base`, `ui.ParsePages`, `ui.NewCredentialHandler` and `ui.MetricRoutes`.
+
+`bazel run //tools/scaffold -- new <name>` generates a server wired exactly this way. See
+[adding-a-service.md](adding-a-service.md).

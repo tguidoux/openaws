@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `tools/scaffold`: new-service generator (`bazel run //tools/scaffold -- new <name> --title ... --aws ...`)
+  that creates a complete, convention-conforming service skeleton (server with AWS JSON 1.1 dispatch, SigV4 auth,
+  health, metrics and UI servers; `pkgs/v1/<name>` domain stub; Helm thin chart; docs; examples) and registers the
+  service in `services.yaml`, the root `BUILD.bazel`, the openaws umbrella chart, `deploy/helm/test.sh` and the
+  README services table. Includes unit tests and `tools/scaffold/e2e.sh` (see
+  [docs/adding-a-service.md](docs/adding-a-service.md)).
+
 ### Changed
 - Imported [tguidoux/openssm](https://github.com/tguidoux/openssm) and [tguidoux/opensqs](https://github.com/tguidoux/opensqs)
   into the openaws monorepo. Go module is now `github.com/tguidoux/openaws`; images are published as

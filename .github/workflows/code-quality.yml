@@ -135,3 +135,36 @@ jobs:
 
       - name: Test charts
         run: BOOT=1 deploy/helm/test.sh
+
+  # ==============================================================================
+  # Generate a throwaway service with the scaffold and prove it is a working,
+  # convention-conforming openaws service (build, test, gazelle, Helm, boot).
+  # ==============================================================================
+  scaffold-e2e:
+    name: Scaffold E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Run scaffold e2e
+        env:
+          BAZEL_FLAGS: ""
+        run: tools/scaffold/e2e.sh

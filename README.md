@@ -58,10 +58,10 @@ apps/go/<svc>/server/    # <svc>-server (main.go, config.yaml, handlers, Web UI)
 apps/go/ssm/agent/       # ssm-agent
 pkgs/v1/common/          # shared libraries (config, credentials, environment, id, kv, logger)
 pkgs/v1/<svc>/           # service domain packages
-tools/                   # openaws_go_* Bazel macros, release tool, CI helpers
+tools/                   # openaws_go_* Bazel macros, release tool, CI helpers, service scaffold
 deploy/helm/             # openaws-common library chart, <svc> charts, openaws umbrella chart
 examples/<svc>/          # Docker / Compose / Kubernetes / CLI examples
-docs/<svc>/              # service documentation
+docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ```
 
 ## Development
@@ -76,7 +76,8 @@ bazel run //:go.clean    # after changing go.mod
 Services are registered in [`services.yaml`](services.yaml). `bazel run //tools/services:check` checks that every
 service follows the shared conventions (layout, ports, chart, image), and CI builds each registered service in a matrix.
 Releases are per service: `bazel run //tools/release -- --service <svc>` creates the tag `<svc>/vX.Y.Z` and publishes
-`ghcr.io/tguidoux/openaws/<svc>-server`.
+`ghcr.io/tguidoux/openaws/<svc>-server`. New services are generated with
+`bazel run //tools/scaffold -- new <svc> ...` — see [docs/adding-a-service.md](docs/adding-a-service.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
