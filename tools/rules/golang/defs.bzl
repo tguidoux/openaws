@@ -187,12 +187,20 @@ def openaws_go_image(name, binary, image_tags, tars = [], base = None, entrypoin
     if len(names) == 0:
         fail("At least one image tag must be provided in `image_tags`")
 
+    # Link the image to the repository: GHCR then lets the workflow's
+    # GITHUB_TOKEN create and push the package (no personal token needed) and
+    # shows the repository on the package page.
+    labels = dict(kwargs.pop("labels", {}))
+    labels.setdefault("org.opencontainers.image.source", "https://github.com/tguidoux/openaws")
+    labels.setdefault("org.opencontainers.image.licenses", "MIT")
+
     # Define the image we want to provide
     oci_image(
         name = name + "_base_img",
         tars = tars + _go_layers(name, binary),
         base = base,
         entrypoint = entrypoint,
+        labels = labels,
         **kwargs
     )
 
