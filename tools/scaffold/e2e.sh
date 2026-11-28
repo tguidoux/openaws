@@ -72,15 +72,16 @@ deploy/helm/test.sh
 if [[ "${SKIP_BAZEL:-0}" == "1" ]]; then
   echo "  (SKIP_BAZEL=1: skipping bazel steps)"
 else
-  bazel_flags=(--host_jvm_args=-Xmx2g --jobs=2 --local_resources=memory=HOST_RAM*.3 --local_resources=cpu=2)
+  # Resource-constrained defaults (overridable via BAZEL_FLAGS).
+  bazel_flags=${BAZEL_FLAGS:---jobs=2 --local_resources=memory=HOST_RAM*.3 --local_resources=cpu=2}
   step "bazel run //tools/services:check"
-  bazel "${bazel_flags[@]}" run //tools/services:check
+  bazel --host_jvm_args=-Xmx2g run $bazel_flags //tools/services:check
 
   step "bazel run //:gazelle -- update -mode=diff (BUILD files up to date)"
-  bazel "${bazel_flags[@]}" run //:gazelle -- update -mode=diff
+  bazel --host_jvm_args=-Xmx2g run $bazel_flags //:gazelle -- update -mode=diff
 
   step "bazel test the generated service"
-  bazel "${bazel_flags[@]}" test //apps/go/dummy/... //pkgs/v1/dummy/...
+  bazel --host_jvm_args=-Xmx2g test $bazel_flags //apps/go/dummy/... //pkgs/v1/dummy/...
 fi
 
 step "boot the dummy server and curl its endpoints"
