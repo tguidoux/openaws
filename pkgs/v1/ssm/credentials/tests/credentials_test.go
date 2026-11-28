@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
-	badger "github.com/tguidoux/openaws/pkgs/v1/ssm/kv/badger"
+	badger "github.com/tguidoux/openaws/pkgs/v1/common/kv/badger"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 )
 
 // Store is a kv.Store persisted in a SQLite "kv" table.

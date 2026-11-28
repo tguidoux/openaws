@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/dgraph-io/badger/v4"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 )
 
 // keyPrefix namespaces kv data so other components (e.g. credentials) can

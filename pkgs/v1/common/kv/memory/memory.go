@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 )
 
 // Store is an in-memory kv.Store guarded by a single RWMutex.

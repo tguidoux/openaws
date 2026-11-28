@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/memory"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
 )

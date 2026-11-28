@@ -46,7 +46,7 @@ flowchart LR
 | Component | Location | Responsibility |
 |-----------|----------|----------------|
 | Entry point | `apps/go/ssm/server/main.go` | Load config, open storage, build services, start servers, graceful shutdown, maintenance loop |
-| Storage | `apps/go/ssm/server/storage.go`, `pkgs/v1/ssm/kv` | One transactional kv store per process; credentials share the same database |
+| Storage | `apps/go/ssm/server/storage.go`, `pkgs/v1/common/kv` | One transactional kv store per process; credentials share the same database |
 | Middleware | `apps/go/ssm/server/middleware` | Request logging, SigV4 auth (`ssm` service), global or per-action rate limiting |
 | Protocol | `apps/go/ssm/server/protocol` | AWS JSON 1.1 request decoding and `{"__type","message"}` errors |
 | Handlers | `apps/go/ssm/server/handlers` | Typed action registry: `register(h, "PutParameter", svc.Put)` |

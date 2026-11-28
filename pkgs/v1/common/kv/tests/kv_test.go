@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
-	kvbadger "github.com/tguidoux/openaws/pkgs/v1/ssm/kv/badger"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/kvtest"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/memory"
-	kvpostgres "github.com/tguidoux/openaws/pkgs/v1/ssm/kv/postgres"
-	kvsqlite "github.com/tguidoux/openaws/pkgs/v1/ssm/kv/sqlite"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
+	kvbadger "github.com/tguidoux/openaws/pkgs/v1/common/kv/badger"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/kvtest"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
+	kvpostgres "github.com/tguidoux/openaws/pkgs/v1/common/kv/postgres"
+	kvsqlite "github.com/tguidoux/openaws/pkgs/v1/common/kv/sqlite"
 	_ "modernc.org/sqlite"
 )
 

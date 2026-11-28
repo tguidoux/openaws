@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"

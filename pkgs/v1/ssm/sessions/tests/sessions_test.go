@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/memory"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"

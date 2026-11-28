@@ -306,7 +306,7 @@ log.Info("Step 1").
 
 ## kv
 
-**Import:** `github.com/tguidoux/openaws/pkgs/v1/ssm/kv`
+**Import:** `github.com/tguidoux/openaws/pkgs/v1/common/kv`
 
 A minimal transactional key-value abstraction used by every SSM domain service. Keys are grouped into buckets;
 values are bytes (domain packages store JSON via `kv.GetJSON`, `kv.PutJSON`, `kv.ListJSON`).

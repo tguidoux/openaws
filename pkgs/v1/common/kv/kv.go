@@ -1,5 +1,5 @@
 // Package kv defines a minimal transactional key-value abstraction used by
-// every OpenSSM domain service. Keys are grouped into buckets; values are
+// every openaws domain service. Keys are grouped into buckets; values are
 // opaque bytes (domain packages store JSON). Implementations live in the
 // memory, sqlite, and badger sub-packages and share a conformance suite in
 // kvtest.
