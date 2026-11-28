@@ -22,7 +22,7 @@ Build-system details also live in `.github/copilot-instructions.md`.
 
 ```
 apps/go/
-├── server/                      # ssm-server
+├── ssm/server/                  # ssm-server
 │   ├── main.go                  # Wiring, servers, maintenance loop, graceful shutdown
 │   ├── config.go / config.yaml  # ServerConfig and local defaults
 │   ├── storage.go               # kv + credential store per storageType
@@ -31,12 +31,13 @@ apps/go/
 │   ├── protocol/                # AWS JSON 1.1 decode + error responses
 │   ├── agentapi/                # /agent/v1/* for ssm-agent
 │   ├── sessionws/               # Session Manager relay (plugin <-> agent)
-│   ├── middleware/              # Request logging, SigV4 auth, rate limiting
-│   ├── ui/                      # Server-rendered Web UI (handlers_*.go, templates/)
-│   ├── health/ metrics/ tls/ serverbase/
+│   ├── auth_middleware.go       # Shared SigV4 middleware wired with AWS JSON 1.1 errors + agent exemptions
+│   ├── metrics/                 # SSM-specific Prometheus collectors
+│   ├── ui/                      # SSM pages (handlers_*.go, templates/) on the shared UI base
 └── agent/                       # ssm-agent main
 pkgs/v1/
 ├── common/                      # Shared infrastructure: config, credentials, environment, id, kv, logger
+├── server/                      # Shared server components: health, metrics, middleware, tls, serverbase, ui
 │   ├── credentials/             # Access keys for SigV4 (memory/sqlite/badger/postgres)
 │   └── kv/                      # Transactional kv store + memory/sqlite/badger/postgres + kvtest conformance suite
 ├── agentproto/                  # Agent API wire types (dependency-free)
@@ -171,7 +172,7 @@ Implement `kv.Store`, pass `kvtest.Run`, wire it in `apps/go/ssm/server/storage.
 `storageType` value to `Validate()`, and document it.
 
 ### Add middleware
-Create `apps/go/ssm/server/middleware/<name>.go` returning `Middleware`, wire it in `main.go`. Remember `/agent/` and
+Generic middleware goes in `pkgs/v1/server/middleware/<name>.go` (see [server-components.md](../server-components.md)); SSM-specific wiring lives in `apps/go/ssm/server/auth_middleware.go`. Wire it in `main.go`. Remember `/agent/` and
 `/v1/data-channel/` must stay reachable without SigV4.
 
 ### Seed initial credentials at startup

@@ -4,8 +4,8 @@ import (
 	"crypto/tls"
 	"net/http"
 
-	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
 // Server is the OpenSSM web dashboard HTTP server. It serves server-side

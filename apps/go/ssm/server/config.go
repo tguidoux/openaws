@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 )
 
 // ServerConfig holds all configuration for the OpenSSM server.

@@ -53,11 +53,11 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 // is a no-op).
 func newAuthMiddleware(credStore credentials.CredentialStore, region string, log logger.LoggerInterface) middleware.Middleware {
 	return middleware.Auth(middleware.AuthOptions{
-		CredStore:           credStore,
-		Service:             "sqs",
-		ExpectedRegion:      region,
-		WriteError:          writeAuthError,
+		CredStore:            credStore,
+		Service:              "sqs",
+		ExpectedRegion:       region,
+		WriteError:           writeAuthError,
 		AllowLegacyQueryAuth: true,
-		Log:                 log,
+		Log:                  log,
 	})
 }

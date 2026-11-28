@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 )
 
 // Config configures the agent.

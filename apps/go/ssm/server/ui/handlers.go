@@ -8,9 +8,10 @@ import (
 	"net/url"
 	"strings"
 
-	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
@@ -19,7 +20,6 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/sessions"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 //go:embed templates/*.html
@@ -165,11 +165,11 @@ type page struct {
 // from the request.
 func (h *handler) newPage(r *http.Request, title, nav string, data any) *page {
 	return &page{Page: &sharedui.Page{
-		Base:   sharedui.Base{ServiceName: "OpenSSM", NavLinks: navLinks},
-		Title:  title,
-		Nav:    nav,
-		Error:  r.URL.Query().Get("error"),
-		Success: r.URL.Query().Get("success"),
+		Base:           sharedui.Base{ServiceName: "OpenSSM", NavLinks: navLinks},
+		Title:          title,
+		Nav:            nav,
+		Error:          r.URL.Query().Get("error"),
+		Success:        r.URL.Query().Get("success"),
 		MetricsEnabled: h.MetricsEnabled,
 		CLIEnvVars: fmt.Sprintf("export AWS_ENDPOINT_URL=%q\nexport AWS_DEFAULT_REGION=%q",
 			h.EndpointURL, h.Region),

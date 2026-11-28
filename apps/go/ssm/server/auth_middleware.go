@@ -1,4 +1,4 @@
-// Package authconfig wires the shared SigV4 middleware (pkgs/v1/server/
+// This file wires the shared SigV4 middleware (pkgs/v1/server/
 // middleware) with OpenSSM's wire format and policy: AWS JSON 1.1 error
 // responses, strict request checks, the ssm service scope, and the agent /
 // Session Manager endpoints that authenticate by other means.

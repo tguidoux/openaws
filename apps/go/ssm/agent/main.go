@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agent"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agent"
 )
 
 func main() {

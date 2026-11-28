@@ -4,11 +4,11 @@ import (
 	"crypto/tls"
 	"net/http"
 
-	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 // Server is the OpenSQS web dashboard HTTP server, built on the shared

@@ -102,12 +102,12 @@ func ssmAuthOpts(store credentials.CredentialStore) middleware.AuthOptions {
 // JSON errors (HTTP 403), legacy query auth allowed, no exempt paths.
 func sqsAuthOpts(store credentials.CredentialStore) middleware.AuthOptions {
 	return middleware.AuthOptions{
-		CredStore:           store,
-		Service:             "sqs",
-		ExpectedRegion:      "us-east-1",
-		WriteError:          writeXMLAuthError,
+		CredStore:            store,
+		Service:              "sqs",
+		ExpectedRegion:       "us-east-1",
+		WriteError:           writeXMLAuthError,
 		AllowLegacyQueryAuth: true,
-		Log:                 testLogger(),
+		Log:                  testLogger(),
 	}
 }
 

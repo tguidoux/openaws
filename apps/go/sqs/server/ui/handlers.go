@@ -15,10 +15,10 @@ import (
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
-	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/types"
 )
@@ -29,11 +29,11 @@ var templatesFS embed.FS
 // pages lists every SQS page template; each is parsed together with the
 // shared layout. The credentials and metrics pages use the shared templates.
 var pages = map[string]string{
-	"index.html":       mustRead("templates/index.html"),
-	"queue.html":       mustRead("templates/queue.html"),
+	"index.html":        mustRead("templates/index.html"),
+	"queue.html":        mustRead("templates/queue.html"),
 	"create_queue.html": mustRead("templates/create_queue.html"),
-	"credentials.html": sharedui.CredentialsTemplate(),
-	"metrics.html":     sharedui.MetricsTemplate(),
+	"credentials.html":  sharedui.CredentialsTemplate(),
+	"metrics.html":      sharedui.MetricsTemplate(),
 }
 
 var templates = sharedui.ParsePages(pages, nil)
@@ -69,7 +69,6 @@ func newHandler(manager *queue.QueueManager, credStore credentials.CredentialSto
 	)
 	return h
 }
-
 
 // decorateSharedPage fills the service identity on a page built by the
 // shared credentials/metrics handlers.
@@ -136,7 +135,7 @@ func newQueueListItem(q *queue.Queue, mgr *queue.QueueManager) queueListItem {
 		IsFifo:    q.IsFifo(),
 		Available: q.ApproximateNumberOfMessages(),
 		InFlight:  q.ApproximateNumberOfMessagesNotVisible(),
-		Delayed:    q.ApproximateNumberOfMessagesDelayed(),
+		Delayed:   q.ApproximateNumberOfMessagesDelayed(),
 		URL:       q.URL(mgr.NodeAddress(), mgr.AccountID()),
 	}
 }
@@ -172,10 +171,10 @@ func buildCLIEnvVars(endpointURL, region, accountID string) string {
 // env vars filled from the request.
 func (h *handler) newPage(r *http.Request, title string) sharedui.Page {
 	return sharedui.Page{
-		Base:          sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true},
-		Title:         title,
-		Error:         r.URL.Query().Get("error"),
-		Success:       r.URL.Query().Get("success"),
+		Base:           sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true},
+		Title:          title,
+		Error:          r.URL.Query().Get("error"),
+		Success:        r.URL.Query().Get("success"),
 		MetricsEnabled: h.metricsEnabled,
 		CLIEnvVars: buildCLIEnvVars(
 			buildEndpointURL(h.manager.NodeAddress()), h.manager.Region(), h.manager.AccountID()),
@@ -275,7 +274,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	_, err := h.manager.CreateQueue(queueName, attrs)
 	if err != nil {
 		h.log.Errorf("failed to create queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/queues/new?error=" + url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/queues/new?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 
@@ -344,7 +343,7 @@ func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queueName string) {
 	if err := h.manager.DeleteQueue(queueName); err != nil {
 		h.log.Errorf("failed to delete queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/?error=" + url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	h.log.Infof("deleted queue %q", queueName)
@@ -454,8 +453,8 @@ func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queu
 	q, err := h.manager.LookupQueue(queueName)
 	if err != nil {
 		data := queueDetailData{
-			Page:   h.newPage(r, "Queue"),
-			Name:   queueName,
+			Page: h.newPage(r, "Queue"),
+			Name: queueName,
 		}
 		data.Error = fmt.Sprintf("Queue not found: %s", queueName)
 		h.renderTemplate(w, "queue.html", data)
@@ -479,20 +478,20 @@ func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queu
 	}
 
 	data := queueDetailData{
-		Page:      h.newPage(r, "Queue: "+q.Name()),
-		Name:      q.Name(),
-		IsFifo:    q.IsFifo(),
-		URL:       q.URL(h.manager.NodeAddress(), h.manager.AccountID()),
-		ARN:       arn,
-		Attrs:     attrPairs,
-		Tags:      q.Tags(),
-		Available: q.ApproximateNumberOfMessages(),
-		InFlight:  q.ApproximateNumberOfMessagesNotVisible(),
-		Delayed:   q.ApproximateNumberOfMessagesDelayed(),
-		Messages:  msgDisplays,
+		Page:        h.newPage(r, "Queue: "+q.Name()),
+		Name:        q.Name(),
+		IsFifo:      q.IsFifo(),
+		URL:         q.URL(h.manager.NodeAddress(), h.manager.AccountID()),
+		ARN:         arn,
+		Attrs:       attrPairs,
+		Tags:        q.Tags(),
+		Available:   q.ApproximateNumberOfMessages(),
+		InFlight:    q.ApproximateNumberOfMessagesNotVisible(),
+		Delayed:     q.ApproximateNumberOfMessagesDelayed(),
+		Messages:    msgDisplays,
 		EndpointURL: buildEndpointURL(h.manager.NodeAddress()),
-		Region:    h.manager.Region(),
-		AccountID: h.manager.AccountID(),
+		Region:      h.manager.Region(),
+		AccountID:   h.manager.AccountID(),
 	}
 	data.CLISendCommand = fmt.Sprintf("aws sqs send-message --queue-url \"%s\" --message-body \"hello\"", data.URL)
 	data.CLIRecvCommand = fmt.Sprintf("aws sqs receive-message --queue-url \"%s\"", data.URL)

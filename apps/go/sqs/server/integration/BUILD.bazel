@@ -7,9 +7,9 @@ openaws_go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//apps/go/sqs/server/handlers:go_default_library",
-        "//apps/go/sqs/server/middleware:go_default_library",
         "//apps/go/sqs/server/protocol:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/middleware:go_default_library",
         "//pkgs/v1/sqs/queue:go_default_library",
         "//pkgs/v1/sqs/queue/store:go_default_library",
         "//pkgs/v1/sqs/queue/store/memory:go_default_library",

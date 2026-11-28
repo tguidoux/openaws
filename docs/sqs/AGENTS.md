@@ -20,7 +20,7 @@ Canonical build/convention details also live in `.github/copilot-instructions.md
 
 ```
 apps/go/
-├── server/                    # SQS-compatible HTTP server
+├── sqs/server/                # SQS-compatible HTTP server
 │   ├── main.go                # Entry point — startup flow, wiring, graceful shutdown
 │   ├── config.go              # ServerConfig struct (embeds ConfigI[ServerConfig])
 │   ├── config.yaml            # Local dev configuration
@@ -29,15 +29,13 @@ apps/go/
 │   ├── startup_queues.go      # Pre-create queues from config at boot
 │   ├── handlers/              # SQS API action handlers (dispatched by action name)
 │   ├── protocol/              # Query (XML) and JSON protocol parsers + response marshallers
-│   ├── middleware/            # Request logging, SigV4 auth, rate limiting
-│   ├── health/                # Health check server (port 8001, non-local)
-│   ├── metrics/               # Prometheus metrics collector
-│   ├── tls/                   # TLS config loader
-│   ├── ui/                    # Web UI for queue management
-│   └── serverbase/            # Shared server abstractions
+│   ├── auth_middleware.go     # Shared SigV4 middleware wired with Query XML errors + legacy query auth
+│   ├── metrics/               # SQS-specific Prometheus collectors
+│   └── ui/                    # Queue management pages on the shared UI base
 ├── playground/                # Example programs using the queue library
 pkgs/v1/
 ├── common/                     # Shared infrastructure: config, credentials, environment, id, kv, logger
+├── server/                     # Shared server components: health, metrics, middleware, tls, serverbase, ui
 └── queue/                      # Queue engine — the core domain
     ├── queue.go                # Queue struct, attribute access, URL/ARN construction
     ├── manager.go              # QueueManager — lifecycle, lookup, DLQ wiring
@@ -351,7 +349,7 @@ Documentation is part of the codebase — it must stay accurate or it becomes mi
 6. Run `bazel run //:gazelle`
 
 ### Add Middleware
-1. Create a file in `apps/go/sqs/server/middleware/`
+1. Create a file in `pkgs/v1/server/middleware/` (shared by all services, see [server-components.md](../server-components.md)); SQS-specific wiring lives in `apps/go/sqs/server/auth_middleware.go`
 2. Implement `func(http.Handler) http.Handler`
 3. Wire it in `main.go` via `middleware.Chain()`
 4. First middleware in the chain = outermost wrapper
