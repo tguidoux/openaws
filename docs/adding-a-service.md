@@ -141,8 +141,8 @@ so a service that is registered but broken fails CI — that is the point of the
 
 - **Unit tests**: `bazel test //tools/scaffold/...` (template rendering, port selection,
   registry edits, idempotence).
-- **End-to-end**: `tools/scaffold/e2e.sh` (or `bazel run //tools/scaffold:e2e`) copies the
-  repository to a temporary worktree, scaffolds a `dummy` service, then runs
-  `go build ./...`, `go vet ./...`, the service tests, `bazel run //tools/services:check`,
-  `deploy/helm/test.sh`, `bazel run //:gazelle -- update -mode=diff` and boots the server to
-  curl health/metrics/UI/API. Set `SKIP_BAZEL=1` to skip the Bazel steps.
+- **End-to-end**: `tools/scaffold/e2e.sh` copies the repository to a temporary worktree, scaffolds a
+  `dummy` service, then runs `go build ./...`, `go vet ./...`, the service tests,
+  `bazel run //tools/services:check`, `deploy/helm/test.sh`,
+  `bazel run //:gazelle -- update -mode=diff` and boots the server to curl health/metrics/UI/API.
+  Set `SKIP_BAZEL=1` to skip the Bazel steps.

@@ -15,7 +15,7 @@
 #   SKIP_BAZEL=1   skip the bazel steps (plain Go + helm only)
 #   KEEP=1         keep the temporary worktree and print its path
 #
-# Usage: bazel run //tools/scaffold:e2e   (or ./tools/scaffold/e2e.sh)
+# Usage: ./tools/scaffold/e2e.sh   (from the repository root)
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)

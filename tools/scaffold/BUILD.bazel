@@ -1,4 +1,3 @@
-load("@bazel_skylib//:sh_binary.bzl", "sh_binary")
 load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 
 alias(
@@ -7,11 +6,11 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-sh_binary(
-    name = "e2e",
-    srcs = ["e2e.sh"],
-    visibility = ["//visibility:public"],
-)
+# End-to-end test of the scaffold; run it directly (it creates its own git
+# worktree, so it never touches this checkout):
+#   ./tools/scaffold/e2e.sh            # full run (bazel steps included)
+#   SKIP_BAZEL=1 ./tools/scaffold/e2e.sh
+exports_files(["e2e.sh"])
 
 openaws_go_library(
     name = "go_default_library",
