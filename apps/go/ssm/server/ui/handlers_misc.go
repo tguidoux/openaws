@@ -9,7 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 )
 
 // --- KMS keys ---

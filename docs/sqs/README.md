@@ -11,7 +11,7 @@ OpenSQS is an open-source, self-hosted AWS SQS-compatible message queue server w
 | [Queue Library](queue-library.md) | Using the queue engine as a Go library (QueueManager, Queue, Store) |
 | [Configuration](configuration.md) | Server configuration file format and options |
 | [Protocol Layer](protocol.md) | Wire protocol support (Query and JSON), parsing, and marshalling |
-| [Shared Packages](shared-packages.md) | Cross-cutting packages: config, environment, logger |
+| [Shared Packages](shared-packages.md) | SQS-specific packages; cross-cutting packages in [docs/shared-packages.md](../shared-packages.md) |
 | [Benchmarks](benchmarks.md) | Performance benchmarks for MemoryStore, SQLiteStore, and handler pipeline |
 | [RFC-001](rfc-001-opensqs-server.md) | Original design specification and RFC |
 | [Examples](../../examples/sqs/README.md) | Deployment examples: Docker, Docker Compose, Kubernetes, and CLI commands |

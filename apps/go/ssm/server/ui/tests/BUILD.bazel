@@ -5,11 +5,11 @@ openaws_go_test(
     srcs = ["handlers_test.go"],
     deps = [
         "//apps/go/ssm/server/ui:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
-        "//pkgs/v1/ssm/credentials:go_default_library",
         "//pkgs/v1/ssm/documents:go_default_library",
         "//pkgs/v1/ssm/kms:go_default_library",
-        "//pkgs/v1/ssm/kv/memory:go_default_library",
         "//pkgs/v1/ssm/parameters:go_default_library",
         "//pkgs/v1/ssm/tags:go_default_library",
         "//pkgs/v1/ssm/types:go_default_library",

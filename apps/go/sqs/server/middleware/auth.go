@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 )
 
 // Package auth implements credential-based authentication middleware for SQS API requests.

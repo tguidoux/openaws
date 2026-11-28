@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"

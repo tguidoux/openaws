@@ -1,8 +1,8 @@
 package main
 
 import (
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 )
 
 // seedInitialCredentials imports pre-configured credentials into the store

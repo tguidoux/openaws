@@ -19,12 +19,12 @@ import (
 	tlsconfig "github.com/tguidoux/openaws/apps/go/sqs/server/tls"
 	"github.com/tguidoux/openaws/apps/go/sqs/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/badger"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/sqlite"
 )

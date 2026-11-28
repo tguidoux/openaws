@@ -56,7 +56,7 @@ Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same 
 ```
 apps/go/<svc>/server/    # <svc>-server (main.go, config.yaml, handlers, Web UI)
 apps/go/ssm/agent/       # ssm-agent
-pkgs/v1/common/          # shared libraries (config, environment, id, logger)
+pkgs/v1/common/          # shared libraries (config, credentials, environment, id, kv, logger)
 pkgs/v1/<svc>/           # service domain packages
 tools/                   # openaws_go_* Bazel macros, release tool, CI helpers
 deploy/helm/             # openaws-common library chart, <svc> charts, openaws umbrella chart

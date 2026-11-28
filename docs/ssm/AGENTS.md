@@ -36,9 +36,9 @@ apps/go/
 │   ├── health/ metrics/ tls/ serverbase/
 └── agent/                       # ssm-agent main
 pkgs/v1/
-├── config/ environment/ logger/ id/   # Shared infrastructure
-├── credentials/                 # Access keys for SigV4 (memory/sqlite/badger/postgres)
-├── kv/                          # Transactional kv store + memory/sqlite/badger/postgres + kvtest conformance suite
+├── common/                      # Shared infrastructure: config, credentials, environment, id, kv, logger
+│   ├── credentials/             # Access keys for SigV4 (memory/sqlite/badger/postgres)
+│   └── kv/                      # Transactional kv store + memory/sqlite/badger/postgres + kvtest conformance suite
 ├── agentproto/                  # Agent API wire types (dependency-free)
 ├── agent/                       # Agent library: client, executor, PTY sessions
 ├── ssmmessages/                 # Session Manager framing + reliable Stream
@@ -190,5 +190,6 @@ Add entries under `auth.initialCredentials`; existing access keys are skipped (`
 | `docs/ssm/architecture.md` | Components, storage buckets, data flows change |
 | `docs/ssm/protocol.md` | Wire protocols change (AWS JSON, agent API, data channel) |
 | `docs/ssm/agent.md` / `docs/ssm/session-manager.md` | Agent flags/features, session setup change |
+| `docs/shared-packages.md` / `docs/ssm/shared-packages.md` | Shared or SSM-specific package layout/APIs change |
 | `README.md` | Features, quickstart, action table change |
 | `CHANGELOG.md` | Any user-facing change |

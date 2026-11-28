@@ -1,8 +1,0 @@
-load("//tools/rules/golang:defs.bzl", "openaws_go_library")
-
-openaws_go_library(
-    name = "go_default_library",
-    srcs = ["kv.go"],
-    importpath = "github.com/tguidoux/openaws/pkgs/v1/ssm/kv",
-    visibility = ["//visibility:public"],
-)

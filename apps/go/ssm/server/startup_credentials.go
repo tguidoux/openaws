@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 )
 

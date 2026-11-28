@@ -14,10 +14,10 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
-	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/types"
 )
 

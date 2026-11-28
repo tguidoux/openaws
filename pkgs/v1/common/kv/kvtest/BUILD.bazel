@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["kvtest.go"],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/common/kv/kvtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/kv:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

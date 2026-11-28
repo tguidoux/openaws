@@ -1,0 +1,9 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["sqlite.go"],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/common/kv/sqlite",
+    visibility = ["//visibility:public"],
+    deps = ["//pkgs/v1/common/kv:go_default_library"],
+)

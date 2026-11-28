@@ -6,6 +6,7 @@ openaws_go_test(
     deps = [
         "//apps/go/ssm/server/agentapi:go_default_library",
         "//apps/go/ssm/server/sessionws:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/ssm/agent:go_default_library",
         "//pkgs/v1/ssm/agenthub:go_default_library",
@@ -13,7 +14,6 @@ openaws_go_test(
         "//pkgs/v1/ssm/commands:go_default_library",
         "//pkgs/v1/ssm/documents:go_default_library",
         "//pkgs/v1/ssm/instances:go_default_library",
-        "//pkgs/v1/ssm/kv/memory:go_default_library",
         "//pkgs/v1/ssm/sessions:go_default_library",
         "//pkgs/v1/ssm/ssmmessages:go_default_library",
         "//pkgs/v1/ssm/tags:go_default_library",

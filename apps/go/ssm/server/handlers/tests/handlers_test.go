@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/handlers"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/metrics"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/memory"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"

@@ -37,19 +37,16 @@ apps/go/
 │   └── serverbase/            # Shared server abstractions
 ├── playground/                # Example programs using the queue library
 pkgs/v1/
-├── config/                   # Generic YAML config loader (ConfigI[T])
-├── environment/              # Environment enum (LOCAL, STAGING, PROD)
-├── id/                       # ID generation (hex IDs for request tracking)
-├── logger/                   # Structured logging (contextual + uncontextual)
-└── queue/                    # Queue engine — the core domain
-    ├── queue.go              # Queue struct, attribute access, URL/ARN construction
-    ├── manager.go            # QueueManager — lifecycle, lookup, DLQ wiring
-    ├── attributes.go         # QueueAttributes — thread-safe, atomic batch updates
-    ├── limits.go             # SQS limit enforcement (Strict/Relaxed modes)
-    ├── errors.go             # SQS error factory functions
-    ├── store/                # Store interface + memory/sqlite/badger implementations
-    ├── types/                # Message, SQSError, constants — no circular deps
-    └── dlq/                   # Dead-letter queue, message move tasks
+├── common/                     # Shared infrastructure: config, credentials, environment, id, kv, logger
+└── queue/                      # Queue engine — the core domain
+    ├── queue.go                # Queue struct, attribute access, URL/ARN construction
+    ├── manager.go              # QueueManager — lifecycle, lookup, DLQ wiring
+    ├── attributes.go           # QueueAttributes — thread-safe, atomic batch updates
+    ├── limits.go               # SQS limit enforcement (Strict/Relaxed modes)
+    ├── errors.go               # SQS error factory functions
+    ├── store/                  # Store interface + memory/sqlite/badger implementations
+    ├── types/                  # Message, SQSError, constants — no circular deps
+    └── dlq/                    # Dead-letter queue, message move tasks
 tools/
 ├── rules/golang/             # openaws_go_* Bazel macros
 ├── release/                  # Release tool (version bump, tag, image push, GH release)
@@ -299,6 +296,7 @@ Documentation is part of the codebase — it must stay accurate or it becomes mi
 | `docs/sqs/architecture.md` | High-level architecture, component diagrams, data flow |
 | `docs/sqs/queue-library.md` | Public queue library API, store interface, usage examples |
 | `docs/sqs/protocol.md` | Query/JSON protocol details, error response formats |
+| `docs/shared-packages.md` / `docs/sqs/shared-packages.md` | Shared or SQS-specific package layout/APIs change |
 | `README.md` | Feature list, quickstart, badges, community links |
 | `CONTRIBUTING.md` | Development setup, coding conventions, PR process, release steps |
 | `CHANGELOG.md` | Notable changes per version (follows [Keep a Changelog](https://keepachangelog.com)) |

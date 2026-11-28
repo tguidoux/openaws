@@ -16,18 +16,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/agentapi"
 	"github.com/tguidoux/openaws/apps/go/ssm/server/sessionws"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agent"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/kv/memory"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agent"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/sessions"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/ssmmessages"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
-	"github.com/tguidoux/openaws/pkgs/v1/ssm/ssmmessages"
 )
 
 var log = logger.New("session-test", logger.UncontextualLoggerType)
