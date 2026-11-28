@@ -24,6 +24,18 @@ cd "$root"
 fail() { echo "❌ e2e: $*" >&2; exit 1; }
 step() { echo ""; echo "▶ $*"; }
 
+# bazel() runs bazel or bazelisk, whichever is on PATH (bazelisk manages the
+# pinned version from .bazelversion).
+bazel() {
+  if command -v bazel >/dev/null 2>&1; then
+    command bazel "$@"
+  elif command -v bazelisk >/dev/null 2>&1; then
+    command bazelisk "$@"
+  else
+    fail "neither bazel nor bazelisk is on PATH (set SKIP_BAZEL=1 to skip the bazel steps)"
+  fi
+}
+
 worktree=$(mktemp -d /tmp/openaws-scaffold-e2e.XXXXXX)
 trap cleanup EXIT
 cleanup() {
@@ -83,7 +95,6 @@ else
   step "bazel test the generated service"
   bazel --host_jvm_args=-Xmx2g test $bazel_flags //apps/go/dummy/... //pkgs/v1/dummy/...
 fi
-
 step "boot the dummy server and curl its endpoints"
 bin=$(go build -o "$worktree/.e2e-dummy-server" ./apps/go/dummy/server && echo "$worktree/.e2e-dummy-server")
 helm dependency update deploy/helm/dummy >/dev/null
