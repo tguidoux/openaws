@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Imported [tguidoux/openssm](https://github.com/tguidoux/openssm) and [tguidoux/opensqs](https://github.com/tguidoux/opensqs)
   into the openaws monorepo. Go module is now `github.com/tguidoux/openaws`; images are published as
   `ghcr.io/tguidoux/openaws/<service>-server`.
+- Shared storage and credential libraries moved to `pkgs/v1/common`: the transactional kv store
+  (with memory/SQLite/Badger/Postgres backends) is now `pkgs/v1/common/kv`, and the SigV4 access-key
+  store used by both servers is now `pkgs/v1/common/credentials` (memory/SQLite/Badger/Postgres).
+  The previous `pkgs/v1/ssm/kv`, `pkgs/v1/ssm/credentials` and `pkgs/v1/sqs/queue/store/credentials`
+  packages are removed; APIs are unchanged.
 
 ## ssm (history from tguidoux/openssm)
 

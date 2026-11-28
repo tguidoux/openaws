@@ -28,8 +28,8 @@ Build-system details also live in `.github/copilot-instructions.md`.
 apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml, handlers/, ui/, ...)
 apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
-pkgs/v1/common/              # shared libraries: config, environment, id, logger
-pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*)
+pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
+pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
 deploy/helm/openaws-common/  # Helm library chart shared by all services

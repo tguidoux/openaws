@@ -111,7 +111,7 @@ Details and limitations: [api-reference.md](api-reference.md).
 | [protocol.md](protocol.md) | AWS JSON 1.1, SigV4, agent API, and the `ssmmessages` data channel |
 | [agent.md](agent.md) | Installing and operating `ssm-agent` |
 | [session-manager.md](session-manager.md) | Session Manager setup, StreamUrl, TLS and ingress |
-| [shared-packages.md](shared-packages.md) | Reusable Go packages in `pkgs/v1` |
+| [shared-packages.md](shared-packages.md) | SSM-specific Go packages; shared packages in [docs/shared-packages.md](../shared-packages.md) |
 
 ## Development
 
