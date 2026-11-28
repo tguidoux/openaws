@@ -1,0 +1,121 @@
+package main
+
+import (
+	"fmt"
+
+	environment "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+)
+
+// ServerConfig holds all configuration for the {{.Title}} server.
+type ServerConfig struct {
+	// Server is the HTTP server configuration.
+	Server ServerHTTPConfig `yaml:"server"`
+	// {{.Section}} is the service-specific configuration section.
+	{{.Section}} {{.Section}}Config `yaml:"{{.Name}}"`
+	// Log is the logging configuration.
+	Log LogConfig `yaml:"log"`
+	// Health is the health check server configuration.
+	Health HealthConfig `yaml:"health"`
+	// UI is the web dashboard configuration.
+	UI UIConfig `yaml:"ui"`
+	// Metrics is the Prometheus metrics server configuration.
+	Metrics MetricsConfig `yaml:"metrics"`
+	// Environment is the deployment environment.
+	Environment environment.Environment `yaml:"environment"`
+	// Auth controls SigV4 request authentication.
+	Auth AuthConfig `yaml:"auth"`
+}
+
+// ServerHTTPConfig holds HTTP server settings.
+type ServerHTTPConfig struct {
+	// Host is the address the API server listens on.
+	Host string `yaml:"host"`
+	// Port is the port the API server listens on.
+	Port int `yaml:"port"`
+}
+
+// {{.Section}}Config holds the service-specific settings.
+type {{.Section}}Config struct {
+	// Region is the AWS region used in ARNs and the SigV4 credential scope.
+	Region string `yaml:"region"`
+	// AccountID is the AWS account ID used in ARNs.
+	AccountID string `yaml:"accountId"`
+}
+
+// LogConfig holds logging settings.
+type LogConfig struct {
+	// Level is the minimum log level (debug, info, warn, error).
+	Level string `yaml:"level"`
+}
+
+// HealthConfig holds health check server settings.
+type HealthConfig struct {
+	// Port is the port for the health check server (default: 8001).
+	Port int `yaml:"port"`
+}
+
+// UIConfig holds web dashboard settings.
+type UIConfig struct {
+	// Enabled controls whether the UI server starts.
+	Enabled bool `yaml:"enabled"`
+	// Port is the port for the UI server.
+	Port int `yaml:"port"`
+}
+
+// MetricsConfig holds Prometheus metrics server settings.
+type MetricsConfig struct {
+	// Enabled controls whether the metrics server starts.
+	Enabled bool `yaml:"enabled"`
+	// Port is the port for the metrics server.
+	Port int `yaml:"port"`
+}
+
+// AuthConfig controls SigV4 request authentication. When enabled, incoming
+// API requests must carry a valid AWS Signature Version 4 Authorization
+// header signed with the configured credentials.
+type AuthConfig struct {
+	// Enabled controls whether authentication is active.
+	// Defaults to true when omitted.
+	Enabled *bool `yaml:"enabled"`
+	// AccessKeyID is the AWS-style access key ID requests must be signed with.
+	AccessKeyID string `yaml:"accessKeyId"`
+	// SecretAccessKey is the secret used to verify request signatures.
+	// In production, set it with the {{.EnvPrefix}}__SECRETACCESSKEY environment
+	// variable instead of the config file.
+	SecretAccessKey string `yaml:"secretAccessKey"`
+}
+
+// IsEnabled returns true unless explicitly set to false.
+func (c AuthConfig) IsEnabled() bool {
+	if c.Enabled == nil {
+		return true
+	}
+	return *c.Enabled
+}
+
+// Validate implements config.ConfigI[ServerConfig].
+func (c ServerConfig) Validate() error {
+	if c.{{.Section}}.Region == "" {
+		return fmt.Errorf("{{.Name}}.region is required")
+	}
+	if c.{{.Section}}.AccountID == "" {
+		return fmt.Errorf("{{.Name}}.accountId is required")
+	}
+	if c.Server.Port < 0 || c.Server.Port > 65535 {
+		return fmt.Errorf("server.port must be between 0 and 65535")
+	}
+	if c.Auth.IsEnabled() {
+		if c.Auth.AccessKeyID == "" {
+			return fmt.Errorf("auth.accessKeyId is required when auth is enabled")
+		}
+		if c.Auth.SecretAccessKey == "" {
+			return fmt.Errorf("auth.secretAccessKey is required when auth is enabled")
+		}
+	}
+	return nil
+}
+
+// WithValidation implements config.ConfigI[ServerConfig].
+func (c ServerConfig) WithValidation() ServerConfig {
+	return c
+}

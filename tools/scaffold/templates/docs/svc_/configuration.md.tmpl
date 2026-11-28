@@ -1,0 +1,77 @@
+# Configuration
+
+This document describes the {{.Title}} server configuration file
+(`apps/go/{{.Name}}/server/config.yaml`).
+
+Configuration is loaded by `pkgs/v1/common/config`: the path comes from the `CONFIG_PATH`
+environment variable, falling back to `config.yaml` next to the binary. Any value can be
+overridden with a `SECTION__KEY` environment variable (e.g. `{{.EnvPrefix}}__SECRETACCESSKEY`
+overrides `auth.secretAccessKey`).
+
+## Structure
+
+### Server (`server`)
+
+```yaml
+server:
+  host: "0.0.0.0"   # HTTP listen address
+  port: {{.Ports.API}}      # HTTP listen port
+```
+
+### Service section (`{{.Name}}`)
+
+```yaml
+{{.Name}}:
+  region: "us-east-1"       # AWS region used in ARNs and SigV4 scope
+  accountId: "123456789012" # AWS account ID used in ARNs
+```
+
+### Log (`log`)
+
+```yaml
+log:
+  level: "info"   # debug | info | warn | error
+```
+
+### Health (`health`)
+
+```yaml
+health:
+  port: 8001   # health check server port (non-local environments only)
+```
+
+### UI (`ui`)
+
+```yaml
+ui:
+  enabled: true
+  port: {{.Ports.UI}}
+```
+
+### Metrics (`metrics`)
+
+```yaml
+metrics:
+  enabled: true
+  port: {{.Ports.Metrics}}
+```
+
+### Environment
+
+```yaml
+environment: "local"   # local | staging | prod
+```
+
+The health check server starts in every non-local environment on `health.port` (default 8001).
+
+### Auth (`auth`)
+
+```yaml
+auth:
+  enabled: true
+  accessKeyId: "AKIA..."
+  secretAccessKey: "..."   # prefer the {{.EnvPrefix}}__SECRETACCESSKEY env var
+```
+
+When enabled (the default), every API request must carry a valid AWS Signature Version 4
+`Authorization` header signed with these credentials, exactly like the real AWS service.

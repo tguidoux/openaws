@@ -1,0 +1,231 @@
+package tests
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tguidoux/openaws/tools/scaffold"
+	"github.com/tguidoux/openaws/tools/services"
+)
+
+// fakeRepo writes a minimal repository layout (services.yaml, BUILD.bazel,
+// umbrella chart, test.sh, README) into a temp dir and returns its path.
+func fakeRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(rel, content string) {
+		path := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	write("services.yaml", `services:
+  - name: ssm
+    title: OpenSSM
+    aws: Systems Manager
+    ports:
+      api: 9330
+      ui: 9331
+      metrics: 9332
+    images:
+      - name: ssm-server
+        target: //apps/go/ssm/server:ssm_server_image
+  - name: sqs
+    title: OpenSQS
+    aws: Simple Queue Service
+    ports:
+      api: 9324
+      ui: 9325
+      metrics: 9326
+    images:
+      - name: sqs-server
+        target: //apps/go/sqs/server:sqs_server_image
+`)
+	write("BUILD.bazel", `filegroup(
+    name = "service_files",
+    srcs = ["services.yaml"] + [
+        "//apps/go/sqs/server:service_files",
+        "//apps/go/ssm/server:service_files",
+    ],
+)
+`)
+	write(filepath.Join("deploy", "helm", "openaws", "Chart.yaml"), `apiVersion: v2
+name: openaws
+dependencies:
+  - name: ssm
+    version: ">=0.0.0-0"
+    repository: "file://../ssm"
+    condition: ssm.enabled
+  - name: sqs
+    version: ">=0.0.0-0"
+    repository: "file://../sqs"
+    condition: sqs.enabled
+`)
+	write(filepath.Join("deploy", "helm", "openaws", "values.yaml"), `ssm:
+  enabled: false
+  secret:
+    serverSecret: ""
+
+sqs:
+  enabled: false
+  secret:
+    serverSecret: ""
+`)
+	write(filepath.Join("deploy", "helm", "test.sh"), "#!/usr/bin/env bash\nSERVICES=(ssm sqs)\n")
+	write("README.md", `| Service | AWS equivalent | Binary / image | Default ports (API / UI / metrics) | Docs |
+|---------|----------------|----------------|-------------------------------------|------|
+| **ssm** | Systems Manager | ssm-server | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
+| **sqs** | Simple Queue Service | sqs-server | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+`)
+	return dir
+}
+
+// ctxFor builds the template context for a service.
+func ctxFor(name string, ports services.Ports) scaffold.SvcCtx {
+	return scaffold.SvcCtx{
+		Name:                name,
+		Title:               "Open" + strings.ToUpper(name[:1]) + name[1:],
+		AWS:                 "Test Service",
+		Ports:               ports,
+		ServerBinary:        name + "-server",
+		ImageRepo:           "ghcr.io/tguidoux/openaws/" + name + "-server",
+		Section:             name,
+		EnvPrefix:           strings.ToUpper(name),
+		TargetPrefix:        "Open" + strings.ToUpper(name[:1]) + name[1:] + ".",
+		MetricsPortFallback: ports.Metrics,
+	}
+}
+
+func TestNextPorts(t *testing.T) {
+	reg := &services.Registry{Services: []services.Service{
+		{Name: "sqs", Ports: services.Ports{API: 9324, UI: 9325, Metrics: 9326}},
+		{Name: "ssm", Ports: services.Ports{API: 9330, UI: 9331, Metrics: 9332}},
+	}}
+	ports, err := scaffold.NextPorts(reg)
+	require.NoError(t, err)
+	assert.Equal(t, services.Ports{API: 9340, UI: 9341, Metrics: 9342}, ports)
+
+	// Empty registry starts at 9300.
+	ports, err = scaffold.NextPorts(&services.Registry{})
+	require.NoError(t, err)
+	assert.Equal(t, services.Ports{API: 9300, UI: 9301, Metrics: 9302}, ports)
+}
+
+func TestGenerate_RendersAllConventions(t *testing.T) {
+	files, err := scaffold.Generate(ctxFor("dummy", services.Ports{API: 9400, UI: 9401, Metrics: 9402}))
+	require.NoError(t, err)
+
+	// Every convention artifact must be generated.
+	for _, want := range []string{
+		filepath.Join("apps", "go", "dummy", "server", "main.go"),
+		filepath.Join("apps", "go", "dummy", "server", "config.go"),
+		filepath.Join("apps", "go", "dummy", "server", "config.yaml"),
+		filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel"),
+		filepath.Join("apps", "go", "dummy", "server", "middleware", "middleware.go"),
+		filepath.Join("apps", "go", "dummy", "server", "middleware", "BUILD.bazel"),
+		filepath.Join("apps", "go", "dummy", "server", "handlers", "handlers.go"),
+		filepath.Join("apps", "go", "dummy", "server", "handlers", "metrics.go"),
+		filepath.Join("apps", "go", "dummy", "server", "handlers", "BUILD.bazel"),
+		filepath.Join("apps", "go", "dummy", "server", "handlers", "tests", "handlers_test.go"),
+		filepath.Join("apps", "go", "dummy", "server", "handlers", "tests", "BUILD.bazel"),
+		filepath.Join("pkgs", "v1", "dummy", "engine.go"),
+		filepath.Join("pkgs", "v1", "dummy", "BUILD.bazel"),
+		filepath.Join("pkgs", "v1", "dummy", "tests", "engine_test.go"),
+		filepath.Join("pkgs", "v1", "dummy", "tests", "BUILD.bazel"),
+		filepath.Join("deploy", "helm", "dummy", "Chart.yaml"),
+		filepath.Join("deploy", "helm", "dummy", "values.yaml"),
+		filepath.Join("deploy", "helm", "dummy", "templates", "all.yaml"),
+		filepath.Join("docs", "dummy", "README.md"),
+		filepath.Join("docs", "dummy", "configuration.md"),
+		filepath.Join("docs", "dummy", "AGENTS.md"),
+		filepath.Join("examples", "dummy", "README.md"),
+	} {
+		require.Contains(t, files, want, "missing generated file %s", want)
+	}
+
+	// No unreplaced placeholders survive rendering. (Helm templates like
+	// templates/all.yaml legitimately contain {{ ... }} after rendering, so
+	// the check targets the scaffold's own placeholders.)
+	for path, content := range files {
+		require.False(t, bytes.Contains(content, []byte("svc_")), "%s contains unrendered svc_ placeholder", path)
+		require.False(t, bytes.Contains(content, []byte(".tmpl")), "%s contains unrendered .tmpl suffix", path)
+	}
+
+	// Port and name substitution.
+	assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "config.yaml")]), "port: 9400")
+	assert.Contains(t, string(files[filepath.Join("deploy", "helm", "dummy", "values.yaml")]), "api: 9400")
+	assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel")]), `name = "dummy-server"`)
+	assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel")]), `name = "dummy_server_image"`)
+	assert.Contains(t, string(files[filepath.Join("deploy", "helm", "dummy", "Chart.yaml")]), "name: dummy")
+}
+
+func TestGenerate_UnknownActionReturnsAWSError(t *testing.T) {
+	files, err := scaffold.Generate(ctxFor("dummy", services.Ports{API: 9400, UI: 9401, Metrics: 9402}))
+	require.NoError(t, err)
+	handlers := string(files[filepath.Join("apps", "go", "dummy", "server", "handlers", "handlers.go")])
+	assert.Contains(t, handlers, "UnknownOperationException")
+	assert.Contains(t, handlers, `Type    string `+"`"+`json:"__type"`+"`")
+}
+
+func TestRegistryEdits(t *testing.T) {
+	dir := fakeRepo(t)
+	registry, err := services.Load(filepath.Join(dir, services.RegistryFile))
+	require.NoError(t, err)
+
+	opts := &scaffold.NewOpts{Name: "dummy", Title: "OpenDummy", AWS: "AWS Dummy Service",
+		Ports: services.Ports{API: 9400, UI: 9401, Metrics: 9402}}
+	edits, err := scaffold.RegistryEdits(dir, registry, opts)
+	require.NoError(t, err)
+
+	// services.yaml gains the entry and still parses.
+	newReg, err := services.Parse(edits[services.RegistryFile])
+	require.NoError(t, err)
+	svc, err := newReg.Get("dummy")
+	require.NoError(t, err)
+	assert.Equal(t, "OpenDummy", svc.Title)
+	assert.Equal(t, services.Ports{API: 9400, UI: 9401, Metrics: 9402}, svc.Ports)
+	assert.Equal(t, "//apps/go/dummy/server:dummy_server_image", svc.Images[0].Target)
+
+	// BUILD.bazel gains the service_files dep.
+	assert.Contains(t, string(edits["BUILD.bazel"]), "//apps/go/dummy/server:service_files")
+
+	// Umbrella chart gains the dependency with the right condition.
+	chart := string(edits[filepath.Join("deploy", "helm", "openaws", "Chart.yaml")])
+	assert.Contains(t, chart, "name: dummy")
+	assert.Contains(t, chart, "condition: dummy.enabled")
+	assert.Contains(t, chart, "file://../dummy")
+
+	// Umbrella values gain the enabled flag.
+	assert.Contains(t, string(edits[filepath.Join("deploy", "helm", "openaws", "values.yaml")]),
+		"dummy:\n  # -- Install the dummy service\n  enabled: false")
+
+	// test.sh gains the service.
+	assert.Contains(t, string(edits[filepath.Join("deploy", "helm", "test.sh")]), "SERVICES=(ssm sqs dummy)")
+
+	// README gains the table row.
+	assert.Contains(t, string(edits["README.md"]), "| **dummy** | AWS Dummy Service |")
+}
+
+func TestValidateName(t *testing.T) {
+	assert.NoError(t, scaffold.ValidateName("dummy"))
+	assert.NoError(t, scaffold.ValidateName("s3v2"))
+	assert.Error(t, scaffold.ValidateName("Dummy"))
+	assert.Error(t, scaffold.ValidateName("1abc"))
+	assert.Error(t, scaffold.ValidateName("with-hyphen"))
+	assert.Error(t, scaffold.ValidateName(""))
+	assert.Error(t, scaffold.ValidateName("openaws"))
+}
+
+func TestGenerate_RefusesOverwrite(t *testing.T) {
+	dir := fakeRepo(t)
+	// Pre-create a service directory: CheckDirs must refuse.
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "apps", "go", "dummy"), 0o755))
+	err := scaffold.CheckDirs(dir, "dummy")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to overwrite")
+}

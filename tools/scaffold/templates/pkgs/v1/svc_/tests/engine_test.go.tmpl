@@ -1,0 +1,14 @@
+package tests
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/tguidoux/openaws/pkgs/v1/{{.Name}}"
+)
+
+func TestNew(t *testing.T) {
+	e := {{.Name}}.New()
+	assert.NotNil(t, e)
+}

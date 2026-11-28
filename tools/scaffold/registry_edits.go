@@ -1,0 +1,232 @@
+package scaffold
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/tguidoux/openaws/tools/services"
+)
+
+// RegistryEdits updates the five files that register an existing service:
+// services.yaml, the root BUILD.bazel service_files filegroup, the openaws
+// umbrella Chart.yaml + values.yaml, deploy/helm/test.sh and the README
+// services table. It returns the new content of every file, so --dry-run can
+// print it and writing stays uniform.
+func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map[string][]byte, error) {
+	edits := map[string][]byte{}
+
+	read := func(rel string) ([]byte, error) {
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", rel, err)
+		}
+		return data, nil
+	}
+
+	// --- services.yaml: append the new service entry ---
+	reg, err := read(services.RegistryFile)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := appendRegistryEntry(reg, opts)
+	if err != nil {
+		return nil, err
+	}
+	edits[services.RegistryFile] = updated
+
+	// --- root BUILD.bazel: add the service_files dep ---
+	build, err := read("BUILD.bazel")
+	if err != nil {
+		return nil, err
+	}
+	entry := fmt.Sprintf("        \"//apps/go/%s/server:service_files\",\n", opts.Name)
+	if !bytes.Contains(build, []byte(entry)) {
+		build, err = insertAfterLine(build, `"//apps/go/sqs/server:service_files",`, entry)
+		if err != nil {
+			return nil, fmt.Errorf("editing BUILD.bazel: %w", err)
+		}
+	}
+	edits["BUILD.bazel"] = build
+
+	// --- deploy/helm/openaws/Chart.yaml: add the dependency ---
+	chart, err := read(filepath.Join("deploy", "helm", "openaws", "Chart.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	dep := fmt.Sprintf("  - name: %s\n    version: \">=0.0.0-0\"\n    repository: \"file://../%s\"\n    condition: %s.enabled\n", opts.Name, opts.Name, opts.Name)
+	if !bytes.Contains(chart, []byte("name: "+opts.Name+"\n")) {
+		last := registry.Services[len(registry.Services)-1]
+		chart, err = insertAfterLine(chart, fmt.Sprintf("condition: %s.enabled", last.Name), dep)
+		if err != nil {
+			return nil, fmt.Errorf("editing umbrella Chart.yaml: %w", err)
+		}
+	}
+	edits[filepath.Join("deploy", "helm", "openaws", "Chart.yaml")] = chart
+
+	// --- deploy/helm/openaws/values.yaml: add the enabled flag ---
+	umbrellaValues, err := read(filepath.Join("deploy", "helm", "openaws", "values.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	val := fmt.Sprintf("\n%s:\n  # -- Install the %s service\n  enabled: false\n  secret:\n    serverSecret: \"\"\n", opts.Name, opts.Name)
+	if !bytes.Contains(umbrellaValues, []byte(opts.Name+":")) {
+		umbrellaValues = append(append([]byte{}, umbrellaValues...), []byte(val)...)
+	}
+	edits[filepath.Join("deploy", "helm", "openaws", "values.yaml")] = umbrellaValues
+
+	// --- deploy/helm/test.sh: add to SERVICES ---
+	testSh, err := read(filepath.Join("deploy", "helm", "test.sh"))
+	if err != nil {
+		return nil, err
+	}
+	if !regexp.MustCompile(`(?m)^SERVICES=\([^\)]*\b` + regexp.QuoteMeta(opts.Name) + `\b`).Match(testSh) {
+		testSh, err = addToServicesList(testSh, opts.Name)
+		if err != nil {
+			return nil, fmt.Errorf("editing deploy/helm/test.sh: %w", err)
+		}
+	}
+	edits[filepath.Join("deploy", "helm", "test.sh")] = testSh
+
+	// --- README.md: add the services table row ---
+	readme, err := read("README.md")
+	if err != nil {
+		return nil, err
+	}
+	row := fmt.Sprintf("| **%s** | %s | `%s-server` · `ghcr.io/tguidoux/openaws/%s-server` | %d / %d / %d | [docs/%s](docs/%s/README.md) |\n",
+		opts.Name, opts.AWS, opts.Name, opts.Name, opts.Ports.API, opts.Ports.UI, opts.Ports.Metrics, opts.Name, opts.Name)
+	if !bytes.Contains(readme, []byte(fmt.Sprintf("| **%s** |", opts.Name))) {
+		// Insert after the sqs row: services are listed in registry order
+		// (ssm, sqs) and new services are appended at the end.
+		lines := strings.Split(string(readme), "\n")
+		var out []string
+		inserted := false
+		for _, line := range lines {
+			out = append(out, line)
+			if strings.HasPrefix(line, "| **sqs**") {
+				out = append(out, strings.TrimSuffix(row, "\n"))
+				inserted = true
+			}
+		}
+		if !inserted {
+			return nil, fmt.Errorf("editing README.md: cannot find the services table")
+		}
+		readme = []byte(strings.Join(out, "\n"))
+	}
+	edits["README.md"] = readme
+
+	return edits, nil
+}
+
+// appendRegistryEntry appends a new service entry at the end of services.yaml.
+func appendRegistryEntry(data []byte, opts *NewOpts) ([]byte, error) {
+	entry := fmt.Sprintf(`
+  - name: %s
+    title: %s
+    aws: %s
+    ports:
+      api: %d
+      ui: %d
+      metrics: %d
+    images:
+      - name: %s-server
+        target: //apps/go/%s/server:%s_server_image
+`, opts.Name, opts.Title, opts.AWS, opts.Ports.API, opts.Ports.UI, opts.Ports.Metrics, opts.Name, opts.Name, opts.Name)
+	trimmed := bytes.TrimRight(data, "\n")
+	if !bytes.Contains(trimmed, []byte("services:")) {
+		return nil, fmt.Errorf("services.yaml has no services key")
+	}
+	return append(append([]byte{}, trimmed...), []byte(entry)...), nil
+}
+
+// insertAfterLine inserts text as new line(s) right after the first line
+// containing anchor.
+func insertAfterLine(data []byte, anchor, text string) ([]byte, error) {
+	idx := bytes.Index(data, []byte(anchor))
+	if idx < 0 {
+		return nil, fmt.Errorf("cannot find anchor %q", anchor)
+	}
+	end := idx + len(anchor)
+	// Extend to the end of the anchor's line so text starts on its own line.
+	if nl := bytes.IndexByte(data[end:], '\n'); nl >= 0 {
+		end += nl + 1
+	} else {
+		end = len(data)
+	}
+	out := make([]byte, 0, len(data)+len(text)+1)
+	out = append(out, data[:end]...)
+	out = append(out, []byte(text)...)
+	if len(text) > 0 && text[len(text)-1] != '\n' {
+		out = append(out, '\n')
+	}
+	out = append(out, data[end:]...)
+	return out, nil
+}
+
+// addToServicesList appends name inside the SERVICES=(...) list of a
+// deploy/helm/test.sh script.
+func addToServicesList(data []byte, name string) ([]byte, error) {
+	// Group 1 captures everything from "SERVICES=(" up to (not including)
+	// the closing ")" of the list.
+	re := regexp.MustCompile(`(?m)^(SERVICES=\([^\)]*)\)?`)
+	loc := re.FindSubmatchIndex(data)
+	if loc == nil {
+		return nil, fmt.Errorf("cannot find SERVICES=(...) list")
+	}
+	end := loc[3] // end of group 1
+	out := make([]byte, 0, len(data)+len(name)+1)
+	out = append(out, data[:end]...)
+	out = append(out, ' ')
+	out = append(out, []byte(name)...)
+	out = append(out, data[end:]...)
+	return out, nil
+}
+
+// DryRun prints every generated file and registry edit without writing.
+func DryRun(files, edits map[string][]byte) error {
+	names := make([]string, 0, len(files)+len(edits))
+	for p := range files {
+		names = append(names, p)
+	}
+	for p := range edits {
+		names = append(names, p)
+	}
+	sort.Strings(names)
+
+	for _, p := range names {
+		fmt.Printf("─ %s\n", p)
+		content, ok := files[p]
+		if !ok {
+			content = edits[p]
+		}
+		fmt.Println(string(content))
+	}
+	fmt.Printf("dry run: %d new files, %d updated files, nothing written\n", len(files), len(edits))
+	return nil
+}
+
+// WriteFiles writes generated files and registry edits to disk.
+func WriteFiles(root string, files, edits map[string][]byte) error {
+	for path, content := range files {
+		full := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return fmt.Errorf("creating directory for %s: %w", path, err)
+		}
+		if err := os.WriteFile(full, content, 0o644); err != nil {
+			return fmt.Errorf("writing %s: %w", path, err)
+		}
+		fmt.Printf("  + %s\n", path)
+	}
+	for path, content := range edits {
+		full := filepath.Join(root, path)
+		if err := os.WriteFile(full, content, 0o644); err != nil {
+			return fmt.Errorf("writing %s: %w", path, err)
+		}
+		fmt.Printf("  ~ %s\n", path)
+	}
+	return nil
+}

@@ -1,0 +1,32 @@
+server:
+  host: "0.0.0.0"
+  port: {{.Ports.API}}
+
+{{.Name}}:
+  region: "us-east-1"
+  accountId: "123456789012"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: {{.Ports.UI}}
+
+metrics:
+  enabled: true
+  port: {{.Ports.Metrics}}
+
+environment: "local"
+
+# AWS Signature Version 4 request authentication.
+# When enabled (default), API requests must be signed with these credentials.
+# Set the secret with the {{.EnvPrefix}}__SECRETACCESSKEY environment variable
+# in production; never commit real secrets to source control.
+auth:
+  enabled: true
+  accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+  secretAccessKey: "dev-only-not-for-production"

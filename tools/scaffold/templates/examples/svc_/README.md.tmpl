@@ -1,0 +1,22 @@
+# {{.Title}} Examples
+
+Ready-to-use examples for running {{.Title}} in various environments.
+
+## Quick Reference
+
+| Example | Command |
+|---------|---------|
+| Run locally | `bazel run //apps/go/{{.Name}}/server:{{.Name}}-server` |
+| Docker | `docker run -p {{.Ports.API}}:{{.Ports.API}} ghcr.io/tguidoux/openaws/{{.Name}}-server:latest` |
+| Helm | `helm install {{.Name}} deploy/helm/{{.Name}} --set secret.serverSecret=$(openssl rand -hex 32)` |
+| Helm (umbrella) | `helm install openaws deploy/helm/openaws --set {{.Name}}.enabled=true --set {{.Name}}.secret.serverSecret=...` |
+
+## AWS CLI
+
+```bash
+export AWS_DEFAULT_REGION=us-east-1 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+aws --endpoint-url http://localhost:{{.Ports.API}} --no-sign-request {{.Name}} <action>
+```
+
+The scaffold returns a valid AWS `UnknownOperationException` error for every action until real
+actions are implemented; see [docs/{{.Name}}/README.md](../../docs/{{.Name}}/README.md).

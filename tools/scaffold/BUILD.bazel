@@ -1,0 +1,30 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library", "openaws_go_test")
+
+alias(
+    name = "scaffold",
+    actual = "//tools/scaffold/cmd",
+    visibility = ["//visibility:public"],
+)
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "registry_edits.go",
+        "scaffold.go",
+    ],
+    embedsrcs = glob(["templates/**"]),
+    importpath = "github.com/tguidoux/openaws/tools/scaffold",
+    visibility = ["//visibility:public"],
+    deps = ["//tools/services:go_default_library"],
+)
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["scaffold_test.go"],
+    embed = [":go_default_library"],
+    deps = [
+        "//tools/services:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

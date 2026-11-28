@@ -1,0 +1,198 @@
+// Package handlers implements the {{.Title}} API: AWS JSON 1.1 action
+// dispatch, the health check server, the web UI and the Prometheus metrics
+// server.
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/tguidoux/openaws/pkgs/v1/common/id"
+	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/{{.Name}}"
+)
+
+const (
+	// TargetHeader carries the action name (AWS JSON 1.1).
+	TargetHeader = "X-Amz-Target"
+	// JSONContentType is the AWS JSON 1.1 content type.
+	JSONContentType = "application/x-amz-json-1.1"
+	// TargetPrefix is the prefix of every X-Amz-Target value.
+	TargetPrefix = "{{.Title}}."
+)
+
+// ErrorBody is the AWS JSON 1.1 error shape.
+type ErrorBody struct {
+	Type    string `json:"__type"`
+	Message string `json:"message"`
+}
+
+// APIError is an error carrying an AWS error code and HTTP status.
+type APIError struct {
+	// Code is the AWS error code (e.g. "UnknownOperationException").
+	Code string
+	// Message is the human-readable error message.
+	Message string
+	// Status is the HTTP status code to write.
+	Status int
+}
+
+// Error implements error.
+func (e *APIError) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
+
+// Response is a successful action response.
+type Response struct {
+	// RequestID identifies the request in logs and the X-Amzn-RequestId header.
+	RequestID string
+	// Body is marshalled as the JSON response body.
+	Body any
+}
+
+// Handler dispatches API actions.
+type Handler struct {
+	engine *{{.Name}}.Engine
+	log    logger.LoggerInterface
+}
+
+// NewHandler creates an API handler for the given engine. The engine is the
+// domain package (pkgs/v1/{{.Name}}); wire action implementations to it.
+func NewHandler(engine *{{.Name}}.Engine, log logger.LoggerInterface) *Handler {
+	return &Handler{engine: engine, log: log}
+}
+
+// actionFunc handles one API action.
+type actionFunc func(ctx context.Context, body json.RawMessage) (any, *APIError)
+
+// actions maps every implemented action name to its handler. The scaffold
+// ships none; add one entry per AWS action you implement.
+var actions = map[string]actionFunc{}
+
+// Handle dispatches an action. Unknown actions return the AWS
+// UnknownOperationException error, matching the real service.
+func (h *Handler) Handle(ctx context.Context, action string, body []byte) (*Response, *APIError) {
+	if fn, ok := actions[action]; ok {
+		out, apiErr := fn(ctx, json.RawMessage(body))
+		if apiErr != nil {
+			observeRequest(action, "error")
+			return nil, apiErr
+		}
+		observeRequest(action, "success")
+		return &Response{RequestID: id.NewUUID(), Body: out}, nil
+	}
+	observeRequest(action, "unknown")
+	return nil, &APIError{
+		Code:    "UnknownOperationException",
+		Message: fmt.Sprintf("The requested operation %q is not implemented by {{.Title}}", action),
+		Status:  http.StatusBadRequest,
+	}
+}
+
+// ExtractAction extracts the action name from an X-Amz-Target value
+// (e.g. "{{.TargetPrefix}}ListThings" -> "ListThings"). It returns "" when
+// the header is missing or not prefixed with the service target prefix.
+func ExtractAction(target string) string {
+	if len(target) <= len(TargetPrefix) || target[:len(TargetPrefix)] != TargetPrefix {
+		return ""
+	}
+	return target[len(TargetPrefix):]
+}
+
+// ---------------------------------------------------------------------------
+// Auxiliary servers (health, UI, metrics)
+// ---------------------------------------------------------------------------
+
+// startable is the lifecycle shared by the auxiliary servers.
+type startable struct {
+	srv *http.Server
+}
+
+// Start begins listening for requests.
+func (s *startable) Start() error { return s.srv.ListenAndServe() }
+
+// Stop gracefully shuts the server down.
+func (s *startable) Stop(ctx context.Context) error { return s.srv.Shutdown(ctx) }
+
+// Handler returns the http.Handler (useful for httptest-based tests).
+func (s *startable) Handler() http.Handler { return s.srv.Handler }
+
+// HealthServer serves the /health endpoint for Kubernetes probes.
+type HealthServer struct{ startable }
+
+// NewHealthServer creates the health check server on the given port.
+func NewHealthServer(port int) *HealthServer {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `{"status":"healthy"}`)
+	})
+	return &HealthServer{startable{srv: &http.Server{
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           mux,
+		ReadTimeout:       5 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      5 * time.Second,
+	}}}
+}
+
+// MetricsServer serves Prometheus metrics on /metrics.
+type MetricsServer struct{ startable }
+
+// NewMetricsServer creates the metrics server on the given port.
+func NewMetricsServer(port int) *MetricsServer {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promHandler())
+	return &MetricsServer{startable{srv: &http.Server{
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           mux,
+		ReadTimeout:       10 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+	}}}
+}
+
+// UIServer serves the placeholder web UI.
+type UIServer struct{ startable }
+
+// NewUIServer creates the UI server on the given port.
+func NewUIServer(port int, metricsEnabled bool, log logger.LoggerInterface) *UIServer {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, uiPage, "{{.Title}}", metricsEnabled)
+	})
+	return &UIServer{startable{srv: &http.Server{
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           mux,
+		ReadTimeout:       10 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}}}
+}
+
+// uiPage is the placeholder UI page. It takes the service title and whether
+// metrics are enabled.
+const uiPage = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>%s</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0d1117; color: #e6edf3; }
+main { text-align: center; }
+h1 { font-weight: 600; }
+p { color: #8b949e; }
+</style>
+</head>
+<body>
+<main>
+<h1>%s</h1>
+<p>Web UI placeholder &mdash; replace apps/go/%s/server/handlers with the real dashboard.</p>
+</main>
+</body>
+</html>
+`
