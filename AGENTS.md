@@ -53,7 +53,13 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 
 ## Adding a new service
 
-Mirror an existing service, register it in `services.yaml`, and make `bazel run //tools/services:check` pass:
+Mirror an existing service, register it in `services.yaml`, and make `bazel run //tools/services:check` pass — or just generate everything with the scaffold:
+
+```bash
+bazel run //tools/scaffold -- new <name> --title "OpenXYZ" --aws "AWS <Service>"
+```
+
+See [docs/adding-a-service.md](docs/adding-a-service.md) for the full walkthrough:
 1. `apps/go/<svc>/server` (copy the structure of `apps/go/sqs/server`).
 2. Domain code in `pkgs/v1/<svc>/...`; reuse `pkgs/v1/common/*`.
 3. Helm chart `deploy/helm/<svc>` (copy `deploy/helm/sqs`: Chart.yaml + values.yaml `config:` + `templates/all.yaml`),
@@ -66,6 +72,7 @@ Mirror an existing service, register it in `services.yaml`, and make `bazel run 
 | File | Update when |
 |------|-------------|
 | `AGENTS.md`, `.github/copilot-instructions.md` | Monorepo layout, shared conventions, build system change |
+| `docs/adding-a-service.md` | Scaffold or service conventions change |
 | `docs/<svc>/AGENTS.md` | Service layout, patterns, common tasks change |
 | `docs/<svc>/*` | Service API, configuration, architecture, protocol change |
 | `README.md` | Services, features, quickstart change |

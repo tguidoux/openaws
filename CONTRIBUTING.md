@@ -14,6 +14,7 @@ This document describes how to set up your development environment and submit ch
 - [Coding Conventions](#coding-conventions)
 - [Testing](#testing)
 - [Submitting Changes](#submitting-changes)
+- [Adding a New Service](#adding-a-new-service)
 - [Reporting Bugs](#reporting-bugs)
 - [Feature Requests](#feature-requests)
 
@@ -282,6 +283,21 @@ draft, pre-release and skip flags as inputs.
 ### Updating the Changelog
 
 After a release, update [`CHANGELOG.md`](CHANGELOG.md) with the changes for the new version, following the [Keep a Changelog](https://keepachangelog.com/) format.
+
+## Adding a New Service
+
+Every openaws service follows the same conventions (layout, ports, Helm chart, registry), verified by
+`bazel run //tools/services:check`. Generate everything — server skeleton, domain package stub, Helm chart,
+docs, examples and all the registry entries — with the scaffold:
+
+```bash
+bazel run //tools/scaffold -- new <name> --title "OpenXYZ" --aws "AWS <Service>"
+bazel run //:gazelle     # generate the BUILD.bazel entries
+```
+
+Then implement the real actions on top of the skeleton. The full walkthrough (flags, what gets
+generated, implementing actions, releasing) lives in
+[docs/adding-a-service.md](docs/adding-a-service.md).
 
 ## Reporting Bugs
 
