@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/admin"
@@ -85,7 +86,7 @@ func newHarness(t *testing.T, mutate func(*ServerConfig)) *harness {
 	t.Helper()
 	cfg := ServerConfig{
 		Server:  ServerHTTPConfig{Port: 1},
-		OpenAWS: OpenAWSConfig{Token: testToken},
+		OpenAWS: console.Integration{Token: testToken},
 		Console: ConsoleConfig{DisplayName: "openaws", Region: "us-east-1", AccountID: "123456789012",
 			StatePath: filepath.Join(t.TempDir(), "state.json")},
 	}
@@ -386,4 +387,13 @@ func TestEnablingLoginAfterOnboardingAsksForPassword(t *testing.T) {
 
 	// It cannot be used to overwrite an existing password.
 	assert.Error(t, h2.app.state.setPassword("another password!!"))
+}
+
+func TestSharedServiceEnvironmentIsAccepted(t *testing.T) {
+	var cfg ServerConfig
+	err := config.ApplyEnvOverrides(&cfg, []string{
+		"OPENAWS__TOKEN=tok", "OPENAWS__CONSOLE__URL=http://localhost:9320",
+	})
+	require.NoError(t, err, "one shell/compose env for console and services must not crash the console")
+	assert.Equal(t, "tok", cfg.OpenAWS.Token)
 }

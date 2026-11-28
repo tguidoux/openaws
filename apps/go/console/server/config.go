@@ -20,8 +20,10 @@ type ServerConfig struct {
 	Environment environment.Environment `yaml:"environment"`
 	// OpenAWS holds the token shared with every service: it authenticates
 	// service registrations and the console's calls to the services' admin
-	// API (env override OPENAWS__TOKEN).
-	OpenAWS OpenAWSConfig `yaml:"openaws"`
+	// API (env override OPENAWS__TOKEN). It uses the same type as the
+	// services so a shared environment (OPENAWS__CONSOLE__URL, ...) is
+	// accepted; the console only reads the token.
+	OpenAWS console.Integration `yaml:"openaws"`
 	// Console holds the console behaviour.
 	Console ConsoleConfig `yaml:"console"`
 }
@@ -40,11 +42,6 @@ type LogConfig struct {
 // HealthConfig holds health check settings.
 type HealthConfig struct {
 	Port int `yaml:"port"`
-}
-
-// OpenAWSConfig is the shared openaws integration token.
-type OpenAWSConfig struct {
-	Token string `yaml:"token"`
 }
 
 // ConsoleConfig holds the console behaviour.

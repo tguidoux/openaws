@@ -48,12 +48,11 @@ type Registry struct {
 	Components []Component `yaml:"components"`
 }
 
-// Component is a platform component released with its own images and chart.
+// Component is a platform component released with its own images and its
+// chart at deploy/helm/<name>.
 type Component struct {
 	Name   string  `yaml:"name"`
 	Title  string  `yaml:"title"`
-	Dir    string  `yaml:"dir"`
-	Chart  string  `yaml:"chart"`
 	Images []Image `yaml:"images"`
 }
 
