@@ -12,7 +12,7 @@ expect_kinds() { # <rendered> <kind>...
   for k in "$@"; do grep -q "^kind: $k$" <<<"$out" || fail "missing kind $k"; done
 }
 
-for c in "${SERVICES[@]}" openaws; do
+for c in "${SERVICES[@]}" console openaws; do
   helm dependency update "$c" >/dev/null
 done
 
@@ -41,6 +41,31 @@ grep -q "name: t-ssm$" <<<"$out" || fail "umbrella: ssm not rendered"
 grep -q "name: t-sqs$" <<<"$out" || fail "umbrella: sqs not rendered"
 out=$(helm template t openaws --set sqs.enabled=true --set sqs.secret.serverSecret=x)
 grep -q "name: t-ssm$" <<<"$out" && fail "umbrella: ssm rendered although disabled"
+
+echo "▶ console"
+helm lint console --set openaws.token.value=x >/dev/null
+expect_kinds "$(helm template t console --set openaws.token.value=x)" Secret ConfigMap PersistentVolumeClaim Service Deployment
+if helm template t console >/dev/null 2>&1; then fail "console: rendering without a token must fail"; fi
+
+echo "▶ openaws umbrella: console + auto-registration"
+umbrella=(--set global.openaws.token.value=tok --set console.enabled=true --set global.openaws.consoleEnabled=true)
+for s in "${SERVICES[@]}"; do umbrella+=(--set "$s.enabled=true" --set "$s.secret.serverSecret=x"); done
+helm lint openaws "${umbrella[@]}" >/dev/null
+out=$(helm template t openaws "${umbrella[@]}")
+grep -q "name: openaws-console$" <<<"$out" || fail "umbrella: console not rendered"
+[[ $(grep -c "name: OPENAWS__CONSOLE__URL" <<<"$out") == "${#SERVICES[@]}" ]] || fail "umbrella: every service must register with the console"
+[[ $(grep -c "name: openaws-token$" <<<"$out") -ge "$(( ${#SERVICES[@]} + 2 ))" ]] || fail "umbrella: services and console must share the openaws-token Secret"
+out=$(helm template t openaws --set global.openaws.token.value=tok --set sqs.enabled=true --set sqs.secret.serverSecret=x)
+grep -q "OPENAWS__TOKEN" <<<"$out" || fail "umbrella: admin API token not wired without console"
+grep -q "OPENAWS__CONSOLE__URL" <<<"$out" && fail "umbrella: services must not register when the console is disabled"
+out=$(helm template t openaws --set sqs.enabled=true --set sqs.secret.serverSecret=x)
+grep -q "OPENAWS__" <<<"$out" && fail "umbrella: openaws integration must be off without a token"
+out=$(helm template t openaws --set console.enabled=true --set global.openaws.consoleEnabled=true \
+  --set global.openaws.token.secretName=mysec --set global.openaws.token.secretKey=mykey --set sqs.enabled=true --set sqs.secret.serverSecret=x)
+[[ $(grep -c "key: mykey" <<<"$out") == 2 ]] || fail "umbrella: global.openaws.token.secretKey must reach the console and services"
+grep -q "name: openaws-token$" <<<"$out" && fail "umbrella: must not create a token Secret when an existing one is used"
+if helm template t openaws --set console.enabled=true --set global.openaws.consoleEnabled=true >/dev/null 2>&1; then fail "umbrella: console without token must fail"; fi
+if helm template t openaws --set console.enabled=true --set global.openaws.token.value=x >/dev/null 2>&1; then fail "umbrella: console.enabled without global.openaws.consoleEnabled must fail"; fi
 
 if [[ "${BOOT:-0}" == "1" ]]; then
   root=$(git rev-parse --show-toplevel)

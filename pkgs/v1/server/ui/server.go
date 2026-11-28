@@ -62,17 +62,23 @@ type Server struct {
 // with security headers and CSRF protection. If tlsCfg is non-nil, the server
 // uses HTTPS.
 func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
-	staticSub, err := fs.Sub(assetsFS, "static")
-	if err != nil {
-		panic(fmt.Sprintf("failed to create static sub-filesystem: %v", err))
-	}
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticSub))))
+	mux.Handle("/static/", StaticHandler())
 
 	securedMux := WithCSRFProtection(WithSecurityHeaders(mux))
 
 	return &Server{
 		Server: serverbase.New(port, securedMux, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second),
 	}
+}
+
+// StaticHandler serves the shared static assets (style.css, app.js) for a
+// mux mounted at /static/.
+func StaticHandler() http.Handler {
+	staticSub, err := fs.Sub(assetsFS, "static")
+	if err != nil {
+		panic(fmt.Sprintf("failed to create static sub-filesystem: %v", err))
+	}
+	return http.StripPrefix("/static/", http.FileServer(http.FS(staticSub)))
 }
 
 // WithSecurityHeaders wraps an http.Handler with standard security headers.

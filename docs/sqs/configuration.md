@@ -371,3 +371,17 @@ serverConfig := cfg.WithValidation()
 ## Kubernetes (Helm)
 
 In the `sqs` Helm chart, the `config:` value is this file, rendered verbatim, so every field above can be set as `config.<section>.<field>`. The server secret comes from `secret.serverSecret` or `secret.existingSecret`. See [docs/helm.md](../helm.md).
+
+## openaws integration (optional)
+
+```yaml
+openaws:
+  token: ""          # OPENAWS__TOKEN: enables /openaws/admin/v1/ (manage credentials without the UI) and console registration
+  console:
+    url: ""          # OPENAWS__CONSOLE__URL: register with the openaws console
+    apiUrl: ""       # how the console reaches this API (default http://<sqs.nodeAddress>)
+    uiUrl: ""        # how the console reaches this UI (default http://localhost:<ui.port>)
+    publicUrl: ""    # endpoint shown to users (default http://<sqs.nodeAddress>)
+```
+
+See [docs/console.md](../console.md).

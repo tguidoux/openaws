@@ -1,6 +1,14 @@
 // openaws Web UI JavaScript — shared progressive enhancement; every page
 // works without it. Service pages may rely on the helpers exposed here:
 // window.copyToClipboard, window.toggleCreateForm, window.toggleFifoHint.
+// uiPath prefixes an absolute UI path with the base path the page is served
+// under (set by the openaws console proxy, e.g. /services/sqs), so the same
+// UI works standalone and embedded in the console.
+function uiPath(path) {
+    const meta = document.querySelector('meta[name="openaws-base-path"]');
+    return (meta ? meta.content : '') + path;
+}
+
 (function() {
 'use strict';
 
@@ -81,7 +89,7 @@ function doRefresh() {
 function refreshMetricsDashboard() {
     const dashboard = document.getElementById('metrics-dashboard');
     if (!dashboard) return;
-    fetch('/api/metrics')
+    fetch(uiPath('/api/metrics'))
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(families => {
             if (!Array.isArray(families)) return;
@@ -115,7 +123,7 @@ function refreshMetricsDashboard() {
 function refreshCredentialTable() {
     const credTable = document.getElementById('credential-table');
     if (credTable && !document.querySelector('.credential-created-card')) {
-        fetch('/api/credentials')
+        fetch(uiPath('/api/credentials'))
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(creds => {
                 const tbody = credTable.querySelector('tbody');
@@ -135,7 +143,7 @@ function refreshCredentialTable() {
                         <td data-label="Account ID">${escapeHtml(c.AccountID)}</td>
                         <td data-label="Created">${escapeHtml(c.CreatedAt)}</td>
                         <td data-label="Actions" class="action-cell">
-                            <form method="POST" action="/credentials/${encodedID}/delete" style="display:inline" data-confirm="Delete credential ${escapeJsString(c.Label)}? This cannot be undone.">
+                            <form method="POST" action="${uiPath('/credentials/' + encodedID + '/delete')}" style="display:inline" data-confirm="Delete credential ${escapeJsString(c.Label)}? This cannot be undone.">
                                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                             </form>
                         </td>

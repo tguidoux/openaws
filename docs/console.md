@@ -1,0 +1,157 @@
+# Console, onboarding and credentials management
+
+The services do not need any of this. Each openaws service runs on its own, with or without its own web UI.
+On top of that, there are three optional layers that share **one token** (`openaws.token`, env `OPENAWS__TOKEN`):
+
+| Layer | What it gives you | Needs a UI? |
+|-------|-------------------|-------------|
+| **Admin API** (on every service) | Manage access keys over HTTP at `/openaws/admin/v1/` | No |
+| **`openaws` CLI** | `openaws credentials create/list/delete`, `openaws onboard` | No |
+| **Console** (`apps/go/console`) | One web UI for every registered service, an onboarding wizard, and access keys that work on every service | Yes (optional) |
+
+Without a token, the admin API is off, services don't register, and nothing changes compared to a plain service.
+
+```mermaid
+flowchart LR
+  subgraph services[openaws services]
+    sqs[sqs-server<br/>API + UI + admin API]
+    ssm[ssm-server<br/>API + UI + admin API]
+  end
+  console[openaws console<br/>:9320]
+  cli[openaws CLI]
+  user((browser))
+  sqs -- heartbeat every 15s --> console
+  ssm -- heartbeat every 15s --> console
+  user --> console
+  console -- /services/sqs/* proxy --> sqs
+  console -- /services/ssm/* proxy --> ssm
+  console -- admin API --> sqs & ssm
+  cli -- admin API --> sqs & ssm
+  cli -- onboarding API --> console
+```
+
+## Managing credentials without a UI
+
+Every service has three ways to manage access keys. None of them needs the console:
+
+1. **Config file:** `auth.initialCredentials`. The keys are imported at startup, and keys that already exist are skipped.
+2. **Admin API:** set `openaws.token`. All requests need `Authorization: Bearer <token>`.
+
+   ```bash
+   curl -H "Authorization: Bearer $OPENAWS_TOKEN" http://localhost:9324/openaws/admin/v1/credentials
+   curl -H "Authorization: Bearer $OPENAWS_TOKEN" -X POST -d '{"label":"ci"}' http://localhost:9324/openaws/admin/v1/credentials
+   curl -H "Authorization: Bearer $OPENAWS_TOKEN" -X DELETE http://localhost:9324/openaws/admin/v1/credentials/<id>
+   ```
+
+   | Endpoint | Description |
+   |----------|-------------|
+   | `GET /openaws/admin/v1/info` | Service name, region, account, whether SigV4 auth is on |
+   | `GET /openaws/admin/v1/credentials` | List keys (secrets are never returned) |
+   | `POST /openaws/admin/v1/credentials` | `{"label"}` generates a key. Add `{"accessKeyId","secretAccessKey"}` to import an existing key (409 if it already exists). Optional `region` and `accountId` default to the service's own. The secret is returned only in this response. |
+   | `DELETE /openaws/admin/v1/credentials/{id}` | Delete a key |
+
+   The admin API runs on the API port, in front of SigV4. It authenticates with the token only.
+3. **`openaws` CLI**, built from `apps/go/cli` (`bazel run //apps/go/cli:openaws -- ...`):
+
+   ```bash
+   export OPENAWS_TOKEN=...
+   openaws credentials create --endpoint http://localhost:9324 --label ci
+   # One key for several services (generated once, then imported into each one):
+   openaws credentials create --endpoint http://localhost:9324 --endpoint http://localhost:9330
+   openaws credentials list   --endpoint http://localhost:9324
+   openaws credentials delete --endpoint http://localhost:9324 <id>
+   ```
+
+Each service UI also has its own `/credentials` page. That UI is optional (`ui.enabled`).
+
+## The console
+
+The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/console`, default port `9320`.
+
+- **Only registered services are shown.** A service registers itself when `openaws.console.url` (`OPENAWS__CONSOLE__URL`)
+  and the token are set. It then sends a heartbeat every 15s. A service that stops sending heartbeats disappears
+  after `console.serviceTtlSeconds` (default 45s). A console restart needs no extra step: services register again on
+  their next heartbeat, retrying quickly while the console is down.
+- **The same UI for every service.** The console reverse-proxies each service's own UI under `/services/<name>/`.
+  - Root-relative links, forms and redirects are rewritten to stay under that prefix.
+  - The shared `app.js` reads the `<meta name="openaws-base-path">` tag the console adds, so its API calls work too.
+  - A console bar is injected at the top of every page.
+  - New services get this for free when their UI is built on `pkgs/v1/server/ui`.
+- **Access keys across services.** The Access keys page lists each service's keys through its admin API. Creating a key
+  there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The
+  console never stores secrets.
+- **Login.** The console password chosen during onboarding protects the console and every proxied UI. It is stored
+  as a PBKDF2-SHA256 hash. To turn login off, set `console.login: false`; only do this when network access to the
+  console is restricted. Sessions are kept in memory, so run a single replica.
+- **Machine endpoints**, authenticated with the token:
+  - `POST /api/v1/register`: service heartbeats.
+  - `GET /api/v1/services`: list registered services.
+  - `POST /api/v1/onboarding`: the onboarding from the CLI.
+
+Services that cannot reach the console, for example on another network, can be listed statically in
+`console.services` (`name`, `title`, `apiUrl`, `uiUrl`, `adminApi`).
+
+## Onboarding
+
+The first visit to the console opens a one-time setup:
+
+1. **Console password**, at least 12 characters. This step is skipped when login is disabled.
+2. **First access key** (optional): one key created on every registered service. The secret is shown once.
+3. **Customization** (optional): display name, plus the default region and account ID for new keys.
+
+You can run the same setup without a browser:
+
+```bash
+openaws onboard --console http://localhost:9320 --password '<12+ chars>' --display-name "Acme Cloud"
+```
+
+Onboarding runs once. Its state (password hash and settings) is saved to `console.statePath`. In the chart it
+lives on a PersistentVolumeClaim.
+
+## Deploying
+
+### Kubernetes (Helm umbrella chart)
+
+```bash
+helm dependency build deploy/helm/openaws
+helm install openaws deploy/helm/openaws \
+  --set global.openaws.token.value=$(openssl rand -hex 32) \
+  --set console.enabled=true --set global.openaws.consoleEnabled=true \
+  --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32) \
+  --set ssm.enabled=true --set ssm.secret.serverSecret=$(openssl rand -hex 32)
+kubectl port-forward svc/openaws-console 9320
+```
+
+- The umbrella chart puts the token in an `openaws-token` Secret. The console and every service read it from there.
+- Every enabled service registers with `http://openaws-console:9320` and reports its in-cluster API and UI URLs.
+  The endpoint shown to users is `http://<nodeAddress>`.
+- To add a service, enable it and it shows up in the console. Disable it and it disappears.
+- Leave `console.enabled` off and you keep the admin API on every service (manage keys with the CLI and the token)
+  but have no web console.
+- To use an existing Secret instead of a token value, set `global.openaws.token.secretName`.
+
+A standalone service chart supports the same wiring through its own values:
+`openaws.token.secretName` and `openaws.console.url`.
+
+### Docker Compose
+
+[`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) runs the console, sqs and ssm, wired
+together with the same environment variables. Comment out a service and it disappears from the console.
+
+### Configuration reference (services)
+
+```yaml
+openaws:
+  token: ""                 # OPENAWS__TOKEN: enables the admin API + console registration
+  console:
+    url: ""                 # OPENAWS__CONSOLE__URL: console to register with
+    apiUrl: ""              # how the console reaches this API (default http://<nodeAddress>)
+    uiUrl: ""               # how the console reaches this UI (default http://localhost:<ui.port>)
+    publicUrl: ""           # endpoint shown to users (default http://<nodeAddress>)
+```
+
+## Adding the console to a new service
+
+Services generated with `bazel run //tools/scaffold -- new <name>` are wired automatically
+(`console.Setup` in `main.go`, `openaws:` in `config.go` and the chart). For a hand-written service, call
+`console.Setup` from `pkgs/v1/server/console` on the API handler (see `apps/go/sqs/server/main.go`).

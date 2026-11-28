@@ -1,0 +1,28 @@
+{{define "created"}}
+{{if .Created}}
+<div class="card credential-created-card">
+    <h2>🔑 Access key created</h2>
+    <p class="warning-text">Copy the secret access key now. It is not stored by the console and will not be shown again.</p>
+    <dl class="details">
+        <dt>Label</dt><dd>{{.Created.Label}}</dd>
+        <dt>Access key ID</dt><dd class="mono">{{.Created.AccessKeyID}}</dd>
+        <dt>Secret access key</dt><dd class="mono">{{.Created.SecretAccessKey}}</dd>
+    </dl>
+    <pre class="export-block" id="export-commands">export AWS_ACCESS_KEY_ID={{.Created.AccessKeyID}}
+export AWS_SECRET_ACCESS_KEY={{.Created.SecretAccessKey}}
+export AWS_DEFAULT_REGION={{.Created.Region}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="export-commands">Copy</button>
+    <p class="hint">Sign requests with the region of the service you call (shown on the Services page).</p>
+</div>
+{{end}}
+{{if .Results}}
+<table class="table">
+    <thead><tr><th>Service</th><th>Result</th></tr></thead>
+    <tbody>
+    {{range .Results}}
+    <tr><td>{{.Service}}</td><td>{{if .OK}}✅{{else}}⚠️{{end}} {{.Message}}</td></tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+{{end}}

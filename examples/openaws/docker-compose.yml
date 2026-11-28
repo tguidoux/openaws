@@ -1,0 +1,65 @@
+# Docker Compose — openaws console + SQS + SSM, wired together
+#
+# Every service registers itself with the console (OPENAWS__CONSOLE__URL) using
+# the shared token (OPENAWS__TOKEN). Comment out a service and it disappears
+# from the console. The console itself is optional: remove it and the services
+# still work (manage credentials with the `openaws` CLI and the same token).
+#
+# Usage:
+#   export OPENAWS_TOKEN=$(openssl rand -hex 32)
+#   docker compose -f examples/openaws/docker-compose.yml up
+#   open http://localhost:9320        # onboarding: password + first access key
+#
+# Without a browser (CLI onboarding):
+#   go run ./apps/go/cli onboard --console http://localhost:9320 --password '<12+ chars>'
+#
+# Endpoints:
+#   Console:  http://localhost:9320
+#   SQS API:  http://localhost:9324
+#   SSM API:  http://localhost:9330
+
+x-openaws: &openaws
+  OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
+  OPENAWS__CONSOLE__URL: http://console:9320
+
+services:
+  console:
+    image: ghcr.io/tguidoux/openaws/console:latest
+    ports:
+      - "9320:9320"
+    environment:
+      OPENAWS__TOKEN: ${OPENAWS_TOKEN}
+      CONSOLE__STATEPATH: /data/console.json
+      ENVIRONMENT: local
+    volumes:
+      - console-data:/data
+    restart: unless-stopped
+
+  sqs:
+    image: ghcr.io/tguidoux/openaws/sqs-server:latest
+    ports:
+      - "9324:9324"
+    environment:
+      <<: *openaws
+      SQS__NODEADDRESS: localhost:9324
+      SQS__SERVERSECRET: ${SQS_SERVER_SECRET:-change-me-sqs-secret}
+      # How the console reaches this container. The endpoint shown to users
+      # defaults to http://<nodeAddress> (localhost:9324).
+      OPENAWS__CONSOLE__APIURL: http://sqs:9324
+      OPENAWS__CONSOLE__UIURL: http://sqs:9325
+    restart: unless-stopped
+
+  ssm:
+    image: ghcr.io/tguidoux/openaws/ssm-server:latest
+    ports:
+      - "9330:9330"
+    environment:
+      <<: *openaws
+      SSM__NODEADDRESS: localhost:9330
+      SSM__SERVERSECRET: ${SSM_SERVER_SECRET:-change-me-ssm-secret}
+      OPENAWS__CONSOLE__APIURL: http://ssm:9330
+      OPENAWS__CONSOLE__UIURL: http://ssm:9331
+    restart: unless-stopped
+
+volumes:
+  console-data:

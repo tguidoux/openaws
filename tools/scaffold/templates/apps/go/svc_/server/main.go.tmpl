@@ -18,6 +18,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
@@ -100,11 +101,29 @@ func main() {
 		handleAPIRequest(w, r, handler)
 	})
 
+	// Optional admin API (/openaws/admin/v1/) and openaws console registration.
+	uiURL := ""
+	if cfg.UI.Enabled {
+		uiURL = console.HTTPURL(fmt.Sprintf("localhost:%d", cfg.UI.Port), false)
+	}
+	apiHandler, stopConsole := console.Setup(cfg.OpenAWS, console.Service{
+		Name:          "{{.Name}}",
+		Title:         {{printf "%q" .Title}},
+		Description:   {{printf "%q" .AWS}},
+		Region:        cfg.{{.SectionCamel}}.Region,
+		AccountID:     cfg.{{.SectionCamel}}.AccountID,
+		AuthEnabled:   cfg.Auth.IsEnabled(),
+		DefaultAPIURL: console.HTTPURL(cfg.{{.SectionCamel}}.NodeAddress, cfg.Server.TLS.Enabled),
+		DefaultUIURL:  uiURL,
+		Credentials:   credStore,
+	}, middleware.Chain(middlewares...)(mux), log)
+	defer stopConsole()
+
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
 		log.Fatalf("failed to load API TLS config: %v", err)
 	}
-	apiServer := serverbase.New(cfg.Server.Port, middleware.Chain(middlewares...)(mux), apiTLS,
+	apiServer := serverbase.New(cfg.Server.Port, apiHandler, apiTLS,
 		30*time.Second, 30*time.Second, 120*time.Second)
 	if apiTLS != nil {
 		apiServer.SetCertFiles(cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)

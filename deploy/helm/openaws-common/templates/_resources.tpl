@@ -116,6 +116,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "openaws.secretName" . }}
                   key: serverSecret
+            {{- include "openaws.integrationEnv" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

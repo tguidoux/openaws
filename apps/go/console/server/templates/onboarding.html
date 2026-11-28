@@ -1,0 +1,54 @@
+{{define "content"}}
+<h1>Welcome to {{or .Form.displayName "openaws"}}</h1>
+<p class="muted">Let's set up the console. You only do this once.</p>
+
+<form method="POST" action="/onboarding" class="card onboarding-form">
+    {{if .Login}}
+    <h2>1. Console password</h2>
+    <p class="hint">Protects the console and every service UI behind it. At least 12 characters.</p>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" name="password" id="password" minlength="12" required autocomplete="new-password">
+        </div>
+        <div class="form-group">
+            <label for="passwordConfirm">Confirm password</label>
+            <input type="password" name="passwordConfirm" id="passwordConfirm" minlength="12" required autocomplete="new-password">
+        </div>
+    </div>
+    {{end}}
+
+    <h2>{{if .Login}}2{{else}}1{{end}}. First access key</h2>
+    {{if .Services}}
+    <p class="hint">Creates one AWS access key that works on every registered service:
+    {{range $i, $s := .Services}}{{if $i}}, {{end}}<strong>{{$s.Title}}</strong>{{end}}.</p>
+    <div class="form-group">
+        <label><input type="checkbox" name="createKey" value="1" checked> Create the first access key</label>
+    </div>
+    <div class="form-group">
+        <label for="keyLabel">Key label</label>
+        <input type="text" name="keyLabel" id="keyLabel" value="onboarding">
+    </div>
+    {{else}}
+    <p class="hint">No service is registered yet, so no key is created now. You can create keys later on the Access keys page, with the <code>openaws</code> CLI, or with <code>auth.initialCredentials</code> in each service config.</p>
+    {{end}}
+
+    <h2>{{if .Login}}3{{else}}2{{end}}. Customization <span class="muted small">(optional)</span></h2>
+    <div class="form-group">
+        <label for="displayName">Display name</label>
+        <input type="text" name="displayName" id="displayName" value="{{.Form.displayName}}" placeholder="openaws">
+    </div>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="region">Default region</label>
+            <p class="hint">Used for new keys when services do not report a region. Services verify signatures against their own region.</p>
+            <input type="text" name="region" id="region" value="{{.Form.region}}">
+        </div>
+        <div class="form-group">
+            <label for="accountId">Default account ID</label>
+            <input type="text" name="accountId" id="accountId" value="{{.Form.accountId}}">
+        </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Finish setup</button>
+</form>
+{{end}}

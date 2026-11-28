@@ -1,0 +1,27 @@
+{{define "content"}}
+<h1>Services</h1>
+<p class="muted">Services register with the console automatically. A service shows up here while it is running and disappears when it stops.</p>
+
+{{if .Services}}
+<div class="grid two-col">
+{{range .Services}}
+<div class="card service-card">
+    <h2>{{.Title}} <span class="badge badge-standard">{{.Name}}</span></h2>
+    {{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
+    <dl class="details">
+        <dt>API endpoint</dt><dd class="mono">{{.Endpoint}}</dd>
+        {{if .Region}}<dt>Region</dt><dd>{{.Region}}</dd>{{end}}
+        <dt>Access keys</dt><dd>{{if .AdminAPI}}managed by the console{{else}}<span class="muted">admin API disabled</span>{{end}}</dd>
+    </dl>
+    {{if .HasUI}}<a class="btn btn-primary" href="/services/{{.Name}}/">Open {{.Title}}</a>{{else}}<span class="muted">This service has no web UI.</span>{{end}}
+</div>
+{{end}}
+</div>
+{{else}}
+<div class="card empty-state">
+    <h2>No service registered yet</h2>
+    <p>Start a service with <code>openaws.console.url</code> pointing to this console and <code>openaws.token</code> set to the console token.
+    With Helm, enable the console in the <code>openaws</code> umbrella chart and every enabled service registers itself.</p>
+</div>
+{{end}}
+{{end}}

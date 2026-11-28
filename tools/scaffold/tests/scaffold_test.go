@@ -280,3 +280,42 @@ func TestSortBazelLists_MatchesGazelleOrder(t *testing.T) {
     ],`
 	assert.Equal(t, want, string(scaffold.SortBazelLists(in)))
 }
+
+func TestRegistryEditAddsServiceBeforeComponents(t *testing.T) {
+	root := t.TempDir()
+	registry := `services:
+  - name: sqs
+    ports: {api: 9324, ui: 9325, metrics: 9326}
+    images:
+      - name: sqs-server
+        target: //apps/go/sqs/server:sqs_server_image
+
+# Platform components.
+components:
+  - name: console
+    images:
+      - name: console
+        target: //apps/go/console/server:console_image
+`
+	for path, content := range map[string]string{
+		"services.yaml":                   registry,
+		"BUILD.bazel":                     "srcs = [\n        \"//apps/go/sqs/server:service_files\",\n    ],\n",
+		"deploy/helm/openaws/Chart.yaml":  "dependencies:\n  - name: sqs\n    condition: sqs.enabled\n",
+		"deploy/helm/openaws/values.yaml": "sqs:\n  enabled: false\n",
+		"deploy/helm/test.sh":             "SERVICES=(sqs)\n",
+		"README.md":                       "| **sqs** | x |\n",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, path), []byte(content), 0o644))
+	}
+	reg, err := services.Parse([]byte(registry))
+	require.NoError(t, err)
+	edits, err := scaffold.RegistryEdits(root, reg, &scaffold.NewOpts{Name: "dummy", Title: "OpenDummy", AWS: "x", Ports: services.Ports{API: 9340, UI: 9341, Metrics: 9342}})
+	require.NoError(t, err)
+
+	updated, err := services.Parse(edits["services.yaml"])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sqs", "dummy"}, updated.Names())
+	require.Len(t, updated.Components, 1)
+	assert.Equal(t, "console", updated.Components[0].Name)
+}

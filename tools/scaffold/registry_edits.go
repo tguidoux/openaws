@@ -122,7 +122,9 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 	return edits, nil
 }
 
-// appendRegistryEntry appends a new service entry at the end of services.yaml.
+// appendRegistryEntry appends a new service entry at the end of the services
+// list in services.yaml (before any following top-level section such as
+// components:).
 func appendRegistryEntry(data []byte, opts *NewOpts) ([]byte, error) {
 	entry := fmt.Sprintf(`
   - name: %s
@@ -136,11 +138,23 @@ func appendRegistryEntry(data []byte, opts *NewOpts) ([]byte, error) {
       - name: %s-server
         target: //apps/go/%s/server:%s_server_image
 `, opts.Name, opts.Title, opts.AWS, opts.Ports.API, opts.Ports.UI, opts.Ports.Metrics, opts.Name, opts.Name, opts.Name)
-	trimmed := bytes.TrimRight(data, "\n")
-	if !bytes.Contains(trimmed, []byte("services:")) {
+	start := regexp.MustCompile(`(?m)^services:\s*$`).FindIndex(data)
+	if start == nil {
 		return nil, fmt.Errorf("services.yaml has no services key")
 	}
-	return append(append([]byte{}, trimmed...), []byte(entry)...), nil
+	// The services list ends at the next top-level key (or comment block
+	// introducing one) or at the end of the file.
+	end := len(data)
+	if next := regexp.MustCompile(`(?m)^(#[^\n]*\n)*[A-Za-z_][\w-]*:`).FindIndex(data[start[1]:]); next != nil {
+		end = start[1] + next[0]
+	}
+	head := bytes.TrimRight(data[:end], "\n")
+	tail := data[end:]
+	out := append(append([]byte{}, head...), []byte(entry)...)
+	if len(tail) > 0 {
+		out = append(append(out, '\n'), tail...)
+	}
+	return out, nil
 }
 
 // insertAfterLine inserts text as new line(s) right after the first line

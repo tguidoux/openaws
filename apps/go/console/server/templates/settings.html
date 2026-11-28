@@ -1,0 +1,23 @@
+{{define "content"}}
+<h1>Settings</h1>
+<form method="POST" action="/settings" class="card">
+    <div class="form-group">
+        <label for="displayName">Display name</label>
+        <input type="text" name="displayName" id="displayName" value="{{.Settings.DisplayName}}">
+    </div>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="region">Default region</label>
+            <input type="text" name="region" id="region" value="{{.Settings.Region}}">
+        </div>
+        <div class="form-group">
+            <label for="accountId">Default account ID</label>
+            <input type="text" name="accountId" id="accountId" value="{{.Settings.AccountID}}">
+        </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+</form>
+{{if .Login}}
+<form method="POST" action="/logout"><button type="submit" class="btn btn-secondary">Sign out</button></form>
+{{end}}
+{{end}}

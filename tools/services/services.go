@@ -42,6 +42,25 @@ type Service struct {
 // Registry is the parsed services.yaml.
 type Registry struct {
 	Services []Service `yaml:"services"`
+	// Components are platform pieces that are not AWS services (e.g. the
+	// console). They are built and released like services but are not subject
+	// to the service conventions.
+	Components []Component `yaml:"components"`
+}
+
+// Component is a platform component released with its own images and chart.
+type Component struct {
+	Name   string  `yaml:"name"`
+	Title  string  `yaml:"title"`
+	Dir    string  `yaml:"dir"`
+	Chart  string  `yaml:"chart"`
+	Images []Image `yaml:"images"`
+}
+
+// Releasable returns a Service view of a component so the release tool can
+// treat services and components alike.
+func (c Component) Releasable() Service {
+	return Service{Name: c.Name, Title: c.Title, Images: c.Images}
 }
 
 // ServerDir is the server application package.
@@ -97,6 +116,15 @@ func (r *Registry) Validate() error {
 		return fmt.Errorf("services registry is empty")
 	}
 	names := map[string]bool{}
+	for _, c := range r.Components {
+		if !nameRegex.MatchString(c.Name) || names[c.Name] {
+			return fmt.Errorf("invalid or duplicate component name %q", c.Name)
+		}
+		names[c.Name] = true
+		if len(c.Images) == 0 {
+			return fmt.Errorf("component %q: at least one image is required", c.Name)
+		}
+	}
 	ports := map[int]string{}
 	for _, s := range r.Services {
 		if !nameRegex.MatchString(s.Name) {
@@ -145,6 +173,11 @@ func (r *Registry) Get(name string) (Service, error) {
 	for _, s := range r.Services {
 		if s.Name == name {
 			return s, nil
+		}
+	}
+	for _, c := range r.Components {
+		if c.Name == name {
+			return c.Releasable(), nil
 		}
 	}
 	return Service{}, fmt.Errorf("unknown service %q (known: %s)", name, strings.Join(r.Names(), ", "))

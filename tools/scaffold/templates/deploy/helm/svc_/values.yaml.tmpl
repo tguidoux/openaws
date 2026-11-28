@@ -173,6 +173,19 @@ serviceMonitor:
   interval: 30s
   labels: {}
 
+# openaws integration: admin API (credentials without UI) and console registration.
+# When installed through the `openaws` umbrella chart, these come from
+# global.openaws and every service registers with the console automatically.
+openaws:
+  token:
+    # -- Secret holding the shared openaws token (enables /openaws/admin/v1/ and registration)
+    secretName: ""
+    # -- Key of the token in that Secret (default "token")
+    secretKey: ""
+  console:
+    # -- Console URL to register with (empty = do not register)
+    url: ""
+
 # -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/{{.Name}}/server/config.yaml).
 # {{.Name}}.serverSecret is never rendered here: the chart injects it as the
 # {{.EnvPrefix}}__SERVERSECRET environment variable from `secret`.

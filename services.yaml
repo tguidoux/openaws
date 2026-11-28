@@ -32,3 +32,13 @@ services:
     images:
       - name: sqs-server
         target: //apps/go/sqs/server:sqs_server_image
+
+# Platform components (not AWS services): built, tested and released the same
+# way (`bazel run //tools/release -- --service console`), but not subject to the
+# service conventions. All of them are optional.
+components:
+  - name: console
+    title: openaws console
+    images:
+      - name: console
+        target: //apps/go/console/server:console_image

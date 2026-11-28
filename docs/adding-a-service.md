@@ -88,6 +88,10 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
 - **Health** on `:8001/health` in non-local environments (Kubernetes probes).
 - **Prometheus metrics** on the metrics port (`/metrics`), plus an `open<name>_api_requests_total` counter.
 - **Web UI** on the UI port: home page, credentials and metrics, with the same look as ssm/sqs.
+- **openaws console integration** (optional): `console.Setup` adds the admin API (`/openaws/admin/v1/`, manage
+  credentials with the `openaws` CLI) and registers the service with the console when `openaws.token` and
+  `openaws.console.url` are set. With the Helm umbrella chart, the new service shows up in the console as soon as it
+  is enabled. See [console.md](console.md).
 - **Graceful shutdown** on SIGINT/SIGTERM.
 
 ## Implementing real actions

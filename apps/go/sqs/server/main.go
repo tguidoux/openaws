@@ -19,6 +19,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
@@ -183,6 +184,24 @@ func main() {
 	if len(middlewares) > 0 {
 		sqsHandler = middleware.Chain(middlewares...)(mux)
 	}
+
+	// Optional admin API (/openaws/admin/v1/) and console registration.
+	uiURL := ""
+	if cfg.UI.Enabled {
+		uiURL = console.HTTPURL(fmt.Sprintf("localhost:%d", cfg.UI.Port), cfg.UI.TLS.Enabled)
+	}
+	sqsHandler, stopConsole := console.Setup(cfg.OpenAWS, console.Service{
+		Name:          "sqs",
+		Title:         "OpenSQS",
+		Description:   "Simple Queue Service (Standard and FIFO queues, DLQ, redrive)",
+		Region:        cfg.SQS.Region,
+		AccountID:     cfg.SQS.AccountID,
+		AuthEnabled:   cfg.Auth.IsEnabled(),
+		DefaultAPIURL: console.HTTPURL(cfg.SQS.NodeAddress, cfg.Server.TLS.Enabled),
+		DefaultUIURL:  uiURL,
+		Credentials:   credStore,
+	}, sqsHandler, log)
+	defer stopConsole()
 
 	// Load TLS config for the SQS API server
 	sqsTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS.ToTLSConfig())

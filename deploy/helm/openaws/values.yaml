@@ -1,5 +1,40 @@
 # openaws umbrella chart. Enable the services you want; every service accepts the
 # same values as its own chart (deploy/helm/<svc>/values.yaml) under its key.
+#
+# The console, the admin API and the onboarding are optional:
+#   - global.openaws.token.value enables the admin API on every service, so credentials can
+#     be managed with the `openaws` CLI (no UI needed).
+#   - console.enabled installs the web console; every enabled service then
+#     registers with it automatically (services that are not installed are not
+#     shown) and the first visit runs the onboarding.
+#
+#   helm install openaws deploy/helm/openaws \
+#     --set global.openaws.token.value=$(openssl rand -hex 32) \
+#     --set console.enabled=true --set global.openaws.consoleEnabled=true \
+#     --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32)
+
+# Shared with every subchart (service charts and console read global.openaws).
+global:
+  openaws:
+    token:
+      # -- Shared openaws token (generate with: openssl rand -hex 32). Enables the
+      # admin API on every service (credentials without a UI) and authenticates
+      # console registration. This chart stores it in the `openaws-token` Secret.
+      value: ""
+      # -- Use an existing Secret instead of `value` (set `secretName` to its name)
+      secretName: ""
+      secretKey: "token"
+    # -- Must mirror console.enabled: when true, every service registers with
+    # the console installed by this chart (http://openaws-console:9320).
+    consoleEnabled: false
+    console:
+      # -- Register with an external console instead (overrides the above)
+      url: ""
+
+console:
+  # -- Install the openaws console (services auto-register with it)
+  enabled: false
+  fullnameOverride: openaws-console
 
 ssm:
   # -- Install the ssm service
