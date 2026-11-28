@@ -5,6 +5,9 @@ server:
 {{.Name}}:
   region: "us-east-1"
   accountId: "123456789012"
+  # Server secret, injected as the {{.EnvPrefix}}__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
 
 log:
   level: "info"

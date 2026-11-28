@@ -40,6 +40,10 @@ type {{.Section}}Config struct {
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
 	AccountID string `yaml:"accountId"`
+	// ServerSecret is the per-instance secret. Every Helm deployment injects
+	// it as the {{.EnvPrefix}}__SERVERSECRET environment variable; use it for
+	// signing tokens or other derived secrets as the service grows.
+	ServerSecret string `yaml:"serverSecret"`
 }
 
 // LogConfig holds logging settings.
@@ -100,6 +104,9 @@ func (c ServerConfig) Validate() error {
 	}
 	if c.{{.Section}}.AccountID == "" {
 		return fmt.Errorf("{{.Name}}.accountId is required")
+	}
+	if c.{{.Section}}.ServerSecret == "" {
+		return fmt.Errorf("{{.Name}}.serverSecret is required")
 	}
 	if c.Server.Port < 0 || c.Server.Port > 65535 {
 		return fmt.Errorf("server.port must be between 0 and 65535")
