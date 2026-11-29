@@ -9,6 +9,7 @@ Service-specific guides:
 |---------|-------|------|
 | ssm (Parameter Store, KMS, Documents, Run Command, Session Manager) | [docs/ssm/AGENTS.md](docs/ssm/AGENTS.md) | `apps/go/ssm`, `pkgs/v1/ssm` |
 | sqs (Standard + FIFO queues, DLQ, redrive) | [docs/sqs/AGENTS.md](docs/sqs/AGENTS.md) | `apps/go/sqs`, `pkgs/v1/sqs` |
+| flags (OpenFlags: AppConfig + AppConfigData, targeting, rollouts, experiments) | [docs/flags/AGENTS.md](docs/flags/AGENTS.md) | `apps/go/flags`, `pkgs/v1/flags` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
 
@@ -28,12 +29,13 @@ Build-system details also live in `.github/copilot-instructions.md`.
 apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml, handlers/, ui/, ...)
 apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
+apps/go/flags/playground/    # OpenFlags Go SDK example
 apps/go/console/server/      # optional openaws console: one UI for registered services, onboarding, access keys
 apps/go/cli/                 # openaws CLI: credentials + onboarding without a UI
 pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
 pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui,
                              #   admin (token-protected credentials API), console (registration + console.Setup)
-pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*); shared kv+credentials live in common
+pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*, flags/{eval,schema,client}); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
 deploy/helm/openaws-common/  # Helm library chart shared by all services

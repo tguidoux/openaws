@@ -16,7 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
-| **flags** | AppConfig (feature flags, targeting rules, rollouts, experiments) | `flags-server` · `ghcr.io/tguidoux/openaws/flags-server` | 9340 / 9341 / 9342 | [docs/flags](docs/flags/README.md) |
+| **flags** | AppConfig + AppConfigData feature flags, with GrowthBook-style targeting rules, rollouts and experiments (OpenFlags) | `flags-server` · `ghcr.io/tguidoux/openaws/flags-server` | 9340 / 9341 / 9342 | [docs/flags](docs/flags/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
@@ -37,6 +37,7 @@ git clone https://github.com/tguidoux/openaws.git && cd openaws
 
 bazel run //apps/go/ssm/server:ssm-server   # SSM on :9330
 bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
+bazel run //apps/go/flags/server:flags-server   # OpenFlags (AppConfig) on :9340, UI on :9341
 ```
 
 ```bash

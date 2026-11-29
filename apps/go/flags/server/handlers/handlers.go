@@ -38,6 +38,14 @@ const ExtensionPrefix = "/openflags/v1/"
 // (authenticated by SDK keys, so it is exempt from SigV4).
 const SDKPrefix = ExtensionPrefix + "sdk/"
 
+// GrowthBookPrefix is the path GrowthBook SDKs fetch features from
+// ({apiHost}/api/features/{clientKey}); an alias of SDKPrefix, also exempt
+// from SigV4.
+const GrowthBookPrefix = "/api/features/"
+
+// SDKKeyPrefixes are the SDK-key authenticated path prefixes.
+var SDKKeyPrefixes = []string{SDKPrefix, GrowthBookPrefix}
+
 // Handler serves the OpenFlags API.
 type Handler struct {
 	engine *flags.Engine

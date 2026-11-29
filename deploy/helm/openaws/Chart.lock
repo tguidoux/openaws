@@ -10,6 +10,9 @@ dependencies:
   version: 0.2.0
 - name: sqs
   repository: file://../sqs
-  version: 0.2.0
-digest: sha256:816595d4e4eab0570bc70ed98df87dcdb371e52239ddb4bc34ad3eb96273ab79
-generated: "2026-11-28T17:54:36.017998+01:00"
+  version: 0.2.1
+- name: flags
+  repository: file://../flags
+  version: 0.1.0
+digest: sha256:ebaf4fe7df61c016657554b11b9d1a2cbf8ac0ca84df33b58b2531ac2497b2b0
+generated: "2026-11-29T01:51:44.177513+01:00"

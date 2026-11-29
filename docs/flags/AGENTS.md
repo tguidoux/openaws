@@ -2,9 +2,8 @@
 
 > Service-specific guide. Read the monorepo-level [AGENTS.md](../../AGENTS.md) first.
 
-Guide for AI agents and human contributors working on OpenFlags. This service was generated
-with `bazel run //tools/scaffold`; read [docs/adding-a-service.md](../adding-a-service.md) for
-the conventions every openaws service follows.
+OpenFlags is a feature flag service compatible with AWS AppConfig and AppConfigData, with GrowthBook-style
+targeting, rollouts and experiments stored in an `_openflags` block of the AppConfig flag document.
 
 ## Golden Rules
 
@@ -13,45 +12,58 @@ the conventions every openaws service follows.
    (libraries) or `pkgs/v1/server` (server components, see [server-components.md](../server-components.md)).
 3. **Never create summary documents** of conversations, completed work, or code changes.
 4. **Use Bazel** for builds, tests and dependencies.
-5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the
-   AWS API reference for AppConfig (feature flags, targeting rules, rollouts, experiments).
+5. **Keep AWS wire compatibility.** Paths, headers, member names, timestamps (ISO 8601) and error codes
+   must match the AppConfig / AppConfigData models (botocore `service-2.json`). The integration tests use
+   the real `aws-sdk-go-v2` clients: run them after any wire change.
+6. **Keep evaluation GrowthBook-compatible.** `pkgs/v1/flags/eval` is tested against the GrowthBook SDK
+   spec suite (`eval/tests/testdata/cases.json`); never change hashing or operator semantics.
+7. **Every edit is a version.** UI and extension endpoints go through `Engine.EditFlags`/
+   `CreateHostedConfigurationVersion`; clients only see changes after a deployment.
 
 ## Project Layout
 
 ```
 apps/go/flags/
-└── server/                 # flags-server binary
-    ├── main.go             # Entry point — startup, wiring, graceful shutdown
-    ├── config.go           # ServerConfig struct (config.ConfigI[T])
-    ├── config.yaml         # Local dev configuration
-    ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
-    ├── storage.go          # Credential store (memory/sqlite) + initialCredentials seeding
-    ├── handlers/           # AWS JSON 1.1 action dispatch
-    │   └── tests/          # Handler tests
-    └── ui/                 # Web UI pages on the shared UI base (credentials + metrics included)
+├── server/                    # flags-server binary
+│   ├── main.go                # wiring: storage, engine, deployment ticker, servers, console.Setup
+│   ├── config.go, config.yaml # ServerConfig (flags:, startup:)
+│   ├── auth_middleware.go     # shared SigV4 middleware: "appconfig" scope, EscapedPathSigning, SDK-key exemptions
+│   ├── storage.go             # kv + credential stores (memory/sqlite/badger/postgres)
+│   ├── startup_flags.go       # startup.applications seeding
+│   ├── handlers/              # restJson1 router
+│   │   ├── handlers.go        # Handler, errors (X-Amzn-ErrorType), helpers
+│   │   ├── appconfig.go       # AppConfig control plane
+│   │   ├── appconfigdata.go   # StartConfigurationSession / GetLatestConfiguration
+│   │   ├── extensions.go      # /openflags/v1 (flags, toggle, publish, evaluate, SDK keys, audit, SDK payload)
+│   │   └── metrics.go         # openflags_* Prometheus metrics
+│   ├── integration/           # aws-sdk-go-v2 appconfig/appconfigdata end-to-end tests
+│   └── ui/                    # web UI (server.go routes, handlers.go, flags.go flag editor, templates/)
+└── playground/sdk_example/    # Go SDK example
 pkgs/v1/flags/
-├── engine.go               # Domain engine (placeholder — implement here)
-└── tests/
-deploy/helm/flags/      # Thin Helm chart on openaws-common
-docs/flags/             # This documentation
-examples/flags/         # Deployment examples
+├── engine.go, models.go, errors.go   # Engine, AppConfig models (Time = ISO 8601), error codes
+├── resources.go               # applications, environments, profiles, tags, ID/name resolution
+├── versions.go                # hosted versions, validation, ValidateConfiguration
+├── deployments.go             # strategies, deployments, Tick, Stop/Revert, client splitting
+├── dataplane.go               # AppConfigData signed tokens, GetConfiguration
+├── flagops.go                 # EditFlags, PutFlag, SetFlagEnabled, Publish, DiffVersions
+├── evaluate.go                # Evaluate, SDK payloads, SDK keys (hashed)
+├── audit.go                   # audit log
+├── eval/                      # pure GrowthBook-compatible engine (conditions, hashing, rules, experiments)
+├── schema/                    # flag document format, validation, Compile, JSON schema, diffs
+└── client/                    # Go SDK (local evaluation, ETag polling)
+deploy/helm/flags/             # thin Helm chart on openaws-common
+docs/flags/                    # this documentation
+examples/flags/                # CLI, compose, Kubernetes examples
 ```
 
 ## Common Tasks
 
-| Task | Command |
-|------|---------|
+| Task | Command / place |
+|------|-----------------|
 | Run the server | `bazel run //apps/go/flags/server:flags-server` |
 | Run tests | `bazel test //apps/go/flags/... //pkgs/v1/flags/...` |
 | Regenerate BUILD files | `bazel run //:gazelle` |
-| Check conventions | `bazel run //tools/services:check` |
-| Test the Helm chart | `deploy/helm/test.sh` |
-| Release | `bazel run //tools/release -- --service flags` |
-
-## Implementing Real Actions
-
-1. Add the action to the `actions` map in `apps/go/flags/server/handlers/handlers.go`.
-2. Implement the domain logic in `pkgs/v1/flags` (never in the server package).
-3. Match the AWS API reference: action names, member names and error codes must be identical.
-4. Add a test in `handlers/tests` for each action (happy path, error cases, edge conditions).
-5. Document the action in `docs/flags/README.md` or an `api-reference.md`.
+| Add an AppConfig operation | route in `handlers/appconfig.go` (path/headers from the botocore model), logic in `pkgs/v1/flags`, test in `integration/` with the AWS SDK |
+| Add a condition operator / rule option | `eval/` (+ conformance), `schema/` (validation + `compileRule`), UI rule form in `ui/flags.go` |
+| Add a UI page | template in `ui/templates/` (includes `flagstyles`), route in `ui/server.go`, handler in `ui/handlers.go` |
+| Change configuration | `config.go`, `config.yaml`, `deploy/helm/flags/values.yaml`, `docs/flags/configuration.md` |

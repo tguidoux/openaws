@@ -1,4 +1,4 @@
-# Docker Compose — openaws console + SQS + SSM, wired together
+# Docker Compose — openaws console + SQS + SSM + OpenFlags, wired together
 #
 # Every service registers itself with the console (OPENAWS__CONSOLE__URL) using
 # the shared token (OPENAWS__TOKEN). Comment out a service and it disappears
@@ -17,6 +17,7 @@
 #   Console:  http://localhost:9320
 #   SQS API:  http://localhost:9324
 #   SSM API:  http://localhost:9330
+#   Flags API: http://localhost:9340 (AppConfig + AppConfigData)
 
 x-openaws: &openaws
   OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
@@ -59,6 +60,18 @@ services:
       SSM__SERVERSECRET: ${SSM_SERVER_SECRET:-change-me-ssm-secret}
       OPENAWS__CONSOLE__APIURL: http://ssm:9330
       OPENAWS__CONSOLE__UIURL: http://ssm:9331
+    restart: unless-stopped
+
+  flags:
+    image: ghcr.io/tguidoux/openaws/flags-server:latest
+    ports:
+      - "9340:9340"
+    environment:
+      <<: *openaws
+      FLAGS__NODEADDRESS: localhost:9340
+      FLAGS__SERVERSECRET: ${FLAGS_SERVER_SECRET:-change-me-flags-secret}
+      OPENAWS__CONSOLE__APIURL: http://flags:9340
+      OPENAWS__CONSOLE__UIURL: http://flags:9341
     restart: unless-stopped
 
 volumes:

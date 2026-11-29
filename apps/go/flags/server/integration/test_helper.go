@@ -53,7 +53,7 @@ func NewServer(t *testing.T) *Server {
 
 	auth := middleware.Auth(middleware.AuthOptions{
 		CredStore: creds, Service: "appconfig", ExpectedRegion: Region,
-		ExemptPrefixes: []string{handlers.SDKPrefix},
+		ExemptPrefixes: handlers.SDKKeyPrefixes,
 		WriteError: func(w http.ResponseWriter, code, message string) {
 			handlers.WriteError(w, http.StatusForbidden, code, message)
 		},

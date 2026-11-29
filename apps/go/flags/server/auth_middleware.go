@@ -28,7 +28,7 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, log
 		CredStore:          credStore,
 		Service:            signingName,
 		ExpectedRegion:     region,
-		ExemptPrefixes:     []string{handlers.SDKPrefix},
+		ExemptPrefixes:     handlers.SDKKeyPrefixes,
 		WriteError:         writeAuthError,
 		StrictSigV4Checks:  true,
 		EscapedPathSigning: true,

@@ -202,6 +202,11 @@ func TestSDKKeyEndpoints(t *testing.T) {
 	resp.Body.Close()
 	assert.True(t, res.Flags["checkout"].Enabled)
 
+	resp, err = http.Get(s.URL + "/api/features/" + key)
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode, "GrowthBook SDK path is exempt from SigV4")
+
 	resp, err = http.Get(s.URL + "/openflags/v1/sdk/sdk-invalid")
 	require.NoError(t, err)
 	resp.Body.Close()

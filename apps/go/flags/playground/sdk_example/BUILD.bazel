@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/flags/playground/sdk_example",
+    visibility = ["//visibility:private"],
+    deps = ["//pkgs/v1/flags/client:go_default_library"],
+)
+
+openaws_go_binary(
+    name = "sdk_example",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

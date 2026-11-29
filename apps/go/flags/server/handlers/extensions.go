@@ -39,6 +39,8 @@ func (h *Handler) registerExtensions() {
 	h.raw("POST "+SDKPrefix+"{key}/evaluate", "OpenFlags.SDKEvaluate", h.sdkEvaluate)
 	h.raw("OPTIONS "+SDKPrefix+"{key}", "OpenFlags.SDKPreflight", h.sdkPreflight)
 	h.raw("OPTIONS "+SDKPrefix+"{key}/evaluate", "OpenFlags.SDKPreflight", h.sdkPreflight)
+	h.raw("GET "+GrowthBookPrefix+"{key}", "OpenFlags.SDKPayload", h.sdkPayload)
+	h.raw("OPTIONS "+GrowthBookPrefix+"{key}", "OpenFlags.SDKPreflight", h.sdkPreflight)
 }
 
 // resolveProfile resolves application and profile path identifiers, which

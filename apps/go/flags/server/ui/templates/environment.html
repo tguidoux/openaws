@@ -10,15 +10,17 @@
 <div class="card">
     <h2>Deployments</h2>
     {{if .V.Deployments}}
-    <table class="table">
+    <div class="table-wrap">
+    <table class="table table-compact">
         <thead><tr><th>#</th><th>Configuration</th><th>Version</th><th>Strategy</th><th>State</th><th>Progress</th><th>Started</th><th></th></tr></thead>
         <tbody>
-        {{range .V.Deployments}}
+        {{range $i, $d := .V.Deployments}}
+        {{with $d}}
         <tr>
             <td data-label="#" class="num">{{.DeploymentNumber}}</td>
             <td data-label="Configuration"><a href="/apps/{{$.V.App.Id}}/profiles/{{.ConfigurationProfileId}}">{{.ConfigurationName}}</a></td>
             <td data-label="Version">{{.ConfigurationVersion}}{{if .VersionLabel}} ({{.VersionLabel}}){{end}}</td>
-            <td data-label="Strategy" class="small">{{.DeploymentStrategyId}}</td>
+            <td data-label="Strategy" class="small mono">{{.DeploymentStrategyId}}</td>
             <td data-label="State"><span class="badge {{stateClass .State}}">{{.State}}</span></td>
             <td data-label="Progress"><div class="progress" title="{{pct .PercentageComplete}}"><span style="width: {{pct .PercentageComplete}}"></span></div></td>
             <td data-label="Started" class="small">{{fmtTime .StartedAt}}</td>
@@ -27,7 +29,7 @@
                 <form method="POST" action="/apps/{{$.V.App.Id}}/environments/{{$.V.Env.Id}}/deployments/{{.DeploymentNumber}}/stop" class="inline" data-confirm="Stop deployment {{.DeploymentNumber}} and roll back?">
                     <button type="submit" class="btn btn-sm btn-danger">Roll back</button>
                 </form>
-                {{else if eq .State "COMPLETE"}}
+                {{else if and (eq .State "COMPLETE") (eq $i 0)}}
                 <form method="POST" action="/apps/{{$.V.App.Id}}/environments/{{$.V.Env.Id}}/deployments/{{.DeploymentNumber}}/stop" class="inline" data-confirm="Revert deployment {{.DeploymentNumber}} to the previous version?">
                     <input type="hidden" name="revert" value="true">
                     <button type="submit" class="btn btn-sm btn-warning">Revert</button>
@@ -36,8 +38,10 @@
             </td>
         </tr>
         {{end}}
+        {{end}}
         </tbody>
     </table>
+    </div>
     {{with index .V.Deployments 0}}
     <h3>Deployment {{.DeploymentNumber}} events</h3>
     <table class="table table-compact">

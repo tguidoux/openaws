@@ -1,4 +1,4 @@
-# openaws stack built from this repository (console + sqs + ssm).
+# openaws stack built from this repository (console + sqs + ssm + flags).
 #
 #   bazel run //apps/docker_compose/openaws:stack.up     # build images, load them, start (foreground)
 #   bazel run //apps/docker_compose/openaws:stack.stop   # stop
@@ -58,7 +58,24 @@ services:
     volumes:
       - ssm-data:/data
 
+  flags:
+    image: flags-server:latest
+    ports:
+      - "9340:9340"
+      - "9341:9341"
+    environment:
+      <<: *openaws
+      FLAGS__NODEADDRESS: localhost:9340
+      FLAGS__SERVERSECRET: dev-only-flags-secret
+      FLAGS__STORAGETYPE: sqlite
+      FLAGS__SQLITEPATH: /data/flags.db
+      OPENAWS__CONSOLE__APIURL: http://flags:9340
+      OPENAWS__CONSOLE__UIURL: http://flags:9341
+    volumes:
+      - flags-data:/data
+
 volumes:
   console-data:
   sqs-data:
   ssm-data:
+  flags-data:

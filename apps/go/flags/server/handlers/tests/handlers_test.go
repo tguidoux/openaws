@@ -187,6 +187,10 @@ func TestExtensions_SDKKeysAndCORS(t *testing.T) {
 	assert.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
 	assert.Equal(t, map[string]any{"enabled": true}, decode(t, rec)["features"].(map[string]any)["banner"].(map[string]any)["defaultValue"])
 
+	rec = a.do("GET", handlers.GrowthBookPrefix+key, nil)
+	require.Equal(t, http.StatusOK, rec.Code, "GrowthBook SDK path")
+	assert.Contains(t, decode(t, rec)["features"], "banner")
+
 	rec = a.do("OPTIONS", handlers.SDKPrefix+key, nil, "Origin", "https://shop.example.com")
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
