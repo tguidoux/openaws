@@ -14,5 +14,8 @@ dependencies:
 - name: cloudwatch
   repository: file://../cloudwatch
   version: 0.1.0
-digest: sha256:1127e1d0158aa41d8d5242cc458249ce6ba3030378c026fd37422560fd0f8d18
-generated: "2026-11-29T02:32:20.149994+01:00"
+- name: tickets
+  repository: file://../tickets
+  version: 0.1.0
+digest: sha256:19d83623f397a88bbea3857dbbeffa24fae50e39c6a0dcaaf7acff4ada9a12b3
+generated: "2026-11-29T10:34:30.799701+01:00"

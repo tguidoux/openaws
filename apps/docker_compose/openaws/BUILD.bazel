@@ -9,5 +9,6 @@ docker_compose(
         "//apps/go/console/server:console_image_platform_transition_load_docker",
         "//apps/go/sqs/server:sqs_server_image_platform_transition_load_docker",
         "//apps/go/ssm/server:ssm_server_image_platform_transition_load_docker",
+        "//apps/go/tickets/server:tickets_server_image_platform_transition_load_docker",
     ],
 )

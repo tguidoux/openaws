@@ -1,0 +1,43 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}
+<header class="ot-header">
+    <div class="ot-header-title"><h1>Projects</h1><span class="ot-count">{{len .Data}}</span></div>
+    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-project">+ New project</button>
+</header>
+{{if .Data}}
+<table class="table ot-table">
+    <thead><tr><th>Name</th><th>Status</th><th>Lead</th><th>Teams</th><th>Target</th><th>Progress</th></tr></thead>
+    <tbody>
+    {{range .Data}}
+    <tr>
+        <td data-label="Name"><a href="{{$app.Base}}/project/{{.ProjectId}}" class="ot-project-name"><span class="ot-project-icon" style="color: {{color .Color}}">◆</span>{{.Name}}</a></td>
+        <td data-label="Status"><span class="ot-pill ot-pill-{{lower .State}}">{{projectStateName .State}}</span></td>
+        <td data-label="Lead">{{with index $app.MemberByID .LeadId}}{{template "avatar" .}} {{.DisplayName}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td data-label="Teams">{{range .TeamIds}}{{with index $app.TeamByID .}}<span class="ot-team-key">{{.Key}}</span> {{end}}{{end}}</td>
+        <td data-label="Target">{{if .TargetDate}}<span class="{{if overdue .TargetDate}}ot-overdue{{end}}">{{fmtDate .TargetDate}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td data-label="Progress" class="ot-progress-cell">{{template "progress" .Progress}}<span class="small muted">{{pct .Progress}}%</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<div class="ot-empty"><p>No projects yet. Projects group issues across teams toward a target date.</p><button type="button" class="btn btn-primary" data-open-dialog="new-project">Create project</button></div>
+{{end}}
+<dialog id="new-project" class="ot-dialog">
+    <form method="POST" action="{{$app.Base}}/projects" class="ot-dialog-form">
+        <div class="ot-dialog-head"><span class="muted">New project</span><button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">✕</button></div>
+        <input type="text" name="Name" class="ot-title-input" placeholder="Project name" required maxlength="256">
+        <textarea name="Description" class="ot-desc-input" placeholder="Add a short summary…" rows="3"></textarea>
+        <div class="ot-chip-row">
+            <select name="State" class="ot-chip-select" aria-label="Status">{{range projectStates}}<option value="{{.}}">{{projectStateName .}}</option>{{end}}</select>
+            <select name="LeadId" class="ot-chip-select" aria-label="Lead"><option value="">Lead</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}</select>
+            <label class="ot-chip">Start <input type="date" name="StartDate" class="ot-chip-input"></label>
+            <label class="ot-chip">Target <input type="date" name="TargetDate" class="ot-chip-input"></label>
+            <label class="ot-chip">Color <input type="color" name="Color" value="#5e6ad2"></label>
+            <details class="ot-chip-details"><summary class="ot-chip">Teams</summary>
+                <div class="ot-menu">{{range $app.Teams}}<label class="ot-menu-item"><input type="checkbox" name="TeamIds" value="{{.TeamId}}"{{if eq .Key $app.TeamKey}} checked{{end}}>{{.Key}} · {{.Name}}</label>{{end}}</div></details>
+        </div>
+        <div class="ot-dialog-foot"><span></span><button type="submit" class="btn btn-primary">Create project</button></div>
+    </form>
+</dialog>
+{{template "appEnd" .}}{{end}}

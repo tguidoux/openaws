@@ -1,0 +1,47 @@
+{{define "content"}}
+<link rel="stylesheet" href="/assets/tickets.css">
+<div class="ot-landing">
+    <div class="ot-landing-head">
+        <div>
+            <h1>Workspaces</h1>
+            <p class="muted">OpenTickets is a Linear-style issue tracker with an AWS-style API (AWS JSON 1.1, SigV4, ARNs). Pick a workspace or create one.</p>
+        </div>
+    </div>
+    {{if .Data.Workspaces}}
+    <div class="grid ot-ws-grid">
+        {{range .Data.Workspaces}}
+        <a href="/w/{{.UrlKey}}" class="card ot-ws-card">
+            <span class="ot-ws-logo ot-ws-logo-lg">{{initials .Name}}</span>
+            <span class="ot-ws-card-body">
+                <strong>{{.Name}}</strong>
+                <span class="muted small">/{{.UrlKey}} · {{.Teams}} team(s) · {{.Issues}} issue(s)</span>
+            </span>
+        </a>
+        {{end}}
+    </div>
+    {{else}}
+    <p class="empty-state">No workspaces yet. Create the first one below.</p>
+    {{end}}
+
+    <div class="card">
+        <h2>Create a workspace</h2>
+        <form method="POST" action="/workspaces" class="ot-form-grid">
+            <div class="form-group"><label for="ws-name">Name</label><input id="ws-name" name="name" required maxlength="256" placeholder="Acme Inc."></div>
+            <div class="form-group"><label for="ws-key">URL key <span class="muted">(optional)</span></label><input id="ws-key" name="urlKey" pattern="[a-z0-9][a-z0-9-]{0,47}" placeholder="acme"></div>
+            <div class="form-group"><label for="ws-team-key">First team key <span class="muted">(optional)</span></label><input id="ws-team-key" name="teamKey" pattern="[A-Za-z][A-Za-z0-9]{0,6}" placeholder="ENG"></div>
+            <div class="form-group"><label for="ws-team-name">First team name</label><input id="ws-team-name" name="teamName" placeholder="Engineering"></div>
+            <div class="form-group ot-form-submit"><button type="submit" class="btn btn-primary">Create workspace</button></div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>API</h2>
+        <p class="hint">Every action is an AWS JSON 1.1 call (<code>X-Amz-Target: OpenTickets.&lt;Action&gt;</code>) signed with SigV4 (service <code>tickets</code>). Create access keys on the <a href="/credentials">Credentials</a> page.</p>
+        <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
+        <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
+        <pre class="code-block">curl -s "$AWS_ENDPOINT_URL" \
+  --aws-sigv4 "aws:amz:$AWS_DEFAULT_REGION:tickets" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.1' -H 'X-Amz-Target: OpenTickets.ListWorkspaces' -d '{}'</pre>
+    </div>
+</div>
+{{end}}

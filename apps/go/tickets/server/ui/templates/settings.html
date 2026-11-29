@@ -1,0 +1,107 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$v := .Data}}{{$ws := $app.Workspace}}
+<header class="ot-header"><div class="ot-header-title"><h1>Settings</h1></div></header>
+<div class="ot-settings">
+    <section class="card" id="workspace">
+        <h2>Workspace</h2>
+        <form method="POST" action="{{$app.Base}}/settings/workspace" class="ot-form-grid">
+            <div class="form-group"><label for="ws-name">Name</label><input id="ws-name" name="Name" value="{{$ws.Name}}" required></div>
+            <div class="form-group"><label for="ws-key">URL key</label><input id="ws-key" name="UrlKey" value="{{$ws.UrlKey}}" required pattern="[a-z0-9][a-z0-9-]{0,47}"></div>
+            <div class="form-group ot-span-2"><label for="ws-desc">Description</label><input id="ws-desc" name="Description" value="{{$ws.Description}}"></div>
+            <div class="form-group ot-form-submit"><button class="btn btn-primary">Save</button></div>
+        </form>
+        <p class="hint">ID <code>{{$ws.WorkspaceId}}</code> · ARN <code class="ot-arn">{{$ws.Arn}}</code></p>
+    </section>
+
+    <section class="card" id="members">
+        <h2>Members</h2>
+        <p class="hint">Link a member to an access key (<em>Principal</em>) so API calls signed with that key act as the member. Admins manage members and webhooks; guests can file and comment on issues only.</p>
+        {{if $app.Members}}
+        <table class="table table-compact">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Access key</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {{range $app.Members}}
+            <tr>
+                <td data-label="Name">{{template "avatar" .}} {{.DisplayName}}</td>
+                <td data-label="Email">{{.Email}}</td>
+                <td data-label="Role"><form method="POST" action="{{$app.Base}}/members/{{.MemberId}}/update" class="inline"><select name="Role" class="input-sm" data-autosubmit aria-label="Role">{{$role := .Role}}{{range roles}}<option value="{{.}}"{{if eq . $role}} selected{{end}}>{{title .}}</option>{{end}}</select></form></td>
+                <td data-label="Access key"><form method="POST" action="{{$app.Base}}/members/{{.MemberId}}/update" class="inline"><input name="Principal" value="{{.Principal}}" class="input-sm mono" placeholder="AKIA…" data-autosubmit-change aria-label="Access key ID"></form></td>
+                <td data-label="Status">{{if .Active}}<span class="badge badge-success">Active</span>{{else}}<span class="badge badge-warning">Deactivated</span>{{end}}</td>
+                <td class="action-cell">
+                    <form method="POST" action="{{$app.Base}}/members/{{.MemberId}}/update" class="inline"><input type="hidden" name="Active" value="{{if .Active}}false{{else}}true{{end}}"><button class="btn btn-sm btn-secondary">{{if .Active}}Deactivate{{else}}Reactivate{{end}}</button></form>
+                    <form method="POST" action="{{$app.Base}}/members/{{.MemberId}}/delete" class="inline" data-confirm="Remove {{.DisplayName}}? Their issues become unassigned."><button class="btn btn-sm btn-danger">Remove</button></form>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{end}}
+        <form method="POST" action="{{$app.Base}}/members" class="inline-form ot-add-row">
+            <input name="DisplayName" class="input-sm" placeholder="Name" aria-label="Name">
+            <input name="Email" type="email" class="input-sm" placeholder="email@example.com" required aria-label="Email">
+            <select name="Role" class="input-sm" aria-label="Role">{{range roles}}<option value="{{.}}"{{if eq . "MEMBER"}} selected{{end}}>{{title .}}</option>{{end}}</select>
+            <input name="Principal" class="input-sm mono" placeholder="Access key ID (optional)" aria-label="Access key ID">
+            <button class="btn btn-sm btn-primary">Add member</button>
+        </form>
+    </section>
+
+    <section class="card" id="teams">
+        <h2>Teams</h2>
+        {{range $app.Teams}}
+        <a href="{{$app.Base}}/team/{{.Key}}/settings" class="ot-settings-row"><span class="ot-team-key">{{.Key}}</span><strong>{{.Name}}</strong><span class="muted small">{{.IssueCount}} issues · {{len .MemberIds}} members</span></a>
+        {{end}}
+        <form method="POST" action="{{$app.Base}}/teams" class="inline-form ot-add-row">
+            <input name="Key" class="input-sm mono" placeholder="KEY" required pattern="[A-Za-z][A-Za-z0-9]{0,6}" aria-label="Team key" maxlength="7">
+            <input name="Name" class="input-sm" placeholder="Team name" required aria-label="Team name">
+            <button class="btn btn-sm btn-primary">Create team</button>
+        </form>
+    </section>
+
+    <section class="card" id="labels">
+        <h2>Labels</h2>
+        <div class="ot-label-list">
+            {{range $app.Labels}}
+            <span class="ot-label ot-label-lg"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}{{with .TeamId}}{{with index $app.TeamByID .}} <span class="muted small">{{.Key}}</span>{{end}}{{end}}
+                <form method="POST" action="{{$app.Base}}/labels/{{.LabelId}}/delete" class="inline" data-confirm="Delete label {{.Name}}? It is removed from every issue."><button class="ot-x" aria-label="Delete label">✕</button></form></span>
+            {{else}}<span class="muted">No labels yet.</span>{{end}}
+        </div>
+        <form method="POST" action="{{$app.Base}}/labels" class="inline-form ot-add-row">
+            <input type="color" name="Color" value="#5e6ad2" aria-label="Color">
+            <input name="Name" class="input-sm" placeholder="Label name" required aria-label="Label name">
+            <select name="TeamId" class="input-sm" aria-label="Scope"><option value="">All teams</option>{{range $app.Teams}}<option value="{{.TeamId}}">{{.Key}} only</option>{{end}}</select>
+            <button class="btn btn-sm btn-primary">Create label</button>
+        </form>
+    </section>
+
+    <section class="card" id="webhooks">
+        <h2>Webhooks</h2>
+        <p class="hint">Changes are delivered as EventBridge-style JSON events (<code>source: openaws.tickets</code>), signed with <code>X-OpenTickets-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>.</p>
+        {{with $v.CreatedWebhook}}
+        <div class="credential-created-card"><p><strong>Signing secret</strong> (shown once):</p><pre class="export-block" id="wh-secret">{{.Secret}}</pre><button type="button" class="btn btn-primary btn-copy" data-copy="wh-secret">Copy</button></div>
+        {{end}}
+        {{range $v.Webhooks}}
+        <a href="{{$app.Base}}/webhook/{{.WebhookId}}" class="ot-settings-row">
+            {{if .Enabled}}<span class="badge badge-success">Enabled</span>{{else}}<span class="badge badge-warning">Disabled</span>{{end}}
+            <strong>{{if .Label}}{{.Label}}{{else}}{{.Url}}{{end}}</strong>
+            <span class="muted small mono">{{.Url}}</span>
+            <span class="muted small">{{if .ResourceTypes}}{{join .ResourceTypes ", "}}{{else}}All events{{end}}</span>
+        </a>
+        {{end}}
+        <form method="POST" action="{{$app.Base}}/webhooks" class="ot-add-row">
+            <div class="inline-form">
+                <input name="Url" type="url" class="input-sm" placeholder="https://example.com/hooks/tickets" required aria-label="URL">
+                <input name="Label" class="input-sm" placeholder="Label" aria-label="Label">
+                <button class="btn btn-sm btn-primary">Add webhook</button>
+            </div>
+            <div class="ot-check-grid">{{range eventTypes}}<label class="ot-check"><input type="checkbox" name="ResourceTypes" value="{{.}}"> {{.}}</label>{{end}}<span class="muted small">(none = all)</span></div>
+        </form>
+    </section>
+
+    <section class="card ot-danger">
+        <h2>Danger zone</h2>
+        <form method="POST" action="{{$app.Base}}/settings/delete" data-confirm="Delete workspace {{$ws.Name}}? Teams, projects, labels and webhooks must be deleted first.">
+            <button class="btn btn-danger">Delete workspace</button>
+        </form>
+    </section>
+</div>
+{{template "appEnd" .}}{{end}}

@@ -51,7 +51,10 @@ openaws_go_image(
 
 openaws_go_test(
     name = "go_default_test",
-    srcs = ["app_test.go"],
+    srcs = [
+        "app_test.go",
+        "proxy_test.go",
+    ],
     embed = [":go_default_library"],
     deps = [
         "//pkgs/v1/common/config:go_default_library",

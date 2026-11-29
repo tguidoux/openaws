@@ -29,3 +29,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../cloudwatch"
     condition: cloudwatch.enabled
+  - name: tickets
+    version: ">=0.0.0-0"
+    repository: "file://../tickets"
+    condition: tickets.enabled

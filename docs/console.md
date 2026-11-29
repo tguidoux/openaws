@@ -17,6 +17,7 @@ flowchart LR
     sqs[sqs-server<br/>API + UI + admin API]
     ssm[ssm-server<br/>API + UI + admin API]
     cw[cloudwatch-server<br/>API + UI + admin API]
+    tickets[tickets-server<br/>API + UI + admin API]
   end
   console[openaws console<br/>:9320]
   cli[openaws CLI]
@@ -24,12 +25,14 @@ flowchart LR
   sqs -- heartbeat every 15s --> console
   ssm -- heartbeat every 15s --> console
   cw -- heartbeat every 15s --> console
+  tickets -- heartbeat every 15s --> console
   user --> console
   console -- /services/sqs/* proxy --> sqs
   console -- /services/ssm/* proxy --> ssm
   console -- /services/cloudwatch/* proxy --> cw
-  console -- admin API --> sqs & ssm & cw
-  cli -- admin API --> sqs & ssm & cw
+  console -- /services/tickets/* proxy --> tickets
+  console -- admin API --> sqs & ssm & cw & tickets
+  cli -- admin API --> sqs & ssm & cw & tickets
   cli -- onboarding API --> console
 ```
 
@@ -79,6 +82,8 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
   - Root-relative links, forms and redirects are rewritten to stay under that prefix.
   - The shared `app.js` reads the `<meta name="openaws-base-path">` tag the console adds, so its API calls work too.
   - A console bar is injected at the top of every page.
+  - Cookies a service UI sets (e.g. the OpenTickets acting member) are scoped to `/services/<name>/` and forwarded
+    back to that service only. The console session cookie never reaches services and services cannot overwrite it.
   - New services get this for free when their UI is built on `pkgs/v1/server/ui`.
 - **Access keys across services.** The Access keys page lists each service's keys through its admin API. Creating a key
   there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The

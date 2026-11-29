@@ -1,4 +1,4 @@
-# openaws stack built from this repository (console + sqs + ssm + cloudwatch).
+# openaws stack built from this repository (console + sqs + ssm + cloudwatch + tickets).
 #
 #   bazel run //apps/docker_compose/openaws:stack.up     # build images, load them, start (foreground)
 #   bazel run //apps/docker_compose/openaws:stack.stop   # stop
@@ -75,8 +75,25 @@ services:
     volumes:
       - cloudwatch-data:/data
 
+  tickets:
+    image: tickets-server:latest
+    ports:
+      - "9350:9350"
+      - "9351:9351"
+    environment:
+      <<: *openaws
+      TICKETS__NODEADDRESS: localhost:9350
+      TICKETS__SERVERSECRET: dev-only-tickets-secret
+      TICKETS__STORAGETYPE: sqlite
+      TICKETS__SQLITEPATH: /data/tickets.db
+      OPENAWS__CONSOLE__APIURL: http://tickets:9350
+      OPENAWS__CONSOLE__UIURL: http://tickets:9351
+    volumes:
+      - tickets-data:/data
+
 volumes:
   console-data:
   sqs-data:
   ssm-data:
   cloudwatch-data:
+  tickets-data:

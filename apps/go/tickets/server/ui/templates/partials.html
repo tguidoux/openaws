@@ -1,0 +1,219 @@
+{{define "avatar"}}{{if .}}<span class="ot-avatar" style="background: {{avatarColor .MemberId}}" title="{{.DisplayName}}">{{initials .DisplayName}}</span>{{else}}<span class="ot-avatar ot-avatar-empty" title="Unassigned"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/><circle cx="8" cy="6.5" r="2" fill="currentColor"/><path d="M4.8 11.8a3.6 3.6 0 0 1 6.4 0" stroke="currentColor" fill="none"/></svg></span>{{end}}{{end}}
+
+{{define "labelChips"}}{{$app := .App}}{{range .Issue.LabelIds}}{{with index $app.LabelByID .}}<span class="ot-label"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}</span>{{end}}{{end}}{{end}}
+
+{{define "appStart"}}
+<link rel="stylesheet" href="/assets/tickets.css">
+<div class="ot-app">
+<aside class="ot-sidebar">
+    <details class="ot-ws-switcher">
+        <summary><span class="ot-ws-logo">{{initials .App.Workspace.Name}}</span><span class="ot-ws-name">{{.App.Workspace.Name}}</span></summary>
+        <div class="ot-menu">
+            {{range .App.Workspaces}}<a href="/w/{{.UrlKey}}" class="ot-menu-item{{if eq .WorkspaceId $.App.Workspace.WorkspaceId}} active{{end}}">{{.Name}}</a>{{end}}
+            <a href="/" class="ot-menu-item muted">All workspaces…</a>
+        </div>
+    </details>
+    <div class="ot-side-actions">
+        <button type="button" class="ot-new-issue" data-open-dialog="new-issue" title="New issue (C)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New issue</button>
+        <form method="GET" action="{{.App.Base}}/issues" class="ot-search"><input type="search" name="q" placeholder="Search…  /" aria-label="Search issues" data-search></form>
+    </div>
+    <nav class="ot-side-nav">
+        <a href="{{.App.Base}}/issues?assignee=me" class="ot-side-link{{if eq .App.Section "my"}} active{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 13.5a5 5 0 0 1 10 0" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>My issues</a>
+        <a href="{{.App.Base}}/issues" class="ot-side-link{{if and (eq .App.Section "issues") (not .App.TeamKey)}} active{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>All issues</a>
+        <a href="{{.App.Base}}/projects" class="ot-side-link{{if eq .App.Section "projects"}} active{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Projects</a>
+    </nav>
+    <div class="ot-side-heading">Your teams</div>
+    <nav class="ot-side-nav">
+        {{range .App.Teams}}
+        <details class="ot-team"{{if eq .Key $.App.TeamKey}} open{{end}}>
+            <summary><span class="ot-team-key">{{.Key}}</span>{{.Name}}</summary>
+            <a href="{{$.App.Base}}/issues?team={{.Key}}" class="ot-side-link ot-sub{{if and (eq .Key $.App.TeamKey) (eq $.App.Section "issues")}} active{{end}}">Issues</a>
+            <a href="{{$.App.Base}}/issues?team={{.Key}}&view=board" class="ot-side-link ot-sub">Board</a>
+            <a href="{{$.App.Base}}/team/{{.Key}}/cycles" class="ot-side-link ot-sub{{if and (eq .Key $.App.TeamKey) (eq $.App.Section "cycles")}} active{{end}}">Cycles</a>
+            <a href="{{$.App.Base}}/team/{{.Key}}/settings" class="ot-side-link ot-sub">Team settings</a>
+        </details>
+        {{else}}
+        <a href="{{.App.Base}}/settings#teams" class="ot-side-link muted">+ Create a team</a>
+        {{end}}
+    </nav>
+    <div class="ot-side-footer">
+        <a href="{{.App.Base}}/settings" class="ot-side-link{{if eq .App.Section "settings"}} active{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Settings</a>
+        <form method="POST" action="{{.App.Base}}/actor" class="ot-actor">
+            <input type="hidden" name="back" value="{{.App.Path}}">
+            {{template "avatar" .App.Actor}}
+            <select name="member" aria-label="Acting as" data-autosubmit>
+                <option value="">Account (no member)</option>
+                {{range .App.ActiveMembers}}<option value="{{.MemberId}}"{{if and $.App.Actor (eq .MemberId $.App.Actor.MemberId)}} selected{{end}}>{{.DisplayName}}</option>{{end}}
+            </select>
+        </form>
+    </div>
+</aside>
+<section class="ot-main">
+{{end}}
+
+{{define "appEnd"}}
+</section>
+</div>
+{{template "newIssueDialog" .}}
+<script src="/assets/tickets.js"></script>
+{{end}}
+
+{{define "newIssueDialog"}}
+{{$app := .App}}
+<dialog id="new-issue" class="ot-dialog">
+    <form method="POST" action="{{$app.Base}}/issues" class="ot-dialog-form">
+        <input type="hidden" name="back" value="{{$app.Path}}">
+        {{if $app.NewIssue.ParentId}}<input type="hidden" name="ParentId" value="{{$app.NewIssue.ParentId}}">{{end}}
+        <div class="ot-dialog-head">
+            <select name="TeamId" class="ot-chip-select" aria-label="Team" required>
+                {{range $app.Teams}}<option value="{{.TeamId}}"{{if eq .TeamId $app.NewIssue.TeamId}} selected{{end}}>{{.Key}}</option>{{end}}
+            </select>
+            <span class="muted">› {{if $app.NewIssue.ParentRef}}New sub-issue of {{$app.NewIssue.ParentRef}}{{else}}New issue{{end}}</span>
+            <button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">✕</button>
+        </div>
+        <input type="text" name="Title" class="ot-title-input" placeholder="Issue title" required maxlength="512" autofocus>
+        <textarea name="Description" class="ot-desc-input" placeholder="Add description… (Markdown)" rows="5"></textarea>
+        <div class="ot-chip-row">
+            <select name="StateType" class="ot-chip-select" aria-label="Status">
+                {{range stateTypes}}<option value="{{.}}"{{if eq . "UNSTARTED"}} selected{{end}}>{{stateTypeName .}}</option>{{end}}
+            </select>
+            <select name="Priority" class="ot-chip-select" aria-label="Priority">
+                {{range priorities}}<option value="{{.}}"{{if eq . "NO_PRIORITY"}} selected{{end}}>{{priorityLabel .}}</option>{{end}}
+            </select>
+            <select name="AssigneeId" class="ot-chip-select" aria-label="Assignee">
+                <option value="">Assignee</option>
+                {{range $app.ActiveMembers}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}
+            </select>
+            <select name="ProjectId" class="ot-chip-select" aria-label="Project">
+                <option value="">Project</option>
+                {{range $app.OpenProjects}}<option value="{{.ProjectId}}"{{if eq .ProjectId $app.NewIssue.ProjectId}} selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+            {{if $app.NewIssue.CycleId}}<input type="hidden" name="CycleId" value="{{$app.NewIssue.CycleId}}"><span class="ot-chip">Current cycle</span>{{end}}
+            <input type="number" name="Estimate" class="ot-chip-input" placeholder="Estimate" min="0" max="1000" aria-label="Estimate">
+            <input type="date" name="DueDate" class="ot-chip-input" aria-label="Due date">
+            {{if $app.Labels}}
+            <details class="ot-chip-details">
+                <summary class="ot-chip">Labels</summary>
+                <div class="ot-menu">{{range $app.Labels}}<label class="ot-menu-item"><input type="checkbox" name="LabelIds" value="{{.LabelId}}"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}</label>{{end}}</div>
+            </details>
+            {{end}}
+        </div>
+        <div class="ot-dialog-foot">
+            <span class="muted small">Ctrl/⌘ + Enter to create</span>
+            <button type="submit" class="btn btn-primary">Create issue</button>
+        </div>
+    </form>
+</dialog>
+{{end}}
+
+{{define "issueRow"}}{{$app := .App}}{{with .Issue}}
+<a href="{{$app.Base}}/issue/{{.Identifier}}" class="ot-row{{if .ArchivedAt}} ot-archived{{end}}" data-issue="{{.Identifier}}">
+    <span class="ot-row-prio" title="{{priorityLabel .Priority}}">{{priorityIcon .Priority}}</span>
+    <span class="ot-row-id">{{.Identifier}}</span>
+    <span class="ot-row-state" title="{{with index $app.StateByID .StateId}}{{.Name}}{{end}}">{{stateIcon (index $app.StateByID .StateId)}}</span>
+    <span class="ot-row-title">{{.Title}}</span>
+    <span class="ot-row-meta">
+        {{template "labelChips" (dict "App" $app "Issue" .)}}
+        {{with .ProjectId}}{{with index $app.ProjectByID .}}<span class="ot-label"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}</span>{{end}}{{end}}
+        {{if .Estimate}}<span class="ot-estimate" title="Estimate">{{estimate .Estimate}}</span>{{end}}
+        {{if .DueDate}}<span class="ot-due{{if overdue .DueDate}} ot-overdue{{end}}" title="Due date">{{fmtDate .DueDate}}</span>{{end}}
+        <span class="ot-row-date muted">{{fmtDay .CreatedAt}}</span>
+        {{template "avatar" (index $app.MemberByID .AssigneeId)}}
+    </span>
+</a>
+{{end}}{{end}}
+
+{{define "issueCard"}}{{$app := .App}}{{with .Issue}}
+<a href="{{$app.Base}}/issue/{{.Identifier}}" class="ot-card" draggable="true" data-issue="{{.Identifier}}" data-sort="{{.SortOrder}}">
+    <div class="ot-card-top"><span class="ot-row-id">{{.Identifier}}</span>{{template "avatar" (index $app.MemberByID .AssigneeId)}}</div>
+    <div class="ot-card-title">{{stateIcon (index $app.StateByID .StateId)}}<span>{{.Title}}</span></div>
+    <div class="ot-card-meta">
+        <span class="ot-prio-chip" title="{{priorityLabel .Priority}}">{{priorityIcon .Priority}}</span>
+        {{template "labelChips" (dict "App" $app "Issue" .)}}
+        {{if .Estimate}}<span class="ot-estimate">{{estimate .Estimate}}</span>{{end}}
+        {{if .DueDate}}<span class="ot-due{{if overdue .DueDate}} ot-overdue{{end}}">{{fmtDate .DueDate}}</span>{{end}}
+    </div>
+</a>
+{{end}}{{end}}
+
+{{/* issuesBody renders the toolbar (filters, grouping, list/board) and the issues; dict: App, View. */}}
+{{define "issuesBody"}}{{$app := .App}}{{$v := .View}}{{$path := $v.Path}}
+<div class="ot-toolbar">
+    <form method="GET" action="{{$path}}" class="ot-filters" data-filter-form>
+        <input type="hidden" name="view" value="{{$v.View}}">
+        <input type="hidden" name="group" value="{{$v.Group}}">
+        {{with $v.Filters.Get "team"}}<input type="hidden" name="team" value="{{.}}">{{end}}
+        {{if $v.Mine}}<input type="hidden" name="assignee" value="me">{{end}}
+        <input type="search" name="q" value="{{$v.Filters.Get "q"}}" placeholder="Filter by text…" class="input-sm">
+        <select name="state" class="input-sm" aria-label="Status" data-autosubmit>
+            <option value="">Any status</option>
+            {{range stateTypes}}<option value="{{.}}"{{if eq . ($v.Filters.Get "state")}} selected{{end}}>{{stateTypeName .}}</option>{{end}}
+        </select>
+        <select name="priority" class="input-sm" aria-label="Priority" data-autosubmit>
+            <option value="">Any priority</option>
+            {{range priorities}}<option value="{{.}}"{{if eq . ($v.Filters.Get "priority")}} selected{{end}}>{{priorityLabel .}}</option>{{end}}
+        </select>
+        {{if not $v.Mine}}
+        <select name="assignee" class="input-sm" aria-label="Assignee" data-autosubmit>
+            <option value="">Any assignee</option>
+            <option value="none"{{if eq "none" ($v.Filters.Get "assignee")}} selected{{end}}>No assignee</option>
+            {{range $app.Members}}<option value="{{.MemberId}}"{{if eq .MemberId ($v.Filters.Get "assignee")}} selected{{end}}>{{.DisplayName}}</option>{{end}}
+        </select>
+        {{end}}
+        {{if $app.Labels}}
+        <select name="label" class="input-sm" aria-label="Label" data-autosubmit>
+            <option value="">Any label</option>
+            {{range $app.Labels}}<option value="{{.LabelId}}"{{if eq .LabelId ($v.Filters.Get "label")}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        {{end}}
+        <label class="ot-check"><input type="checkbox" name="archived" value="1"{{if $v.Archived}} checked{{end}} data-autosubmit> Archived</label>
+    </form>
+    <div class="ot-view-switch">
+        <div class="ot-seg" role="group" aria-label="Group by">
+            {{range (list "state" "priority" "assignee" "project")}}<a href="{{$v.Link $v.View .}}" class="ot-seg-btn{{if eq . $v.Group}} active{{end}}">{{title .}}</a>{{end}}
+        </div>
+        <div class="ot-seg" role="group" aria-label="Layout">
+            <a href="{{$v.Link "list" $v.Group}}" class="ot-seg-btn{{if eq $v.View "list"}} active{{end}}" title="List"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a>
+            <a href="{{$v.Link "board" $v.Group}}" class="ot-seg-btn{{if eq $v.View "board"}} active{{end}}" title="Board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="3" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="6.5" y="3" width="3" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="10.5" y="3" width="3" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a>
+        </div>
+    </div>
+</div>
+{{if eq $v.View "board"}}
+<div class="ot-board" data-move-base="{{$app.Base}}/issue/">
+    {{range $v.Groups}}{{$g := .}}
+    <div class="ot-column" data-field="{{.DropField}}" data-value="{{.DropValue}}">
+        <div class="ot-column-head">
+            {{if .State}}{{stateIcon .State}}{{else if .Type}}{{stateTypeIcon .Type}}{{else if eq .DropField "Priority"}}{{priorityIcon .Key}}{{else if eq .DropField "AssigneeId"}}{{template "avatar" (index $app.MemberByID .Key)}}{{end}}
+            <span>{{.Name}}</span><span class="ot-count">{{len .Issues}}</span>
+            {{if or .State .Type}}<button type="button" class="ot-col-add" data-open-dialog="new-issue" {{if .State}}data-state-type="{{.State.Type}}"{{else}}data-state-type="{{.Type}}"{{end}} title="New issue">+</button>{{end}}
+        </div>
+        <div class="ot-column-body" data-dropzone>
+            {{range .Issues}}{{template "issueCard" (dict "App" $app "Issue" .)}}{{end}}
+        </div>
+    </div>
+    {{end}}
+</div>
+{{else}}
+{{if $v.Groups}}
+<div class="ot-list">
+    {{range $v.Groups}}
+    <details class="ot-group" open>
+        <summary class="ot-group-head">
+            {{if .State}}{{stateIcon .State}}{{else if .Type}}{{stateTypeIcon .Type}}{{else if eq .DropField "Priority"}}{{priorityIcon .Key}}{{else if eq .DropField "AssigneeId"}}{{template "avatar" (index $app.MemberByID .Key)}}{{end}}
+            <span>{{.Name}}</span><span class="ot-count">{{len .Issues}}</span>
+        </summary>
+        {{range .Issues}}{{template "issueRow" (dict "App" $app "Issue" .)}}{{end}}
+    </details>
+    {{end}}
+</div>
+{{else}}
+<div class="ot-empty">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 20h16M16 26h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <p>No issues match.</p>
+    {{if $app.Teams}}<button type="button" class="btn btn-primary" data-open-dialog="new-issue">Create issue</button>{{else}}<a href="{{$app.Base}}/settings#teams" class="btn btn-primary">Create a team</a>{{end}}
+</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "progress"}}{{if .}}<div class="ot-progress" title="{{.Completed}} of {{.Total}} done"><div class="ot-progress-bar" style="width: {{.Percent}}%"></div></div>{{else}}<div class="ot-progress"></div>{{end}}{{end}}

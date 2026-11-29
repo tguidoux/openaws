@@ -1,0 +1,28 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$v := .Data}}
+<header class="ot-header">
+    <div class="ot-header-title"><span class="ot-team-key">{{$v.Team.Key}}</span><h1>Cycles</h1></div>
+</header>
+<div class="ot-cycles">
+    {{range $v.Cycles}}
+    <a href="{{$app.Base}}/cycle/{{.CycleId}}" class="ot-cycle-row">
+        <span class="ot-cycle-num">Cycle {{.Number}}</span>
+        <span class="ot-cycle-name">{{.Name}}</span>
+        <span class="ot-pill ot-pill-{{lower .Status}}">{{title .Status}}</span>
+        <span class="muted small">{{fmtDay .StartsAt}} → {{fmtDay .EndsAt}}</span>
+        <span class="ot-progress-cell">{{template "progress" .Progress}}<span class="small muted">{{.Progress.Completed}}/{{.Progress.Total}}</span></span>
+    </a>
+    {{else}}
+    <div class="ot-empty"><p>No cycles yet. Cycles are time-boxed sprints for the team.</p></div>
+    {{end}}
+</div>
+<div class="card">
+    <h2>Create a cycle</h2>
+    <form method="POST" action="{{$app.Base}}/team/{{$v.Team.Key}}/cycles" class="ot-form-grid">
+        <div class="form-group"><label for="c-name">Name <span class="muted">(optional)</span></label><input id="c-name" name="Name" placeholder="Sprint name"></div>
+        <div class="form-group"><label for="c-start">Starts</label><input id="c-start" type="date" name="StartsAt" value="{{$v.NextStart}}" required></div>
+        <div class="form-group"><label for="c-end">Ends</label><input id="c-end" type="date" name="EndsAt" value="{{$v.NextEnd}}" required></div>
+        <div class="form-group ot-form-submit"><button class="btn btn-primary">Create cycle</button></div>
+    </form>
+</div>
+{{template "appEnd" .}}{{end}}

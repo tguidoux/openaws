@@ -1,0 +1,61 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$t := .Data}}{{$base := printf "%s/team/%s" $app.Base $t.Key}}
+<header class="ot-header">
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#teams">Settings</a> › <span>{{$t.Name}}</span></nav>
+</header>
+<div class="ot-settings">
+    <section class="card">
+        <h2><span class="ot-team-key">{{$t.Key}}</span> {{$t.Name}}</h2>
+        <form method="POST" action="{{$base}}/update" class="ot-form-grid">
+            <div class="form-group"><label for="t-name">Name</label><input id="t-name" name="Name" value="{{$t.Name}}" required></div>
+            <div class="form-group ot-span-2"><label for="t-desc">Description</label><input id="t-desc" name="Description" value="{{$t.Description}}"></div>
+            <div class="form-group"><label for="t-default">Default status for new issues</label>
+                <select id="t-default" name="DefaultStateId">{{range index $app.StatesByTeam $t.TeamId}}<option value="{{.StateId}}"{{if eq .StateId $t.DefaultStateId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+            <div class="form-group ot-form-submit"><button class="btn btn-primary">Save</button></div>
+        </form>
+        <p class="hint">Issues are numbered {{$t.Key}}-1, {{$t.Key}}-2, … ({{$t.IssueCount}} so far). ARN <code class="ot-arn">{{$t.Arn}}</code></p>
+    </section>
+
+    <section class="card">
+        <h2>Workflow</h2>
+        <table class="table table-compact">
+            <thead><tr><th></th><th>Name</th><th>Category</th><th>Color</th><th>Position</th><th></th></tr></thead>
+            <tbody>
+            {{range index $app.StatesByTeam $t.TeamId}}
+            <tr>
+                <td>{{stateIcon .}}</td>
+                <td data-label="Name"><form method="POST" action="{{$base}}/states/{{.StateId}}/update" class="inline"><input name="Name" value="{{.Name}}" class="input-sm" data-autosubmit-change aria-label="Name"></form></td>
+                <td data-label="Category">{{stateTypeName .Type}}</td>
+                <td data-label="Color"><form method="POST" action="{{$base}}/states/{{.StateId}}/update" class="inline"><input type="color" name="Color" value="{{.Color}}" data-autosubmit-change aria-label="Color"></form></td>
+                <td data-label="Position"><form method="POST" action="{{$base}}/states/{{.StateId}}/update" class="inline"><input type="number" step="any" name="Position" value="{{.Position}}" class="input-sm ot-num-input" data-autosubmit-change aria-label="Position"></form></td>
+                <td class="action-cell"><form method="POST" action="{{$base}}/states/{{.StateId}}/delete" class="inline" data-confirm="Delete status {{.Name}}?"><button class="btn btn-sm btn-danger">Delete</button></form></td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        <form method="POST" action="{{$base}}/states" class="inline-form ot-add-row">
+            <input type="color" name="Color" value="#95a2b3" aria-label="Color">
+            <input name="Name" class="input-sm" placeholder="Status name" required aria-label="Status name">
+            <select name="Type" class="input-sm" aria-label="Category">{{range stateTypes}}<option value="{{.}}">{{stateTypeName .}}</option>{{end}}</select>
+            <button class="btn btn-sm btn-primary">Add status</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Members</h2>
+        {{range $t.MemberIds}}{{with index $app.MemberByID .}}
+        <div class="ot-settings-row">{{template "avatar" .}} <strong>{{.DisplayName}}</strong> <span class="muted small">{{.Email}}</span>
+            <form method="POST" action="{{$base}}/members/{{.MemberId}}/delete" class="inline"><button class="btn btn-sm btn-secondary">Remove</button></form></div>
+        {{end}}{{else}}<p class="muted">No members.</p>{{end}}
+        <form method="POST" action="{{$base}}/members" class="inline-form ot-add-row">
+            <select name="MemberId" class="input-sm" aria-label="Member">{{range $app.ActiveMembers}}{{if not (has $t.MemberIds .MemberId)}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}{{end}}</select>
+            <button class="btn btn-sm btn-primary">Add to team</button>
+        </form>
+    </section>
+
+    <section class="card ot-danger">
+        <h2>Danger zone</h2>
+        <form method="POST" action="{{$base}}/delete" data-confirm="Delete team {{$t.Key}}? The team must have no issues."><button class="btn btn-danger">Delete team</button></form>
+    </section>
+</div>
+{{template "appEnd" .}}{{end}}

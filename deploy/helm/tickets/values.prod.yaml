@@ -1,0 +1,43 @@
+# Production values for the tickets chart. Overrides values.yaml.
+
+image:
+  tag: ""  # pin a specific version in production
+
+secret:
+  existingSecret: ""  # REQUIRED in production: Secret with a "serverSecret" key (or set secret.serverSecret)
+
+persistence:
+  enabled: true
+  storageClass: ""  # use a fast SSD-backed storage class
+  size: 10Gi
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+  hosts:
+    - host: tickets.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: null
+  maxUnavailable: 1
+
+# Persist tickets data and credentials on the volume (config is merged with values.yaml).
+config:
+  tickets:
+    storageType: "sqlite"
+    sqlitePath: "/data/tickets.db"

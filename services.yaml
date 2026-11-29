@@ -43,6 +43,17 @@ services:
       - name: cloudwatch-server
         target: //apps/go/cloudwatch/server:cloudwatch_server_image
 
+  - name: tickets
+    title: OpenTickets
+    aws: Linear-style issue tracking (workspaces, teams, issues, projects, cycles) with an AWS-style API
+    ports:
+      api: 9350
+      ui: 9351
+      metrics: 9352
+    images:
+      - name: tickets-server
+        target: //apps/go/tickets/server:tickets_server_image
+
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the
 # service conventions. All of them are optional.
