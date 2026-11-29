@@ -8,13 +8,17 @@ the conventions every openaws service follows.
 
 ## Golden Rules
 
-1. **Search before writing.** Look at how ssm or sqs solve the problem and reuse the pattern.
+1. **Search before writing.** Look at how the other services (tickets and flags are the newest reference) solve
+   the problem and reuse the pattern.
 2. **Share, don't duplicate.** Code needed by more than one service belongs in `pkgs/v1/common`
    (libraries) or `pkgs/v1/server` (server components, see [server-components.md](../server-components.md)).
 3. **Never create summary documents** of conversations, completed work, or code changes.
 4. **Use Bazel** for builds, tests and dependencies.
 5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the
    AWS API reference for {{.AWS}}.
+6. **Keep the service pattern.** Do not remove or rename shared config sections (`requestLogging`, `rateLimit`,
+   `auth`, `openaws`, storage backends), chart files (`NOTES.txt`) or examples: `bazel run //tools/services:check`
+   enforces them (see "The service pattern" in the root [AGENTS.md](../../AGENTS.md)).
 
 ## Project Layout
 
@@ -25,16 +29,17 @@ apps/go/{{.Name}}/
     ├── config.go           # ServerConfig struct (config.ConfigI[T])
     ├── config.yaml         # Local dev configuration
     ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
-    ├── storage.go          # Credential store (memory/sqlite) + initialCredentials seeding
+    ├── storage.go          # Shared kv + credential stores (memory/sqlite/badger/postgres) + initialCredentials seeding
+    ├── startup_*.go        # (optional) resources seeded from config at startup
     ├── handlers/           # AWS JSON 1.1 action dispatch
     │   └── tests/          # Handler tests
     └── ui/                 # Web UI pages on the shared UI base (credentials + metrics included)
 pkgs/v1/{{.Name}}/
-├── engine.go               # Domain engine (placeholder — implement here)
+├── engine.go               # Domain engine on the shared kv.Store (placeholder — implement here)
 └── tests/
-deploy/helm/{{.Name}}/      # Thin Helm chart on openaws-common
+deploy/helm/{{.Name}}/      # Thin Helm chart on openaws-common (all.yaml, NOTES.txt, values, values.prod)
 docs/{{.Name}}/             # This documentation
-examples/{{.Name}}/         # Deployment examples
+examples/{{.Name}}/         # Compose, Kubernetes and quick-start examples
 ```
 
 ## Common Tasks
@@ -54,4 +59,5 @@ examples/{{.Name}}/         # Deployment examples
 2. Implement the domain logic in `pkgs/v1/{{.Name}}` (never in the server package).
 3. Match the AWS API reference: action names, member names and error codes must be identical.
 4. Add a test in `handlers/tests` for each action (happy path, error cases, edge conditions).
-5. Document the action in `docs/{{.Name}}/README.md` or an `api-reference.md`.
+5. Document the action in `docs/{{.Name}}/api-reference.md` and extend `examples/{{.Name}}/commands/quick-start.sh`.
+6. Add the change to `CHANGELOG.md`.

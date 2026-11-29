@@ -82,6 +82,26 @@ sqs:
 | **ssm** | Systems Manager | ssm-server | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service | sqs-server | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
 `)
+	write(filepath.Join("apps", "docker_compose", "openaws", "BUILD.bazel"), `docker_compose(
+    name = "stack",
+    images = [
+        "//apps/go/sqs/server:sqs_server_image_platform_transition_load_docker",
+        "//apps/go/ssm/server:ssm_server_image_platform_transition_load_docker",
+    ],
+)
+`)
+	compose := `x-openaws: &openaws
+  OPENAWS__TOKEN: tok
+
+services:
+  sqs:
+    image: sqs-server:latest
+
+volumes:
+  sqs-data:
+`
+	write(filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"), compose)
+	write(filepath.Join("examples", "openaws", "docker-compose.yml"), compose)
 	return dir
 }
 
@@ -144,10 +164,14 @@ func TestGenerate_RendersAllConventions(t *testing.T) {
 		filepath.Join("deploy", "helm", "dummy", "Chart.yaml"),
 		filepath.Join("deploy", "helm", "dummy", "values.yaml"),
 		filepath.Join("deploy", "helm", "dummy", "templates", "all.yaml"),
+		filepath.Join("deploy", "helm", "dummy", "templates", "NOTES.txt"),
 		filepath.Join("docs", "dummy", "README.md"),
 		filepath.Join("docs", "dummy", "configuration.md"),
 		filepath.Join("docs", "dummy", "AGENTS.md"),
 		filepath.Join("examples", "dummy", "README.md"),
+		filepath.Join("examples", "dummy", "docker-compose", "docker-compose.yml"),
+		filepath.Join("examples", "dummy", "kubernetes", "k8s.yaml"),
+		filepath.Join("examples", "dummy", "commands", "quick-start.sh"),
 	} {
 		require.Contains(t, files, want, "missing generated file %s", want)
 	}
@@ -162,7 +186,7 @@ func TestGenerate_RendersAllConventions(t *testing.T) {
 
 	// The generated server builds on the shared components instead of
 	// carrying its own copies.
-	for _, shared := range []string{"pkgs/v1/server/middleware", "pkgs/v1/server/health", "pkgs/v1/server/metrics", "pkgs/v1/common/credentials"} {
+	for _, shared := range []string{"pkgs/v1/server/middleware", "pkgs/v1/server/health", "pkgs/v1/server/metrics", "pkgs/v1/common/credentials", "pkgs/v1/common/kv/postgres"} {
 		require.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "main.go")])+string(files[filepath.Join("apps", "go", "dummy", "server", "auth_middleware.go")])+string(files[filepath.Join("apps", "go", "dummy", "server", "storage.go")]), shared)
 	}
 
@@ -172,6 +196,13 @@ func TestGenerate_RendersAllConventions(t *testing.T) {
 	assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel")]), `name = "dummy-server"`)
 	assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "BUILD.bazel")]), `name = "dummy_server_image"`)
 	assert.Contains(t, string(files[filepath.Join("deploy", "helm", "dummy", "Chart.yaml")]), "name: dummy")
+
+	// Every service has the same config sections as ssm/sqs/cloudwatch/tickets/flags.
+	for _, section := range []string{"requestLogging:", "rateLimit:", "auth:", "storageType:", "badgerPath:", "postgresDsn:"} {
+		assert.Contains(t, string(files[filepath.Join("apps", "go", "dummy", "server", "config.yaml")]), section)
+	}
+	assert.Contains(t, string(files[filepath.Join("examples", "dummy", "docker-compose", "docker-compose.yml")]), "${DUMMY_SERVER_SECRET:-")
+	assert.Contains(t, string(files[filepath.Join("deploy", "helm", "dummy", "templates", "NOTES.txt")]), "OpenDummy has been deployed!")
 }
 
 func TestGenerate_UnknownActionReturnsAWSError(t *testing.T) {
@@ -236,6 +267,23 @@ func TestRegistryEdits(t *testing.T) {
 
 	// README gains the table row.
 	assert.Contains(t, string(edits["README.md"]), "| **dummy** | AWS Dummy Service |")
+
+	// The local compose stack builds and runs the new image, registered with the console.
+	stack := string(edits[filepath.Join("apps", "docker_compose", "openaws", "BUILD.bazel")])
+	dummyImg := strings.Index(stack, "//apps/go/dummy/server:dummy_server_image_platform_transition_load_docker")
+	require.GreaterOrEqual(t, dummyImg, 0)
+	assert.Less(t, dummyImg, strings.Index(stack, "//apps/go/sqs/server:"))
+	for path, image := range map[string]string{
+		filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"): "image: dummy-server:latest",
+		filepath.Join("examples", "openaws", "docker-compose.yml"):               "image: ghcr.io/tguidoux/openaws/dummy-server:latest",
+	} {
+		compose := string(edits[path])
+		assert.Contains(t, compose, "\n  dummy:\n    "+image+"\n", path)
+		assert.Contains(t, compose, "DUMMY__SERVERSECRET", path)
+		assert.Contains(t, compose, "OPENAWS__CONSOLE__APIURL: http://dummy:9400", path)
+		assert.Less(t, strings.Index(compose, "  dummy:"), strings.Index(compose, "\nvolumes:"), path)
+		assert.True(t, strings.HasSuffix(compose, "  sqs-data:\n  dummy-data:\n"), path)
+	}
 }
 
 func TestValidateName(t *testing.T) {
@@ -259,6 +307,8 @@ func TestGenerate_RefusesOverwrite(t *testing.T) {
 
 func TestSortBazelLists_MatchesGazelleOrder(t *testing.T) {
 	in := []byte(`deps = [
+        "//pkgs/v1/common/kv/badger:go_default_library",
+        "//pkgs/v1/common/kv:go_default_library",
         "//pkgs/v1/zeta:go_default_library",
         "@org_x//:go_default_library",
         "//pkgs/v1/server/tls:go_default_library",
@@ -270,6 +320,8 @@ func TestSortBazelLists_MatchesGazelleOrder(t *testing.T) {
     ],`)
 	want := `deps = [
         ":local",
+        "//pkgs/v1/common/kv:go_default_library",
+        "//pkgs/v1/common/kv/badger:go_default_library",
         "//pkgs/v1/server/tls:go_default_library",
         "//pkgs/v1/zeta:go_default_library",
         "@org_x//:go_default_library",

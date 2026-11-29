@@ -3,12 +3,27 @@
 // and keep wire-protocol concerns in apps/go/{{.Name}}/server.
 package {{.Name}}
 
-// Engine is the domain engine of the {{.Title}} service. The scaffold ships
-// an empty placeholder; add state (stores, managers) as you implement real
-// AWS actions in the server's handlers package.
-type Engine struct{}
+import "github.com/tguidoux/openaws/pkgs/v1/common/kv"
 
-// New creates an Engine.
-func New() *Engine {
-	return &Engine{}
+// Options configures an Engine.
+type Options struct {
+	// Region is the AWS region used in ARNs.
+	Region string
+	// AccountID is the AWS account ID used in ARNs.
+	AccountID string
+}
+
+// Engine is the domain engine of the {{.Title}} service. It stores its state
+// in the shared transactional kv store (pkgs/v1/common/kv: memory, SQLite,
+// Badger or Postgres), like every openaws service. Add resources (buckets,
+// JSON records) as you implement real AWS actions in the server's handlers
+// package.
+type Engine struct {
+	store kv.Store
+	opts  Options
+}
+
+// New creates an Engine on store.
+func New(store kv.Store, opts Options) *Engine {
+	return &Engine{store: store, opts: opts}
 }

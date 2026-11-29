@@ -7,9 +7,12 @@ server:
   nodeAddress: "localhost:{{.Ports.API}}"
   region: "us-east-1"
   accountId: "123456789012"
-  # Credential store: "memory" or "sqlite" (sqlite needs persistence in Kubernetes).
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
   storageType: "memory"
   sqlitePath: "/tmp/{{.Name}}.db"
+  badgerPath: "/tmp/{{.Name}}-badger"
+  postgresDsn: ""
   # Server secret, injected as the {{.EnvPrefix}}__SERVERSECRET environment
   # variable by the Helm chart. Never commit real secrets to source control.
   serverSecret: "dev-only-not-for-production"

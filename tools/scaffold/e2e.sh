@@ -10,7 +10,7 @@
 #   4. deploy/helm/test.sh                                  (Helm charts)
 #   5. bazel run //:gazelle -- update -mode=diff            (BUILD files complete)
 #   6. bazel test + bazel build (binary and image) of the generated service
-#   7. boots the dummy server (Helm-rendered config) and checks health,
+#   7. boots the dummy server (Helm-rendered config, sqlite storage) and checks health,
 #      metrics, the UI pages, unsigned rejection and a SigV4-signed request
 #
 # Environment:
@@ -85,6 +85,14 @@ check_out=$(go run ./tools/services/check check)
 echo "$check_out"
 [[ "$check_out" == *"dummy"* ]] || fail "the scaffolded service is not registered in services.yaml"
 
+step "the dummy service is part of both compose stacks"
+grep -q "dummy_server_image_platform_transition_load_docker" apps/docker_compose/openaws/BUILD.bazel || fail "local compose stack does not build the dummy image"
+for f in apps/docker_compose/openaws/docker-compose.yml examples/openaws/docker-compose.yml examples/dummy/docker-compose/docker-compose.yml; do
+  grep -q "^  dummy:$" "$f" || fail "$f does not run the dummy service"
+done
+[[ -x examples/dummy/commands/quick-start.sh ]] || fail "examples/dummy/commands/quick-start.sh is not executable"
+echo "  ok"
+
 step "deploy/helm/test.sh"
 deploy/helm/test.sh
 
@@ -113,6 +121,7 @@ helm template t deploy/helm/dummy \
     --set 'config.auth.initialCredentials[0].accessKeyId=AKIAE2EDUMMY00000001' \
     --set 'config.auth.initialCredentials[0].secretAccessKey=e2e-dummy-secret' \
     --set 'config.openaws.token=e2e-openaws-token' \
+    --set config.dummy.storageType=sqlite --set "config.dummy.sqlitePath=$worktree/.e2e-dummy.db" \
     --show-only templates/all.yaml \
   | awk '/^kind: ConfigMap$/{f=1} f&&/^  config.yaml: \|$/{p=1;next} p&&/^---/{exit} p{sub(/^    /,"");print}' \
   > "$worktree/.e2e-config.yaml"

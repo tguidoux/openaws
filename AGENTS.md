@@ -68,21 +68,44 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
   `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
 
+## The service pattern (every service, enforced by `bazel run //tools/services:check`)
+
+New services must look exactly like the existing ones. **Always start from the scaffold** — it generates this
+pattern — and use the newest services (`tickets`, `flags`) as the reference for anything it does not cover.
+
+| Piece | Pattern |
+|-------|---------|
+| Server | `apps/go/<svc>/server/`: `main.go` (config → storage → credentials seeding → engine → middleware chain → `console.Setup` → `serverbase` API server + health/UI/metrics servers → graceful shutdown), `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go`, `handlers/`, `ui/`, optional `startup_*.go` seeding |
+| Config sections | `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging` (default on), `rateLimit` (default off), `auth` (default on, `initialCredentials`), `openaws` |
+| Storage | `<svc>.storageType`: `memory` \| `sqlite` \| `badger` \| `postgres` through `pkgs/v1/common/kv` + `pkgs/v1/common/credentials`, opened in `storage.go` (`openStorage`); the domain engine takes a `kv.Store` |
+| Domain | `pkgs/v1/<svc>`: `New(store kv.Store, opts Options) *Engine`; no HTTP or wire-format code |
+| Middleware | `RequestLogger` → SigV4 `Auth` → rate limiter (`pkgs/v1/server/middleware`), then `console.Setup` |
+| Helm | `deploy/helm/<svc>`: `Chart.yaml`, `values.yaml` (`config:` mirrors `config.yaml`), `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt`; dependency of the umbrella chart; listed in `deploy/helm/test.sh` |
+| Docs | `docs/<svc>/`: `README.md`, `configuration.md`, `AGENTS.md` (+ `api-reference.md` once actions exist) |
+| Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` |
+| Stacks | runs in `apps/docker_compose/openaws` (image in `BUILD.bazel` + service in `docker-compose.yml`) and `examples/openaws/docker-compose.yml`, registered with the console |
+| Registry | `services.yaml`, root `BUILD.bazel` `service_files`, README services table, `CHANGELOG.md` |
+
+When you change the pattern (a new shared config section, a new required file, ...), change it **everywhere in the
+same PR**: every existing service, the scaffold templates (`tools/scaffold/templates`), `tools/services/check.go`,
+this file, `.github/copilot-instructions.md` and `docs/adding-a-service.md`.
+
 ## Adding a new service
 
-Mirror an existing service, register it in `services.yaml`, and make `bazel run //tools/services:check` pass — or just generate everything with the scaffold:
+Generate it with the scaffold (do not copy a service by hand), then make `bazel run //tools/services:check`,
+`deploy/helm/test.sh` and `tools/scaffold/e2e.sh` pass:
 
 ```bash
 bazel run //tools/scaffold -- new <name> --title "OpenXYZ" --aws "AWS <Service>"
 ```
 
 See [docs/adding-a-service.md](docs/adding-a-service.md) for the full walkthrough:
-1. `apps/go/<svc>/server` (copy the structure of `apps/go/sqs/server`).
-2. Domain code in `pkgs/v1/<svc>/...`; reuse `pkgs/v1/common/*`.
-3. Helm chart `deploy/helm/<svc>` (copy `deploy/helm/sqs`: Chart.yaml + values.yaml `config:` + `templates/all.yaml`),
-   add it to `deploy/helm/openaws` and `deploy/helm/test.sh`; docs `docs/<svc>`, examples `examples/<svc>`.
-4. Add the service to `services.yaml` (ports, images) and to the `README.md` services table; release it with
-   `bazel run //tools/release -- --service <svc>`.
+1. The scaffold creates every piece of the pattern above and registers the service everywhere (registry, umbrella
+   chart, `deploy/helm/test.sh`, README, both compose stacks).
+2. Implement actions in `apps/go/<svc>/server/handlers` and the domain logic in `pkgs/v1/<svc>` (on the `kv.Store`);
+   reuse `pkgs/v1/common/*` and `pkgs/v1/server/*`.
+3. Write `docs/<svc>/api-reference.md`, fill `docs/<svc>/AGENTS.md` and the examples, add a `CHANGELOG.md` entry.
+4. Release it with `bazel run //tools/release -- --service <svc>` (or the Release workflow).
 
 ## Documentation Maintenance
 
@@ -90,6 +113,7 @@ See [docs/adding-a-service.md](docs/adding-a-service.md) for the full walkthroug
 |------|-------------|
 | `AGENTS.md`, `.github/copilot-instructions.md` | Monorepo layout, shared conventions, build system change |
 | `docs/adding-a-service.md` | Scaffold or service conventions change |
+| `tools/scaffold/templates`, `tools/services/check.go` | The service pattern changes (keep new services identical to existing ones) |
 | `docs/<svc>/AGENTS.md` | Service layout, patterns, common tasks change |
 | `docs/<svc>/*` | Service API, configuration, architecture, protocol change |
 | `README.md` | Services, features, quickstart change |

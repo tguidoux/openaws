@@ -123,7 +123,7 @@ Next steps:
   bazel test //apps/go/%[1]s/... //pkgs/v1/%[1]s/...   # run the generated tests
   bazel run //tools/services:check    # verify the conventions
   bazel run //apps/go/%[1]s/server:%[1]s-server         # start it (UI: /credentials to create access keys)
-  git add apps/go/%[1]s pkgs/v1/%[1]s deploy/helm/%[1]s docs/%[1]s examples/%[1]s services.yaml BUILD.bazel deploy/helm/openaws deploy/helm/test.sh README.md
+  git add apps/go/%[1]s pkgs/v1/%[1]s deploy/helm/%[1]s docs/%[1]s examples/%[1]s services.yaml BUILD.bazel deploy/helm/openaws deploy/helm/test.sh README.md apps/docker_compose/openaws examples/openaws
 `, opts.Name)
 	return nil
 }
@@ -340,7 +340,14 @@ func bazelLabelLess(a, b string) bool {
 	if ra, rb := rank(a), rank(b); ra != rb {
 		return ra < rb
 	}
-	return a < b
+	// Compare the package before the target, so "//x/kv:lib" sorts before
+	// "//x/kv/badger:lib" (as buildifier does).
+	pa, ta, _ := strings.Cut(a, ":")
+	pb, tb, _ := strings.Cut(b, ":")
+	if pa != pb {
+		return pa < pb
+	}
+	return ta < tb
 }
 
 // Destination maps a template file name to its output path. Template files

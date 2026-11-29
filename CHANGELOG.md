@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `tools/scaffold`: generated services now follow the full service pattern: storage on the shared kv store
+  (memory, SQLite, Badger, Postgres) with the domain engine on a `kv.Store`, sqlite + persistence in
+  `values.prod.yaml`, compose / Kubernetes / quick-start examples, and registration in the local compose stack
+  (`apps/docker_compose/openaws`) and `examples/openaws/docker-compose.yml`. Generated `.sh` files are executable.
+- `tools/services:check` also enforces the chart `NOTES.txt`, `docs/<svc>/AGENTS.md`, `examples/<svc>/README.md`,
+  the shared config sections (`requestLogging`, `rateLimit`, `auth`, ..., `<svc>.storageType`) in `config.yaml` and
+  the chart values, and that every service runs in both compose stacks.
+- `AGENTS.md`, `.github/copilot-instructions.md` and `docs/adding-a-service.md` describe the service pattern and
+  require changing it everywhere at once.
+
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 
 Charts: `ssm` 0.2.1, `sqs` 0.2.2, `console` 0.2.1, `cloudwatch` 0.1.0, `tickets` 0.1.0, `flags` 0.1.0,

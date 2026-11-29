@@ -3,6 +3,7 @@ package tests
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -67,6 +68,48 @@ func TestCheck_ReportsMissingService(t *testing.T) {
 	problems := services.Check(root, r, services.RegistryFile)
 	assert.NotEmpty(t, problems)
 	assert.Contains(t, problems[0], "foo:")
+}
+
+// TestCheck_ReportsMissingSharedPattern copies a real service into a temporary
+// repository and removes pieces every service must have.
+func TestCheck_ReportsMissingSharedPattern(t *testing.T) {
+	src := repoRoot(t)
+	root := t.TempDir()
+	copyFile := func(rel string) {
+		data, err := os.ReadFile(filepath.Join(src, rel))
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, rel), data, 0o644))
+	}
+	for _, rel := range []string{
+		services.RegistryFile,
+		"apps/go/sqs/server/BUILD.bazel", "apps/go/sqs/server/main.go", "apps/go/sqs/server/config.yaml",
+		"deploy/helm/sqs/Chart.yaml", "deploy/helm/sqs/values.yaml", "deploy/helm/sqs/templates/all.yaml",
+		"deploy/helm/openaws/Chart.yaml", "docs/sqs/README.md", "docs/sqs/configuration.md",
+		"apps/docker_compose/openaws/BUILD.bazel",
+	} {
+		copyFile(rel)
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/docker_compose/openaws/docker-compose.yml"), []byte("services:\n  console: {}\n"), 0o644))
+	cfg, err := os.ReadFile(filepath.Join(root, "apps/go/sqs/server/config.yaml"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/go/sqs/server/config.yaml"),
+		[]byte(strings.Replace(string(cfg), "rateLimit:", "rateLimitOff:", 1)), 0o644))
+
+	full, err := services.Load(filepath.Join(root, services.RegistryFile))
+	require.NoError(t, err)
+	sqs, err := full.Get("sqs")
+	require.NoError(t, err)
+	problems := strings.Join(services.Check(root, &services.Registry{Services: []services.Service{sqs}}, services.RegistryFile), "\n")
+	for _, want := range []string{
+		"missing deploy/helm/sqs/templates/NOTES.txt",
+		"missing docs/sqs/AGENTS.md",
+		"missing examples/sqs/README.md",
+		"server config.yaml has no rateLimit section",
+		"apps/docker_compose/openaws/docker-compose.yml must run the sqs service",
+	} {
+		assert.Contains(t, problems, want)
+	}
 }
 
 func repoRoot(t *testing.T) string {
