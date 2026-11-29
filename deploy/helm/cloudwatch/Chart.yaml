@@ -1,0 +1,24 @@
+apiVersion: v2
+name: cloudwatch
+description: OpenCloudWatch - a self-hosted AWS CloudWatch Metrics-compatible server with Datadog, OpenTelemetry (OTLP), Prometheus remote_write and StatsD intake
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+keywords:
+  - cloudwatch
+  - aws
+  - metrics
+  - datadog
+  - opentelemetry
+  - prometheus
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+annotations:
+  category: DeveloperTools
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

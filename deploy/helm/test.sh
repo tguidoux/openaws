@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICES=(ssm sqs flags)
+SERVICES=(ssm sqs cloudwatch tickets flags)
 fail() { echo "❌ $*" >&2; exit 1; }
 expect_kinds() { # <rendered> <kind>...
   local out=$1; shift
@@ -31,6 +31,13 @@ for s in "${SERVICES[@]}"; do
   if helm template t "$s" >/dev/null 2>&1; then fail "$s: rendering without a secret must fail"; fi
 done
 
+echo "▶ cloudwatch extra listener ports"
+out=$(helm template t cloudwatch --set secret.serverSecret=x)
+grep -q "name: otlp-grpc" <<<"$out" || fail "cloudwatch: OTLP gRPC port not exposed"
+grep -B1 -A2 "name: statsd" <<<"$out" | grep -q "protocol: UDP" || fail "cloudwatch: StatsD UDP port not exposed"
+out=$(helm template t sqs --set secret.serverSecret=x)
+grep -q "protocol: UDP" <<<"$out" && fail "sqs: extraPorts must default to none"
+
 echo "▶ ssm agent DaemonSet"
 expect_kinds "$(helm template t ssm --set secret.serverSecret=x --set agent.enabled=true --set agent.activationSecret=a)" DaemonSet
 
@@ -41,6 +48,9 @@ grep -q "name: t-ssm$" <<<"$out" || fail "umbrella: ssm not rendered"
 grep -q "name: t-sqs$" <<<"$out" || fail "umbrella: sqs not rendered"
 out=$(helm template t openaws --set sqs.enabled=true --set sqs.secret.serverSecret=x)
 grep -q "name: t-ssm$" <<<"$out" && fail "umbrella: ssm rendered although disabled"
+grep -q "name: t-cloudwatch$" <<<"$out" && fail "umbrella: cloudwatch rendered although disabled"
+out=$(helm template t openaws --set cloudwatch.enabled=true --set cloudwatch.secret.serverSecret=x)
+grep -q "name: t-cloudwatch$" <<<"$out" || fail "umbrella: cloudwatch not rendered"
 
 echo "▶ console"
 helm lint console --set openaws.token.value=x >/dev/null

@@ -33,6 +33,7 @@ Every service chart has the same values layout:
 | `autoscaling`, `podDisruptionBudget`, `networkPolicy`, `serviceMonitor` | Optional resources |
 | `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, probes, `podSecurityContext`, `securityContext` | Pod settings |
 | `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` | Escape hatches. Any config value can also be overridden with a `SECTION__KEY` env var |
+| `extraPorts` | Additional container + Service ports (`name`, `port`, `protocol`, optional `containerPort`, `service: false` for pod-only), e.g. cloudwatch's OTLP/gRPC 4317/TCP and DogStatsD 8125/UDP |
 
 Container ports come from `config.server.port`, `config.ui.port`, `config.metrics.port` and `config.health.port`.
 The config is mounted at `/etc/openaws/config.yaml`, and `CONFIG_PATH` points to it.

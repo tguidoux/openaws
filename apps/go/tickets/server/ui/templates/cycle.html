@@ -1,0 +1,26 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$v := .Data}}{{$c := $v.Cycle}}
+<header class="ot-header">
+    <nav class="ot-crumbs">{{with $v.Team}}<a href="{{$app.Base}}/team/{{.Key}}/cycles">{{.Name}} cycles</a> ›{{end}} <span>Cycle {{$c.Number}}{{with $c.Name}} · {{.}}{{end}}</span></nav>
+    <div class="ot-header-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">+ New issue</button>
+        <form method="POST" action="{{$app.Base}}/cycle/{{$c.CycleId}}/delete" class="inline" data-confirm="Delete this cycle? Its issues are kept."><button class="btn btn-sm btn-danger">Delete</button></form>
+    </div>
+</header>
+<div class="ot-project-head">
+    <div class="ot-project-summary">
+        <div><span class="ot-pill ot-pill-{{lower $c.Status}}">{{title $c.Status}}</span> <span class="muted">{{fmtDay $c.StartsAt}} → {{fmtDay $c.EndsAt}}</span></div>
+        {{with $c.Description}}<p>{{.}}</p>{{end}}
+        <div class="ot-project-progress">{{template "progress" $c.Progress}}
+            <span class="small muted">{{$c.Progress.Completed}} / {{$c.Progress.Total}} done · {{$c.Progress.Started}} in progress · scope {{$c.Progress.Scope}} pts ({{$c.Progress.ScopeDone}} done)</span></div>
+    </div>
+    {{if not $c.CompletedAt}}
+    <form method="POST" action="{{$app.Base}}/cycle/{{$c.CycleId}}/complete" class="card ot-complete-form" data-confirm="Complete this cycle?">
+        <label for="rollover">Move unfinished issues to</label>
+        <select id="rollover" name="RolloverCycleId"><option value="">No cycle</option>{{range $v.Next}}<option value="{{.CycleId}}">Cycle {{.Number}}{{with .Name}} · {{.}}{{end}}</option>{{end}}</select>
+        <button class="btn btn-primary btn-sm">Complete cycle</button>
+    </form>
+    {{end}}
+</div>
+{{template "issuesBody" (dict "App" $app "View" $v.Issues)}}
+{{template "appEnd" .}}{{end}}

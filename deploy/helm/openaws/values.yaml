@@ -48,6 +48,18 @@ sqs:
   secret:
     serverSecret: ""
 
+cloudwatch:
+  # -- Install the cloudwatch service
+  enabled: false
+  secret:
+    serverSecret: ""
+
+tickets:
+  # -- Install the tickets service
+  enabled: false
+  secret:
+    serverSecret: ""
+
 flags:
   # -- Install the flags service
   enabled: false

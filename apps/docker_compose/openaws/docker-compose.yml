@@ -1,4 +1,4 @@
-# openaws stack built from this repository (console + sqs + ssm + flags).
+# openaws stack built from this repository (console + sqs + ssm + cloudwatch + tickets + flags).
 #
 #   bazel run //apps/docker_compose/openaws:stack.up     # build images, load them, start (foreground)
 #   bazel run //apps/docker_compose/openaws:stack.stop   # stop
@@ -58,6 +58,39 @@ services:
     volumes:
       - ssm-data:/data
 
+  cloudwatch:
+    image: cloudwatch-server:latest
+    ports:
+      - "9340:9340"     # CloudWatch API, Datadog, OTLP/HTTP, remote_write, Prometheus query API
+      - "9341:9341"     # UI
+      - "4317:4317"     # OTLP/gRPC
+      - "8125:8125/udp" # DogStatsD
+    environment:
+      <<: *openaws
+      CLOUDWATCH__NODEADDRESS: localhost:9340
+      CLOUDWATCH__SERVERSECRET: dev-only-cloudwatch-secret
+      CLOUDWATCH__SQLITEPATH: /data/cloudwatch.db
+      OPENAWS__CONSOLE__APIURL: http://cloudwatch:9340
+      OPENAWS__CONSOLE__UIURL: http://cloudwatch:9341
+    volumes:
+      - cloudwatch-data:/data
+
+  tickets:
+    image: tickets-server:latest
+    ports:
+      - "9350:9350"
+      - "9351:9351"
+    environment:
+      <<: *openaws
+      TICKETS__NODEADDRESS: localhost:9350
+      TICKETS__SERVERSECRET: dev-only-tickets-secret
+      TICKETS__STORAGETYPE: sqlite
+      TICKETS__SQLITEPATH: /data/tickets.db
+      OPENAWS__CONSOLE__APIURL: http://tickets:9350
+      OPENAWS__CONSOLE__UIURL: http://tickets:9351
+    volumes:
+      - tickets-data:/data
+
   flags:
     image: flags-server:latest
     ports:
@@ -78,4 +111,6 @@ volumes:
   console-data:
   sqs-data:
   ssm-data:
+  cloudwatch-data:
+  tickets-data:
   flags-data:

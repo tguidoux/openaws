@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["server.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/statsdudp",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/cloudwatch/server/intake:go_default_library",
+        "//apps/go/cloudwatch/server/metrics:go_default_library",
+        "//pkgs/v1/cloudwatch/ingest/statsd:go_default_library",
+    ],
+)

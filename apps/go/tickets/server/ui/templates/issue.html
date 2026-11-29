@@ -1,0 +1,137 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$v := .Data}}{{$is := $v.Issue}}
+<header class="ot-header">
+    <nav class="ot-crumbs">
+        {{if $v.Team}}<a href="{{$app.Base}}/issues?team={{$v.Team.Key}}">{{$v.Team.Name}}</a> ›{{end}}
+        {{if $v.Parent}}<a href="{{$app.Base}}/issue/{{$v.Parent.Identifier}}">{{$v.Parent.Identifier}}</a> ›{{end}}
+        <span>{{$is.Identifier}}</span>
+    </nav>
+    <div class="ot-header-actions">
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-text="{{$is.Arn}}" title="Copy ARN">Copy ARN</button>
+        {{if $is.ArchivedAt}}
+        <form method="POST" action="{{$v.Path}}/unarchive" class="inline"><button class="btn btn-sm btn-secondary">Restore</button></form>
+        {{else}}
+        <form method="POST" action="{{$v.Path}}/archive" class="inline"><button class="btn btn-sm btn-secondary">Archive</button></form>
+        {{end}}
+        <form method="POST" action="{{$v.Path}}/delete" class="inline" data-confirm="Delete {{$is.Identifier}} permanently? Comments and history are deleted too."><button class="btn btn-sm btn-danger">Delete</button></form>
+    </div>
+</header>
+{{if $is.ArchivedAt}}<div class="alert alert-error">This issue was archived {{ago $is.ArchivedAt}}.</div>{{end}}
+<div class="ot-issue">
+    <article class="ot-issue-main">
+        <form method="POST" action="{{$v.Path}}/update" class="ot-issue-edit" data-inline-edit>
+            <input type="text" name="Title" value="{{$is.Title}}" class="ot-issue-title" required maxlength="512" aria-label="Title">
+            <textarea name="Description" class="ot-issue-desc" rows="6" placeholder="Add a description… (Markdown)" aria-label="Description">{{$is.Description}}</textarea>
+            <div class="ot-save-row"><button type="submit" class="btn btn-sm btn-primary">Save</button><span class="muted small" data-save-status></span></div>
+        </form>
+
+        <section class="ot-section">
+            <div class="ot-section-head"><h3>Sub-issues</h3>{{if $v.Children}}<span class="ot-count">{{len $v.Children}}</span>{{end}}
+                <button type="button" class="btn btn-sm btn-secondary" data-open-dialog="new-issue">+ Add sub-issue</button></div>
+            {{if $v.Children}}<div class="ot-list ot-list-flat">{{range $v.Children}}{{template "issueRow" (dict "App" $app "Issue" .)}}{{end}}</div>{{end}}
+        </section>
+
+        <section class="ot-section">
+            <div class="ot-section-head"><h3>Relations</h3></div>
+            {{range $v.Relations}}
+            <div class="ot-relation">
+                <span class="ot-rel-type">{{relationName .Type}}</span>
+                {{with .Related}}<a href="{{$app.Base}}/issue/{{.Identifier}}">{{stateIcon (index $app.StateByID .StateId)}} <span class="ot-row-id">{{.Identifier}}</span> {{.Title}}</a>{{end}}
+                <form method="POST" action="{{$v.Path}}/relations/{{.RelationId}}/delete" class="inline"><button class="btn btn-icon btn-sm" title="Remove relation" aria-label="Remove relation">✕</button></form>
+            </div>
+            {{end}}
+            <form method="POST" action="{{$v.Path}}/relations" class="inline-form ot-rel-form">
+                <select name="Type" class="input-sm" aria-label="Relation type">
+                    <option value="BLOCKS">Blocks</option><option value="BLOCKED_BY">Blocked by</option>
+                    <option value="RELATED" selected>Related to</option><option value="DUPLICATE">Duplicate of</option>
+                </select>
+                <input name="RelatedIssueId" class="input-sm" placeholder="ENG-42" required aria-label="Related issue">
+                <button class="btn btn-sm btn-secondary">Add</button>
+            </form>
+        </section>
+
+        <section class="ot-section" id="comments">
+            <div class="ot-section-head"><h3>Activity</h3></div>
+            <ol class="ot-timeline">
+                {{range $v.Timeline}}
+                {{if .Event}}{{with .Event}}
+                <li class="ot-event">
+                    <span class="ot-event-dot"></span>
+                    <span><strong>{{with index $app.MemberByID .ActorId}}{{.DisplayName}}{{else}}Account{{end}}</strong> {{$app.EventText .}}</span>
+                    <span class="muted small">· {{ago .CreatedAt}}</span>
+                </li>
+                {{end}}{{else}}{{with .Comment}}{{$c := .}}
+                <li class="ot-comment">
+                    <div class="ot-comment-head">
+                        {{template "avatar" (index $app.MemberByID .AuthorId)}}
+                        <strong>{{with index $app.MemberByID .AuthorId}}{{.DisplayName}}{{else}}Account{{end}}</strong>
+                        <span class="muted small">{{ago .CreatedAt}}{{if .EditedAt}} (edited){{end}}</span>
+                        <form method="POST" action="{{$v.Path}}/comments/{{.CommentId}}/delete" class="inline ot-comment-del" data-confirm="Delete this comment and its replies?"><button class="btn btn-icon btn-sm" aria-label="Delete comment">✕</button></form>
+                    </div>
+                    <div class="ot-comment-body">{{.Body}}</div>
+                    {{range index $v.Replies .CommentId}}
+                    <div class="ot-reply">
+                        <div class="ot-comment-head">{{template "avatar" (index $app.MemberByID .AuthorId)}}<strong>{{with index $app.MemberByID .AuthorId}}{{.DisplayName}}{{else}}Account{{end}}</strong><span class="muted small">{{ago .CreatedAt}}</span></div>
+                        <div class="ot-comment-body">{{.Body}}</div>
+                    </div>
+                    {{end}}
+                    <details class="ot-reply-form"><summary class="muted small">Reply</summary>
+                        <form method="POST" action="{{$v.Path}}/comments"><input type="hidden" name="ParentId" value="{{.CommentId}}">
+                            <textarea name="Body" rows="2" required placeholder="Leave a reply…"></textarea><button class="btn btn-sm btn-primary">Reply</button></form>
+                    </details>
+                </li>
+                {{end}}{{end}}
+                {{end}}
+            </ol>
+            <form method="POST" action="{{$v.Path}}/comments" class="ot-comment-form">
+                <textarea name="Body" rows="3" required placeholder="Leave a comment… (Markdown)" aria-label="Comment"></textarea>
+                <button type="submit" class="btn btn-primary btn-sm">Comment</button>
+            </form>
+        </section>
+    </article>
+
+    <aside class="ot-props">
+        <form method="POST" action="{{$v.Path}}/update" data-autosave>
+            <div class="ot-prop"><label>Status</label>
+                <select name="StateId" data-autosubmit>{{range index $app.StatesByTeam $is.TeamId}}<option value="{{.StateId}}"{{if eq .StateId $is.StateId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        </form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Priority</label>
+            <select name="Priority" data-autosubmit>{{range priorities}}<option value="{{.}}"{{if eq . $is.Priority}} selected{{end}}>{{priorityLabel .}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Assignee</label>
+            <select name="AssigneeId" data-autosubmit><option value="">Unassigned</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}"{{if eq .MemberId $is.AssigneeId}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Labels</label>
+            <input type="hidden" name="LabelsSubmitted" value="1">
+            <details class="ot-chip-details ot-prop-details"><summary>{{if $is.LabelIds}}{{template "labelChips" (dict "App" $app "Issue" $is)}}{{else}}<span class="muted">Add labels</span>{{end}}</summary>
+                <div class="ot-menu">{{range $app.TeamLabels $is.TeamId}}<label class="ot-menu-item"><input type="checkbox" name="LabelIds" value="{{.LabelId}}"{{if has $is.LabelIds .LabelId}} checked{{end}}><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}</label>{{else}}<span class="ot-menu-item muted">No labels — create them in Settings</span>{{end}}
+                <button class="btn btn-sm btn-primary">Apply</button></div>
+            </details></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Project</label>
+            <select name="ProjectId" data-autosubmit><option value="">No project</option>{{range $app.Projects}}<option value="{{.ProjectId}}"{{if eq .ProjectId $is.ProjectId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
+        {{if $v.Milestones}}
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Milestone</label>
+            <select name="MilestoneId" data-autosubmit><option value="">No milestone</option>{{range $v.Milestones}}<option value="{{.MilestoneId}}"{{if eq .MilestoneId $is.MilestoneId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
+        {{end}}
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Cycle</label>
+            <select name="CycleId" data-autosubmit><option value="">No cycle</option>
+                {{if and $v.Cycle $v.Cycle.CompletedAt}}<option value="{{$v.Cycle.CycleId}}" selected>Cycle {{$v.Cycle.Number}} (completed)</option>{{end}}
+                {{range $v.Cycles}}<option value="{{.CycleId}}"{{if eq .CycleId $is.CycleId}} selected{{end}}>Cycle {{.Number}}{{with .Name}} · {{.}}{{end}} ({{title .Status}})</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Estimate</label>
+            <input type="number" name="Estimate" min="0" max="1000" value="{{estimate $is.Estimate}}" data-autosubmit-change placeholder="—"></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Due date</label>
+            <input type="date" name="DueDate" value="{{$is.DueDate}}" data-autosubmit-change></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Parent</label>
+            <input type="text" name="ParentId" value="{{with $v.Parent}}{{.Identifier}}{{end}}" placeholder="ENG-12" data-autosubmit-change></div></form>
+        <form method="POST" action="{{$v.Path}}/update" data-confirm="Move this issue to another team? It gets a new identifier."><div class="ot-prop"><label>Team</label>
+            <select name="TeamId" data-autosubmit>{{range $app.Teams}}<option value="{{.TeamId}}"{{if eq .TeamId $is.TeamId}} selected{{end}}>{{.Key}} · {{.Name}}</option>{{end}}</select></div></form>
+        <dl class="ot-meta">
+            <dt>Created</dt><dd>{{ago $is.CreatedAt}}{{with index $app.MemberByID $is.CreatorId}} by {{.DisplayName}}{{end}}</dd>
+            <dt>Updated</dt><dd>{{ago $is.UpdatedAt}}</dd>
+            {{if $is.StartedAt}}<dt>Started</dt><dd>{{ago $is.StartedAt}}</dd>{{end}}
+            {{if $is.CompletedAt}}<dt>Completed</dt><dd>{{ago $is.CompletedAt}}</dd>{{end}}
+            {{if $is.CanceledAt}}<dt>Canceled</dt><dd>{{ago $is.CanceledAt}}</dd>{{end}}
+            {{if $v.Tags}}<dt>Tags</dt><dd>{{range $v.Tags}}<code class="ot-tag">{{.Key}}={{.Value}}</code> {{end}}</dd>{{end}}
+            <dt>ARN</dt><dd class="mono small ot-arn">{{$is.Arn}}</dd>
+        </dl>
+    </aside>
+</div>
+{{template "appEnd" .}}{{end}}

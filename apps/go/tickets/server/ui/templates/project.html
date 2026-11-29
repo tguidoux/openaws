@@ -1,0 +1,60 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$p := .Data.Project}}{{$base := printf "%s/project/%s" $app.Base $p.ProjectId}}
+<header class="ot-header">
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/projects">Projects</a> › <span>{{$p.Name}}</span></nav>
+    <div class="ot-header-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">+ New issue</button>
+        <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete project {{$p.Name}}? Its issues are kept."><button class="btn btn-sm btn-danger">Delete</button></form>
+    </div>
+</header>
+<div class="ot-project-head">
+    <div class="ot-project-summary">
+        <form method="POST" action="{{$base}}/update" class="ot-issue-edit">
+            <input type="text" name="Name" value="{{$p.Name}}" class="ot-issue-title" required aria-label="Project name">
+            <textarea name="Description" class="ot-issue-desc" rows="3" placeholder="Add a project description…" aria-label="Description">{{$p.Description}}</textarea>
+            <div class="ot-save-row"><button class="btn btn-sm btn-primary">Save</button></div>
+        </form>
+        <div class="ot-project-progress">
+            {{template "progress" $p.Progress}}
+            <span class="small muted">{{$p.Progress.Completed}} / {{$p.Progress.Total}} issues done · {{pct $p.Progress}}% · scope {{$p.Progress.Scope}} pts</span>
+        </div>
+    </div>
+    <form method="POST" action="{{$base}}/update" class="ot-props ot-props-inline">
+        <div class="ot-prop"><label>Status</label><select name="State" data-autosubmit>{{range projectStates}}<option value="{{.}}"{{if eq . $p.State}} selected{{end}}>{{projectStateName .}}</option>{{end}}</select></div>
+    </form>
+    <form method="POST" action="{{$base}}/update" class="ot-props ot-props-inline">
+        <div class="ot-prop"><label>Lead</label><select name="LeadId" data-autosubmit><option value="">No lead</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}"{{if eq .MemberId $p.LeadId}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></div>
+    </form>
+    <form method="POST" action="{{$base}}/update" class="ot-props ot-props-inline">
+        <div class="ot-prop"><label>Start</label><input type="date" name="StartDate" value="{{$p.StartDate}}" data-autosubmit-change></div>
+    </form>
+    <form method="POST" action="{{$base}}/update" class="ot-props ot-props-inline">
+        <div class="ot-prop"><label>Target</label><input type="date" name="TargetDate" value="{{$p.TargetDate}}" data-autosubmit-change></div>
+    </form>
+</div>
+
+<section class="ot-section">
+    <div class="ot-section-head"><h3>Milestones</h3></div>
+    <div class="ot-milestones">
+        {{range .Data.Milestones}}
+        <div class="ot-milestone">
+            <span class="ot-milestone-icon">◇</span>
+            <strong>{{.Name}}</strong>
+            {{if .TargetDate}}<span class="muted small">{{fmtDate .TargetDate}}</span>{{end}}
+            <span class="small muted">{{.Completed}}/{{.Total}}</span>
+            <form method="POST" action="{{$base}}/milestones/{{.MilestoneId}}/delete" class="inline"><button class="btn btn-icon btn-sm" aria-label="Delete milestone">✕</button></form>
+        </div>
+        {{end}}
+        <form method="POST" action="{{$base}}/milestones" class="inline-form">
+            <input name="Name" class="input-sm" placeholder="New milestone" required aria-label="Milestone name">
+            <input type="date" name="TargetDate" class="input-sm" aria-label="Target date">
+            <button class="btn btn-sm btn-secondary">Add</button>
+        </form>
+    </div>
+</section>
+
+<section class="ot-section">
+    <div class="ot-section-head"><h3>Issues</h3></div>
+    {{template "issuesBody" (dict "App" $app "View" .Data.Issues)}}
+</section>
+{{template "appEnd" .}}{{end}}

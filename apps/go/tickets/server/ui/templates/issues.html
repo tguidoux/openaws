@@ -1,0 +1,14 @@
+{{define "content"}}{{template "appStart" .}}
+{{$v := .Data}}
+<header class="ot-header">
+    <div class="ot-header-title">
+        {{if $v.Team}}<span class="ot-team-key">{{$v.Team.Key}}</span>{{end}}
+        <h1>{{$v.Title}}</h1>
+        <span class="ot-count">{{$v.Total}}</span>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-issue">+ New issue</button>
+</header>
+{{if and $v.Mine (not .App.Actor)}}<div class="alert alert-error">Pick who you are at the bottom of the sidebar to see your issues.</div>{{end}}
+{{if not .App.Teams}}<div class="ot-empty"><p>This workspace has no team yet.</p><a href="{{.App.Base}}/settings#teams" class="btn btn-primary">Create a team</a></div>
+{{else}}{{template "issuesBody" (dict "App" .App "View" $v)}}{{end}}
+{{template "appEnd" .}}{{end}}

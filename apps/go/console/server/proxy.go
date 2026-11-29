@@ -47,7 +47,9 @@ func newServiceProxy(name string, target *url.URL, bar func(r *http.Request) str
 				pr.Out.Header.Set("Referer", target.Scheme+"://"+target.Host+"/")
 			}
 			// Never forward the console session or credentials to services.
-			pr.Out.Header.Del("Cookie")
+			// Cookies the service UI set (scoped to its prefix, see
+			// scopeSetCookies) are forwarded.
+			forwardServiceCookies(pr.In, pr.Out)
 			pr.Out.Header.Del("Authorization")
 			// Ask for an uncompressed body so HTML can be rewritten.
 			pr.Out.Header.Del("Accept-Encoding")
@@ -57,9 +59,7 @@ func newServiceProxy(name string, target *url.URL, bar func(r *http.Request) str
 			if loc := resp.Header.Get("Location"); loc != "" {
 				resp.Header.Set("Location", rewriteLocation(loc, base, target))
 			}
-			// Service UIs forbid framing; the console does not frame them, and
-			// its own headers apply to the proxied pages.
-			resp.Header.Del("Set-Cookie")
+			scopeSetCookies(resp, base)
 			if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 				return nil
 			}
@@ -119,6 +119,40 @@ func rewriteHTML(body []byte, base, bar string) []byte {
 		}
 	}
 	return out
+}
+
+// forwardServiceCookies copies the request cookies to the service request,
+// except the console session. Service cookies are path-scoped to the
+// service prefix by scopeSetCookies, so a service only receives its own.
+func forwardServiceCookies(in, out *http.Request) {
+	out.Header.Del("Cookie")
+	for _, c := range in.Cookies() {
+		if c.Name == sessionCookie {
+			continue
+		}
+		out.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
+	}
+}
+
+// scopeSetCookies rewrites the cookies a service UI sets so they live under
+// the service prefix of the console origin: Path is prefixed with base and
+// Domain is dropped. Cookies that would clobber the console session are
+// discarded.
+func scopeSetCookies(resp *http.Response, base string) {
+	cookies := resp.Cookies()
+	resp.Header.Del("Set-Cookie")
+	for _, c := range cookies {
+		if c.Name == sessionCookie {
+			continue
+		}
+		path := c.Path
+		if !strings.HasPrefix(path, "/") {
+			path = "/"
+		}
+		c.Path = singleJoin(base, path)
+		c.Domain = ""
+		resp.Header.Add("Set-Cookie", c.String())
+	}
 }
 
 func insertAt(b []byte, i int, ins []byte) []byte {

@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_test")
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["ui_test.go"],
+    deps = [
+        "//apps/go/tickets/server/ui:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/tickets:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

@@ -16,6 +16,8 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+| **cloudwatch** | CloudWatch Metrics (PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics) plus Datadog, OpenTelemetry (OTLP HTTP/gRPC), Prometheus remote_write and StatsD intakes and a Prometheus query API for Grafana | `cloudwatch-server` · `ghcr.io/tguidoux/openaws/cloudwatch-server` | 9340 / 9341 / 9342 (+ OTLP/gRPC 4317, StatsD 8125/udp) | [docs/cloudwatch](docs/cloudwatch/README.md) |
+| **tickets** | OpenTickets: Linear-style issue tracking (workspaces, teams, issues, projects, cycles, webhooks) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9350 / 9351 / 9352 | [docs/tickets](docs/tickets/README.md) |
 | **flags** | AppConfig + AppConfigData feature flags, with GrowthBook-style targeting rules, rollouts and experiments (OpenFlags) | `flags-server` · `ghcr.io/tguidoux/openaws/flags-server` | 9370 / 9371 / 9372 | [docs/flags](docs/flags/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
@@ -37,12 +39,14 @@ git clone https://github.com/tguidoux/openaws.git && cd openaws
 
 bazel run //apps/go/ssm/server:ssm-server   # SSM on :9330
 bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
+bazel run //apps/go/cloudwatch/server:cloudwatch-server   # CloudWatch + Datadog/OTLP/Prometheus/StatsD on :9340
 bazel run //apps/go/flags/server:flags-server   # OpenFlags (AppConfig) on :9370, UI on :9371
 ```
 
 ```bash
 export AWS_DEFAULT_REGION=us-east-1 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
 aws --endpoint-url http://localhost:9324 sqs create-queue --queue-name demo
+aws --endpoint-url http://localhost:9340 cloudwatch put-metric-data --namespace demo --metric-name hits --value 1
 aws --endpoint-url http://localhost:9330 ssm put-parameter --name /demo --value hello --type String
 ```
 
@@ -60,11 +64,11 @@ Every service is deployed the same way:
 | Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
 | Helm + console | add `--set global.openaws.token.value=$(openssl rand -hex 32) --set console.enabled=true --set global.openaws.consoleEnabled=true`: every enabled service registers with the console |
 | Compose + console | `OPENAWS_TOKEN=$(openssl rand -hex 32) docker compose -f examples/openaws/docker-compose.yml up` |
-| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs and ssm images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
+| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs, ssm, cloudwatch and tickets images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
 
 Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
 `secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
-[examples/ssm](examples/ssm/README.md) and [examples/sqs](examples/sqs/README.md).
+[examples/ssm](examples/ssm/README.md), [examples/sqs](examples/sqs/README.md) and [examples/tickets](examples/tickets/README.md).
 
 ## Repository layout
 
@@ -84,7 +88,7 @@ docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ## Development
 
 ```bash
-bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm from local code (http://localhost:9320)
+bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm + cloudwatch + tickets from local code (http://localhost:9320)
 bazel run //apps/docker_compose/openaws:stack.down  # tear it down
 bazel build //...        # build everything
 bazel test //...         # all tests (nogo static analysis runs automatically)

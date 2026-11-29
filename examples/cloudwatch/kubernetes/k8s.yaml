@@ -1,0 +1,90 @@
+# OpenCloudWatch on Kubernetes (plain manifests; prefer the Helm chart in
+# deploy/helm/cloudwatch for real deployments).
+#
+#   kubectl create secret generic opencloudwatch --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/cloudwatch/kubernetes/k8s.yaml
+#
+# Exposes the API (CloudWatch, Datadog, OTLP/HTTP, remote_write, PromQL) on
+# 9340, OTLP/gRPC on 4317 and DogStatsD on 8125/UDP. Data lives in a PVC (sqlite).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opencloudwatch
+data:
+  config.yaml: |
+    server: { host: "0.0.0.0", port: 9340 }
+    cloudwatch:
+      nodeAddress: "opencloudwatch:9340"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/cloudwatch.db"
+    log: { level: "info" }
+    health: { port: 8001 }
+    ui: { enabled: true, port: 9341 }
+    metrics: { enabled: true, port: 9342 }
+    environment: "prod"
+    auth: { enabled: true }
+    intake:
+      datadog: { enabled: true }
+      otlp: { enabled: true, grpc: { enabled: true, port: 4317 } }
+      remoteWrite: { enabled: true }
+      statsd: { enabled: true, port: 8125 }
+    prometheus: { enabled: true }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencloudwatch
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencloudwatch
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: opencloudwatch } }
+  template:
+    metadata:
+      labels: { app: opencloudwatch }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532 }
+      containers:
+        - name: opencloudwatch
+          image: ghcr.io/tguidoux/openaws/cloudwatch-server:latest
+          env:
+            - { name: CONFIG_PATH, value: /etc/opencloudwatch/config.yaml }
+            - name: CLOUDWATCH__SERVERSECRET
+              valueFrom: { secretKeyRef: { name: opencloudwatch, key: serverSecret } }
+          ports:
+            - { name: api, containerPort: 9340 }
+            - { name: ui, containerPort: 9341 }
+            - { name: metrics, containerPort: 9342 }
+            - { name: health, containerPort: 8001 }
+            - { name: otlp-grpc, containerPort: 4317 }
+            - { name: statsd, containerPort: 8125, protocol: UDP }
+          readinessProbe: { httpGet: { path: /health, port: health } }
+          livenessProbe: { httpGet: { path: /health, port: health }, initialDelaySeconds: 15 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/opencloudwatch, readOnly: true }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: config, configMap: { name: opencloudwatch } }
+        - { name: data, persistentVolumeClaim: { claimName: opencloudwatch } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencloudwatch
+spec:
+  selector: { app: opencloudwatch }
+  ports:
+    - { name: api, port: 9340, targetPort: api }
+    - { name: ui, port: 9341, targetPort: ui }
+    - { name: metrics, port: 9342, targetPort: metrics }
+    - { name: otlp-grpc, port: 4317, targetPort: otlp-grpc }
+    - { name: statsd, port: 8125, targetPort: statsd, protocol: UDP }
