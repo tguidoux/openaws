@@ -23,7 +23,7 @@ that matters, use remote evaluation.
 import "github.com/tguidoux/openaws/pkgs/v1/flags/client"
 
 c, err := client.New(ctx, client.Options{
-    Endpoint: "http://localhost:9340",
+    Endpoint: "http://localhost:9370",
     SDKKey:   os.Getenv("OPENFLAGS_SDK_KEY"),
     // RefreshInterval: 30 * time.Second (default), uses ETags
     OnExperimentViewed: func(experiment, variation string, attrs client.Attributes) {
@@ -52,7 +52,7 @@ OpenFlags as their API host:
 import { GrowthBook } from "@growthbook/growthbook";
 
 const gb = new GrowthBook({
-  apiHost: "http://localhost:9340",
+  apiHost: "http://localhost:9370",
   clientKey: "sdk-XXXX",
   attributes: { id: "user-42", country: "FR" },
   trackingCallback: (experiment, result) => analytics.track("experiment_viewed", experiment.key, result.key),
@@ -70,7 +70,7 @@ bucketing and visual editor experiments are not supported.
 ## AWS SDKs
 
 ```go
-cfg, _ := config.LoadDefaultConfig(ctx, config.WithBaseEndpoint("http://localhost:9340"))
+cfg, _ := config.LoadDefaultConfig(ctx, config.WithBaseEndpoint("http://localhost:9370"))
 data := appconfigdata.NewFromConfig(cfg)
 s, _ := data.StartConfigurationSession(ctx, &appconfigdata.StartConfigurationSessionInput{
     ApplicationIdentifier: aws.String("demo"), EnvironmentIdentifier: aws.String("prod"),

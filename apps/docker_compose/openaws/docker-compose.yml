@@ -61,16 +61,16 @@ services:
   flags:
     image: flags-server:latest
     ports:
-      - "9340:9340"
-      - "9341:9341"
+      - "9370:9370"
+      - "9371:9371"
     environment:
       <<: *openaws
-      FLAGS__NODEADDRESS: localhost:9340
+      FLAGS__NODEADDRESS: localhost:9370
       FLAGS__SERVERSECRET: dev-only-flags-secret
       FLAGS__STORAGETYPE: sqlite
       FLAGS__SQLITEPATH: /data/flags.db
-      OPENAWS__CONSOLE__APIURL: http://flags:9340
-      OPENAWS__CONSOLE__UIURL: http://flags:9341
+      OPENAWS__CONSOLE__APIURL: http://flags:9370
+      OPENAWS__CONSOLE__UIURL: http://flags:9371
     volumes:
       - flags-data:/data
 

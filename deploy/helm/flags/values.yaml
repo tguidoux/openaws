@@ -53,9 +53,9 @@ service:
   annotations: {}
   # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
   ports:
-    api: 9340
-    ui: 9341
-    metrics: 9342
+    api: 9370
+    ui: 9371
+    metrics: 9372
 
 # Server secret, injected as the FLAGS__SERVERSECRET environment variable (REQUIRED).
 secret:
@@ -192,7 +192,7 @@ openaws:
 config:
   server:
     host: "0.0.0.0"
-    port: 9340
+    port: 9370
     tls:
       enabled: false
       certFile: ""
@@ -220,10 +220,10 @@ config:
     port: 8001
   ui:
     enabled: true
-    port: 9341
+    port: 9371
   metrics:
     enabled: true
-    port: 9342
+    port: 9372
   environment: "prod"
   # SigV4 auth: create access keys in the web UI (/credentials) or seed them
   # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).

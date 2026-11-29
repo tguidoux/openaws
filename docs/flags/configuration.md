@@ -15,7 +15,7 @@ overrides `flags.serverSecret`).
 ```yaml
 server:
   host: "0.0.0.0"   # HTTP listen address
-  port: 9340      # HTTP listen port
+  port: 9370      # HTTP listen port
   tls:                # optional HTTPS (pkgs/v1/server/tls)
     enabled: false
     certFile: ""
@@ -28,7 +28,7 @@ server:
 flags:
   region: "us-east-1"       # AWS region used in ARNs and the SigV4 scope
   accountId: "123456789012" # AWS account ID used in ARNs
-  nodeAddress: "localhost:9340" # external address shown in the UI and examples
+  nodeAddress: "localhost:9370" # external address shown in the UI and examples
   storageType: "memory"     # flags + credentials: memory | sqlite | badger | postgres
   sqlitePath: "/tmp/flags.db"       # storageType sqlite
   badgerPath: "/tmp/flags-badger"   # storageType badger
@@ -64,7 +64,7 @@ health:
 ```yaml
 ui:
   enabled: true
-  port: 9341
+  port: 9371
 ```
 
 ### Metrics (`metrics`)
@@ -72,7 +72,7 @@ ui:
 ```yaml
 metrics:
   enabled: true
-  port: 9342
+  port: 9372
 ```
 
 ### Environment

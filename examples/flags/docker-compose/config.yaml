@@ -1,9 +1,9 @@
 server:
   host: "0.0.0.0"
-  port: 9340
+  port: 9370
 
 flags:
-  nodeAddress: "localhost:9340"
+  nodeAddress: "localhost:9370"
   region: "us-east-1"
   accountId: "123456789012"
   storageType: "sqlite"
@@ -17,11 +17,11 @@ log:
 
 ui:
   enabled: true
-  port: 9341
+  port: 9371
 
 metrics:
   enabled: true
-  port: 9342
+  port: 9372
 
 environment: "local"
 

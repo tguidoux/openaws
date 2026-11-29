@@ -1,6 +1,6 @@
 # API reference
 
-OpenFlags serves three APIs on one port (default `9340`). AppConfig and AppConfigData use the AWS
+OpenFlags serves three APIs on one port (default `9370`). AppConfig and AppConfigData use the AWS
 `restJson1` protocol: the operation is selected by HTTP method and path, and errors carry the code in the
 `X-Amzn-ErrorType` header with a `{"Message": ...}` body. Every request except the SDK endpoints must be
 signed with SigV4 using the signing name **`appconfig`** (what the AWS SDKs do for both services).

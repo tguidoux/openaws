@@ -14,7 +14,7 @@ Ready-to-use examples for running OpenFlags and using feature flags from your ap
 | How | Command |
 |-----|---------|
 | Run locally | `bazel run //apps/go/flags/server:flags-server` (seeds a `demo` application) |
-| Docker | `docker run -p 9340:9340 -p 9341:9341 -e FLAGS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/flags-server:latest` |
+| Docker | `docker run -p 9370:9370 -p 9371:9371 -e FLAGS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/flags-server:latest` |
 | Compose | `docker compose -f examples/flags/docker-compose/docker-compose.yml up` |
 | Helm | `helm install flags deploy/helm/flags --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set flags.enabled=true --set flags.secret.serverSecret=...` |
@@ -24,7 +24,7 @@ Ready-to-use examples for running OpenFlags and using feature flags from your ap
 OpenFlags implements the AppConfig and AppConfigData APIs on one endpoint:
 
 ```bash
-export AWS_ENDPOINT_URL=http://localhost:9340 AWS_DEFAULT_REGION=us-east-1
+export AWS_ENDPOINT_URL=http://localhost:9370 AWS_DEFAULT_REGION=us-east-1
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=dev-only-not-for-production
 
 aws appconfig list-applications
@@ -40,14 +40,14 @@ Create an SDK key for an environment in the web UI, then fetch the GrowthBook-co
 (CORS-enabled, ETag-cached) or evaluate remotely:
 
 ```bash
-curl http://localhost:9340/openflags/v1/sdk/sdk-XXXX
-curl -X POST http://localhost:9340/openflags/v1/sdk/sdk-XXXX/evaluate -d '{"attributes":{"id":"user-1","plan":"beta"}}'
+curl http://localhost:9370/openflags/v1/sdk/sdk-XXXX
+curl -X POST http://localhost:9370/openflags/v1/sdk/sdk-XXXX/evaluate -d '{"attributes":{"id":"user-1","plan":"beta"}}'
 ```
 
 ```js
 // GrowthBook JS SDK pointed at OpenFlags
 import { GrowthBook } from "@growthbook/growthbook";
-const gb = new GrowthBook({ apiHost: "http://localhost:9340", clientKey: "sdk-XXXX",
+const gb = new GrowthBook({ apiHost: "http://localhost:9370", clientKey: "sdk-XXXX",
   attributes: { id: "user-1", plan: "beta" } });
 ```
 

@@ -99,7 +99,7 @@ common operators; switch to its JSON field for anything else.
 ## Evaluating
 
 ```bash
-curl -X POST http://localhost:9340/openflags/v1/evaluate  # SigV4-signed
+curl -X POST http://localhost:9370/openflags/v1/evaluate  # SigV4-signed
 {"application": "shop", "environment": "prod", "profile": "flags",
  "attributes": {"id": "user-42", "country": "FR", "email": "a@corp.com"}}
 ```

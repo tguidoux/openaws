@@ -41,7 +41,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	_, err = engine.PutFlag(ctx, app.Id, p.Id, "checkout", schema.FlagDefinition{Name: "Checkout"}, nil)
 	require.NoError(t, err)
-	srv := ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9340", "us-east-1", "123456789012", true, log)
+	srv := ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9370", "us-east-1", "123456789012", true, log)
 	return &fixture{srv: srv.Handler(), engine: engine, app: app.Id, env: env.Id, pr: p.Id}
 }
 

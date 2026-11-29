@@ -1,10 +1,10 @@
 server:
   host: "0.0.0.0"
-  port: 9340
+  port: 9370
 
 flags:
   # External address clients use to reach the server (host:port).
-  nodeAddress: "localhost:9340"
+  nodeAddress: "localhost:9370"
   region: "us-east-1"
   accountId: "123456789012"
   # Storage for flags and credentials: "memory", "sqlite", "badger" or "postgres".
@@ -33,11 +33,11 @@ health:
 
 ui:
   enabled: true
-  port: 9341
+  port: 9371
 
 metrics:
   enabled: true
-  port: 9342
+  port: 9372
 
 environment: "local"
 

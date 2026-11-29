@@ -8,7 +8,7 @@ package main
 // then:
 //
 //	bazel run //apps/go/flags/playground/sdk_example -- \
-//	  -endpoint http://localhost:9340 -key sdk-... -flag new_checkout
+//	  -endpoint http://localhost:9370 -key sdk-... -flag new_checkout
 import (
 	"context"
 	"flag"
@@ -19,7 +19,7 @@ import (
 )
 
 func main() {
-	endpoint := flag.String("endpoint", "http://localhost:9340", "OpenFlags API endpoint")
+	endpoint := flag.String("endpoint", "http://localhost:9370", "OpenFlags API endpoint")
 	key := flag.String("key", "", "SDK key (sdk-...)")
 	flagKey := flag.String("flag", "new_checkout", "flag to evaluate")
 	flag.Parse()

@@ -36,9 +36,9 @@ services:
     title: OpenFlags
     aws: AppConfig (feature flags, targeting rules, rollouts, experiments)
     ports:
-      api: 9340
-      ui: 9341
-      metrics: 9342
+      api: 9370
+      ui: 9371
+      metrics: 9372
     images:
       - name: flags-server
         target: //apps/go/flags/server:flags_server_image

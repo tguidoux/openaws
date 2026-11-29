@@ -17,7 +17,7 @@
 #   Console:  http://localhost:9320
 #   SQS API:  http://localhost:9324
 #   SSM API:  http://localhost:9330
-#   Flags API: http://localhost:9340 (AppConfig + AppConfigData)
+#   Flags API: http://localhost:9370 (AppConfig + AppConfigData)
 
 x-openaws: &openaws
   OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
@@ -65,13 +65,13 @@ services:
   flags:
     image: ghcr.io/tguidoux/openaws/flags-server:latest
     ports:
-      - "9340:9340"
+      - "9370:9370"
     environment:
       <<: *openaws
-      FLAGS__NODEADDRESS: localhost:9340
+      FLAGS__NODEADDRESS: localhost:9370
       FLAGS__SERVERSECRET: ${FLAGS_SERVER_SECRET:-change-me-flags-secret}
-      OPENAWS__CONSOLE__APIURL: http://flags:9340
-      OPENAWS__CONSOLE__UIURL: http://flags:9341
+      OPENAWS__CONSOLE__APIURL: http://flags:9370
+      OPENAWS__CONSOLE__UIURL: http://flags:9371
     restart: unless-stopped
 
 volumes:

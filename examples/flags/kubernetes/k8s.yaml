@@ -7,9 +7,9 @@
 #   kubectl create namespace openflags
 #   kubectl -n openflags create secret generic openflags --from-literal=serverSecret=$(openssl rand -hex 32)
 #   kubectl apply -f examples/flags/kubernetes/k8s.yaml
-#   kubectl -n openflags port-forward svc/openflags 9340:9340 9341:9341
+#   kubectl -n openflags port-forward svc/openflags 9370:9370 9371:9371
 #
-# Then create access keys in the web UI (http://localhost:9341/credentials).
+# Then create access keys in the web UI (http://localhost:9371/credentials).
 
 ---
 apiVersion: v1
@@ -21,9 +21,9 @@ data:
   config.yaml: |
     server:
       host: "0.0.0.0"
-      port: 9340
+      port: 9370
     flags:
-      nodeAddress: "openflags.openflags.svc.cluster.local:9340"
+      nodeAddress: "openflags.openflags.svc.cluster.local:9370"
       region: "us-east-1"
       accountId: "123456789012"
       storageType: "sqlite"
@@ -34,10 +34,10 @@ data:
       port: 8001
     ui:
       enabled: true
-      port: 9341
+      port: 9371
     metrics:
       enabled: true
-      port: 9342
+      port: 9372
     environment: "prod"
     auth:
       enabled: true
@@ -88,9 +88,9 @@ spec:
                   name: openflags
                   key: serverSecret
           ports:
-            - {name: api, containerPort: 9340}
-            - {name: ui, containerPort: 9341}
-            - {name: metrics, containerPort: 9342}
+            - {name: api, containerPort: 9370}
+            - {name: ui, containerPort: 9371}
+            - {name: metrics, containerPort: 9372}
             - {name: health, containerPort: 8001}
           readinessProbe:
             httpGet: {path: /health, port: health}
@@ -121,6 +121,6 @@ spec:
   selector:
     app.kubernetes.io/name: openflags
   ports:
-    - {name: api, port: 9340, targetPort: api}
-    - {name: ui, port: 9341, targetPort: ui}
-    - {name: metrics, port: 9342, targetPort: metrics}
+    - {name: api, port: 9370, targetPort: api}
+    - {name: ui, port: 9371, targetPort: ui}
+    - {name: metrics, port: 9372, targetPort: metrics}

@@ -5,7 +5,7 @@
 // targeting rules, percentage rollouts and experiments, with no network
 // call per evaluation.
 //
-//	c, err := client.New(ctx, client.Options{Endpoint: "http://localhost:9340", SDKKey: "sdk-..."})
+//	c, err := client.New(ctx, client.Options{Endpoint: "http://localhost:9370", SDKKey: "sdk-..."})
 //	defer c.Close()
 //	user := client.Attributes{"id": "user-42", "country": "FR"}
 //	if c.IsOn("new_checkout", user) { ... }
@@ -32,7 +32,7 @@ type Attributes = eval.Attributes
 
 // Options configures a Client.
 type Options struct {
-	// Endpoint is the OpenFlags API URL (e.g. http://localhost:9340).
+	// Endpoint is the OpenFlags API URL (e.g. http://localhost:9370).
 	Endpoint string
 	// SDKKey identifies the application, environment and profile.
 	SDKKey string

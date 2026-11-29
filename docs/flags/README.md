@@ -5,7 +5,7 @@ APIs, with **GrowthBook-style** targeting rules, percentage rollouts and A/B exp
 
 - Manage flags in a web UI: one-click toggles per environment, targeting rules with a condition builder,
   gradual deployments with rollback, version history with diffs, an audit log and a test-evaluation panel.
-- Use the AWS CLI, AWS SDKs or the AppConfig agent unchanged (`AWS_ENDPOINT_URL=http://localhost:9340`).
+- Use the AWS CLI, AWS SDKs or the AppConfig agent unchanged (`AWS_ENDPOINT_URL=http://localhost:9370`).
 - Evaluate flags with targeting on the server (`/openflags/v1/evaluate`), or locally in your app with the
   Go SDK or any GrowthBook SDK (SDK keys, CORS, ETag caching).
 
@@ -26,16 +26,16 @@ bazel run //apps/go/flags/server:flags-server
 
 | Endpoint | URL |
 |----------|-----|
-| API (AppConfig, AppConfigData, `/openflags/v1`) | `http://localhost:9340` |
-| Web UI | `http://localhost:9341` |
-| Metrics | `http://localhost:9342/metrics` |
+| API (AppConfig, AppConfigData, `/openflags/v1`) | `http://localhost:9370` |
+| Web UI | `http://localhost:9371` |
+| Metrics | `http://localhost:9372/metrics` |
 | Health | `http://localhost:8001/health` (non-local environments) |
 
 The local configuration seeds an access key and a `demo` application with `dev` and `prod`
 environments and a `flags` profile, already deployed:
 
 ```bash
-export AWS_ENDPOINT_URL=http://localhost:9340 AWS_DEFAULT_REGION=us-east-1
+export AWS_ENDPOINT_URL=http://localhost:9370 AWS_DEFAULT_REGION=us-east-1
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=dev-only-not-for-production
 
 aws appconfig list-applications
@@ -46,7 +46,7 @@ aws appconfigdata get-latest-configuration --configuration-token "$TOKEN" flags.
 # {"dark_mode":{"enabled":true},"new_checkout":{"enabled":false}}
 ```
 
-Open `http://localhost:9341`, toggle `new_checkout` in `prod`, and poll again: the new value is served.
+Open `http://localhost:9371`, toggle `new_checkout` in `prod`, and poll again: the new value is served.
 
 ## What is supported
 
@@ -76,7 +76,7 @@ automatically.
 
 | How | Command |
 |-----|---------|
-| Docker | `docker run -p 9340:9340 -p 9341:9341 -e FLAGS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/flags-server:latest` |
+| Docker | `docker run -p 9370:9370 -p 9371:9371 -e FLAGS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/flags-server:latest` |
 | Compose | `docker compose -f examples/flags/docker-compose/docker-compose.yml up` |
 | Helm | `helm install flags deploy/helm/flags --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Umbrella | `helm install openaws deploy/helm/openaws --set flags.enabled=true --set flags.secret.serverSecret=...` |

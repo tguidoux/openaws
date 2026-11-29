@@ -18,7 +18,7 @@ set -euo pipefail
 export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-AKIAIOSFODNN7EXAMPLE}"
 export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-dev-only-not-for-production}"
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
-export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:9340}"
+export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:9370}"
 export AWS_PAGER=""
 
 WORKDIR="$(mktemp -d)"
@@ -74,7 +74,7 @@ done
 
 echo "── Create an SDK key and evaluate with targeting (no AWS credentials needed)"
 cat <<EOF2
-Open http://localhost:9341/apps/${APP_ID}/sdkkeys to create an SDK key for prod, then:
+Open http://localhost:9371/apps/${APP_ID}/sdkkeys to create an SDK key for prod, then:
   curl -s -X POST ${AWS_ENDPOINT_URL}/openflags/v1/sdk/<sdk-key>/evaluate \\
     -d '{"attributes": {"id": "user-1", "plan": "beta"}}'
 EOF2
