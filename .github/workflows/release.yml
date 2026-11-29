@@ -78,6 +78,11 @@ jobs:
           disk-cache: true
           repository-cache: true
 
+      # OS-dependent module extensions (e.g. docker_compose) would add a linux
+      # entry to MODULE.bazel.lock and make the release tool's clean-tree check fail.
+      - name: Keep MODULE.bazel.lock read-only
+        run: echo "common --lockfile_mode=off" >> ~/.bazelrc
+
       - name: Login to GitHub Container Registry
         env:
           # Use a PAT (with write:packages scope) if available — needed for first-time
