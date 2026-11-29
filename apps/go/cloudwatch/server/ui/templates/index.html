@@ -1,0 +1,44 @@
+{{define "content"}}
+<h1>Metrics</h1>
+<p class="muted">Namespaces of account <code>{{.Account}}</code>: {{index .Data "Total"}} series from the CloudWatch API, Datadog, OTLP, Prometheus remote_write and StatsD.</p>
+{{template "account-selector" .}}
+
+{{$ns := index .Data "Namespaces"}}
+{{if $ns}}
+<table class="table">
+    <thead><tr><th>Namespace</th><th>Metrics</th><th>Series</th><th>Last write</th></tr></thead>
+    <tbody>
+    {{range $ns}}
+        <tr>
+            <td data-label="Namespace"><a href="/namespaces/{{pathEscape .Name}}?account={{queryEscape $.Account}}">{{.Name}}</a></td>
+            <td data-label="Metrics" class="num">{{.Metrics}}</td>
+            <td data-label="Series" class="num">{{.Series}}</td>
+            <td data-label="Last write">{{.Last}}</td>
+        </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No metrics yet. See <a href="/intake">Intake setup</a> to send metrics from the AWS CLI, a Datadog agent, an OpenTelemetry collector, Prometheus or StatsD.</p>
+{{end}}
+
+<div class="card">
+    <h2>AWS CLI</h2>
+    <p class="hint">Create an access key on the <a href="/credentials">Credentials</a> page, then:</p>
+    <pre class="export-block" id="cli-example">aws --endpoint-url {{index .Data "Endpoint"}} --region {{index .Data "Region"}} cloudwatch put-metric-data \
+  --namespace MyApp --metric-name Latency --unit Milliseconds --value 42 --dimensions Service=api
+aws --endpoint-url {{index .Data "Endpoint"}} --region {{index .Data "Region"}} cloudwatch list-metrics --namespace MyApp</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-example">Copy</button>
+</div>
+{{end}}
+
+{{define "account-selector"}}
+{{if gt (len .Accounts) 1}}
+<form method="GET" class="search-form">
+    <label for="account">Account</label>
+    <select id="account" name="account" onchange="this.form.submit()">
+        {{range .Accounts}}<option value="{{.}}"{{if eq . $.Account}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+</form>
+{{end}}
+{{end}}

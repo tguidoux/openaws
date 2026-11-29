@@ -1,0 +1,14 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "codec.go",
+        "errors.go",
+        "query.go",
+        "types.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/protocol",
+    visibility = ["//visibility:public"],
+    deps = ["@com_github_fxamacker_cbor_v2//:go_default_library"],
+)

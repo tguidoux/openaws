@@ -1,0 +1,31 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_test")
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["intake_test.go"],
+    deps = [
+        "//apps/go/cloudwatch/server/intake:go_default_library",
+        "//apps/go/cloudwatch/server/otlpgrpc:go_default_library",
+        "//apps/go/cloudwatch/server/promapi:go_default_library",
+        "//apps/go/cloudwatch/server/statsdudp:go_default_library",
+        "//pkgs/v1/cloudwatch:go_default_library",
+        "//pkgs/v1/cloudwatch/promql:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "@com_github_klauspost_compress//snappy:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//collector/metrics/v1:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//common/v1:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//metrics/v1:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//resource/v1:go_default_library",
+        "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_grpc//codes:go_default_library",
+        "@org_golang_google_grpc//credentials/insecure:go_default_library",
+        "@org_golang_google_grpc//metadata:go_default_library",
+        "@org_golang_google_grpc//status:go_default_library",
+        "@org_golang_google_protobuf//encoding/protowire:go_default_library",
+        "@org_golang_google_protobuf//proto:go_default_library",
+    ],
+)

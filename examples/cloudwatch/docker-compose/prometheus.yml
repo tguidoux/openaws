@@ -1,0 +1,14 @@
+# Prometheus scrapes itself and the OpenCloudWatch metrics port, and
+# remote_writes everything to OpenCloudWatch (namespace "Prometheus").
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+  - job_name: opencloudwatch
+    static_configs: [{ targets: ["cloudwatch:9342"] }]
+remote_write:
+  - url: http://cloudwatch:9340/api/v1/write
+    basic_auth:
+      username: AKIAIOSFODNN7EXAMPLE
+      password: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY

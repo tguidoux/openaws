@@ -1,0 +1,10 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_test")
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["cumulative_test.go"],
+    deps = [
+        "//pkgs/v1/cloudwatch/ingest/cumulative:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+    ],
+)

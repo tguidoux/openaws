@@ -1,0 +1,82 @@
+# OpenCloudWatch
+
+OpenCloudWatch is a self-hosted metrics service that speaks the **AWS CloudWatch Metrics API** and also accepts
+metrics from **Datadog**, **OpenTelemetry (OTLP)**, **Prometheus remote_write** and **StatsD/DogStatsD**. Every intake
+stores into the same model (Namespace + MetricName + Dimensions), so a metric sent by a Datadog agent can be read with
+`aws cloudwatch get-metric-statistics`, from Grafana (Prometheus query API) or in the web UI.
+
+| Document | Description |
+|----------|-------------|
+| [Intakes](intake.md) | Datadog, OTLP/HTTP, OTLP/gRPC, remote_write, StatsD: endpoints, mapping, authentication |
+| [API reference](api-reference.md) | CloudWatch actions, protocols, error codes; Prometheus query API |
+| [Architecture](architecture.md) | Data model, storage tiers, percentiles, packages |
+| [Configuration](configuration.md) | Server configuration file format and options |
+| [AGENTS.md](AGENTS.md) | Contributor guide (layout, patterns, common tasks) |
+
+## Features
+
+- **CloudWatch API**: `PutMetricData` (Value, Values/Counts, StatisticValues, EntityMetricData), `ListMetrics`
+  (dimension filters, RecentlyActive, pagination), `GetMetricData` (MetricStat + metric math, pagination, ScanBy),
+  `GetMetricStatistics` (standard + extended statistics: `p99`, `tm90`, `IQM`, `wm90`, `tc90`, `ts90`, ...).
+  All three wire protocols used by the AWS SDKs and CLI: **Smithy RPC v2 CBOR** (current default), **JSON 1.0** and
+  **Query/XML**. SigV4 with the `monitoring` signing name.
+- **Datadog**: `/api/v1/series`, `/api/v2/series` (JSON and agent protobuf), `/api/v1/distribution_points`,
+  `/api/beta/sketches` (agent DDSketches imported bin for bin), `/api/v1/validate`; the agent's metadata/check_run
+  endpoints are accepted and discarded. Works with the Datadog agent (`dd_url`), DogStatsD and the API clients.
+- **OpenTelemetry**: OTLP/HTTP `/v1/metrics` (protobuf or JSON; gzip/zstd/deflate) and OTLP/gRPC (port 4317). Gauges,
+  sums (cumulative → delta), histograms, exponential histograms and summaries.
+- **Prometheus**: remote_write v1 `/api/v1/write`, and a PromQL query API (`/api/v1/query`, `/query_range`,
+  `/series`, `/labels`, `/label/<name>/values`, `/metadata`) so Grafana's Prometheus data source works as-is.
+- **StatsD / DogStatsD** over UDP (port 8125): counters, gauges, timers, histograms, distributions, sets, tags,
+  sample rates.
+- **Multi-tenant**: metrics are partitioned by the account of the access key that wrote them.
+- **Storage** on the shared kv backends (memory, SQLite, BadgerDB, PostgreSQL) with three resolutions: 1-second
+  buckets (24 h), 1-minute rollups (15 days) and 1-hour rollups (63 days), all configurable. Percentiles survive
+  rollups (mergeable sketches, ~1% relative accuracy).
+- **Web UI**: namespace/metric browser, chart with statistic and range selection, intake setup snippets, access keys.
+
+## Quick Start
+
+```bash
+bazel run //apps/go/cloudwatch/server:cloudwatch-server
+./examples/cloudwatch/commands/quick-start.sh     # sends through every intake and reads back
+```
+
+| Port | What |
+|------|------|
+| `9340` | CloudWatch API, Datadog intake, OTLP/HTTP, remote_write, Prometheus query API |
+| `9341` | Web UI |
+| `9342` | Prometheus metrics of the server itself (`opencloudwatch_*`) |
+| `4317` | OTLP/gRPC |
+| `8125/udp` | StatsD / DogStatsD |
+| `8001` | Health (`/health`, non-local environments) |
+
+```bash
+export AWS_ENDPOINT_URL_CLOUDWATCH=http://localhost:9340 AWS_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=dev-only-not-for-production   # config.yaml dev key
+aws cloudwatch put-metric-data --namespace MyApp --metric-name Latency --unit Milliseconds --value 42
+aws cloudwatch get-metric-statistics --namespace MyApp --metric-name Latency --statistics Average \
+  --extended-statistics p99 --period 60 --start-time 2026-01-01T00:00:00Z --end-time 2030-01-01T00:00:00Z
+```
+
+Intakes authenticate with an **API key** = the secret access key of an openaws access key (or
+`<accessKeyId>:<secretAccessKey>`); see [intake.md](intake.md).
+
+## Deploy
+
+| How | Command |
+|-----|---------|
+| Docker | `docker run -p 9340:9340 -p 9341:9341 -p 4317:4317 -p 8125:8125/udp ghcr.io/tguidoux/openaws/cloudwatch-server:latest` |
+| Compose (with OTel Collector, Prometheus, Datadog agent, Grafana) | `docker compose -f examples/cloudwatch/docker-compose/docker-compose.yml up` |
+| Helm | `helm install cloudwatch deploy/helm/cloudwatch --set secret.serverSecret=$(openssl rand -hex 32)` |
+| Umbrella | `helm install openaws deploy/helm/openaws --set cloudwatch.enabled=true --set cloudwatch.secret.serverSecret=...` |
+
+The chart exposes the OTLP/gRPC (TCP 4317) and DogStatsD (UDP 8125) ports through `extraPorts`. With
+`storageType: sqlite` or `badger`, enable `persistence`; run one replica (see [architecture.md](architecture.md#scaling)).
+See [examples/cloudwatch](../../examples/cloudwatch/README.md).
+
+## Not supported
+
+Alarms, dashboards, anomaly detection, Metric Streams, Metrics Insights (`SELECT ...` expressions), CloudWatch Logs,
+cross-account queries (`AccountId` is ignored), Prometheus remote_write 2.0 / remote_read, native histograms, PromQL
+subqueries and `group_left`/`group_right`. Unsupported CloudWatch actions return `InvalidAction`.

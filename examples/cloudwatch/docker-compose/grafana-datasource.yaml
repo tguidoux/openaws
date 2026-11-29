@@ -1,0 +1,17 @@
+# Grafana data source: OpenCloudWatch serves the Prometheus query API, so the
+# built-in Prometheus data source reads every metric (whatever its intake).
+apiVersion: 1
+datasources:
+  - name: OpenCloudWatch
+    type: prometheus
+    access: proxy
+    url: http://cloudwatch:9340
+    isDefault: true
+    basicAuth: true
+    basicAuthUser: AKIAIOSFODNN7EXAMPLE
+    secureJsonData:
+      basicAuthPassword: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+    jsonData:
+      httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: 2.53.0

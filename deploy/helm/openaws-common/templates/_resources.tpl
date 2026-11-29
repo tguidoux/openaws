@@ -96,6 +96,11 @@ spec:
             - name: health
               containerPort: {{ include "openaws.port.health" . }}
               protocol: TCP
+            {{- range .Values.extraPorts }}
+            - name: {{ .name }}
+              containerPort: {{ .containerPort | default .port }}
+              protocol: {{ .protocol | default "TCP" }}
+            {{- end }}
           {{- with .Values.readinessProbe }}
           readinessProbe:
             {{- toYaml . | nindent 12 }}
@@ -192,6 +197,14 @@ spec:
       port: {{ .Values.service.ports.metrics }}
       targetPort: metrics
       protocol: TCP
+    {{- range .Values.extraPorts }}
+    {{- if not (eq (toString .service) "false") }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
+      protocol: {{ .protocol | default "TCP" }}
+    {{- end }}
+    {{- end }}
   selector:
     {{- include "openaws.selectorLabels" . | nindent 4 }}
 {{- end }}

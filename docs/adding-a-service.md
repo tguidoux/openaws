@@ -63,7 +63,7 @@ Behavior notes:
   or when any of its directories (`apps/go/<name>`, `pkgs/v1/<name>`, ...) already exists.
 - **Port selection.** When `--ports` is omitted, the next free `api/ui/metrics` triple is
   derived from `services.yaml` (blocks of three, ten above the current maximum: ssm 9330-9332,
-  sqs 9324-9326 → next service gets 9340-9342).
+  sqs 9324-9326, cloudwatch 9340-9342 → next service gets 9350-9352).
 - **`--dry-run`** prints the full content of every file it would create and every registry
   file it would edit, then writes nothing.
 - **`--out <dir>`** runs the generator against a copy of the repository instead of the

@@ -1,0 +1,19 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["server.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/otlpgrpc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/cloudwatch/server/intake:go_default_library",
+        "//apps/go/cloudwatch/server/metrics:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//collector/metrics/v1:go_default_library",
+        "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_grpc//codes:go_default_library",
+        "@org_golang_google_grpc//credentials:go_default_library",
+        "@org_golang_google_grpc//encoding/gzip:go_default_library",
+        "@org_golang_google_grpc//metadata:go_default_library",
+        "@org_golang_google_grpc//status:go_default_library",
+    ],
+)
