@@ -64,6 +64,14 @@ KMS encryption of hosted versions, Lambda validators, CloudWatch alarm rollbacks
 (OpenFlags assigns variations and reports exposures through SDK callbacks; analyze them in your own
 analytics pipeline).
 
+## openaws console
+
+Like every openaws service, OpenFlags registers with the optional [openaws console](../console.md) when
+`openaws.token` and `openaws.console.url` are set (`OPENAWS__TOKEN`, `OPENAWS__CONSOLE__URL`). The whole
+flags UI is then available under `/services/flags/` in the console, and access keys created there work on
+OpenFlags. The Helm umbrella chart, `apps/docker_compose/openaws` and `examples/openaws` wire this
+automatically.
+
 ## Deploy
 
 | How | Command |

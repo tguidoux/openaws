@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -143,4 +144,23 @@ func TestCreateSDKKeyShowsKeyOnce(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "sdk-")
 	assert.Contains(t, rec.Body.String(), "/openflags/v1/sdk/")
+}
+
+// TestLinksAreProxyCompatible checks that every link and form uses a
+// root-relative (or page-relative) URL, which the openaws console proxy
+// rewrites under /services/flags/. Absolute URLs to the UI host would escape
+// the console.
+func TestLinksAreProxyCompatible(t *testing.T) {
+	f := newFixture(t)
+	profile := "/apps/" + f.app + "/profiles/" + f.pr
+	attr := regexp.MustCompile(`(?:href|action|src)\s*=\s*"([^"]*)"`)
+	for _, path := range []string{"/", "/apps/" + f.app, profile, profile + "/flags/checkout", profile + "/versions",
+		"/apps/" + f.app + "/environments/" + f.env, "/apps/" + f.app + "/sdkkeys", "/strategies", "/audit"} {
+		body := f.get(t, path).Body.String()
+		for _, m := range attr.FindAllStringSubmatch(body, -1) {
+			u := m[1]
+			ok := strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//") || strings.HasPrefix(u, "?") || strings.HasPrefix(u, "#")
+			assert.True(t, ok, "%s: %q is not proxy-compatible", path, u)
+		}
+	}
 }

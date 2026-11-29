@@ -16,17 +16,20 @@ flowchart LR
   subgraph services[openaws services]
     sqs[sqs-server<br/>API + UI + admin API]
     ssm[ssm-server<br/>API + UI + admin API]
+    flags[flags-server<br/>API + UI + admin API]
   end
   console[openaws console<br/>:9320]
   cli[openaws CLI]
   user((browser))
   sqs -- heartbeat every 15s --> console
   ssm -- heartbeat every 15s --> console
+  flags -- heartbeat every 15s --> console
   user --> console
   console -- /services/sqs/* proxy --> sqs
   console -- /services/ssm/* proxy --> ssm
-  console -- admin API --> sqs & ssm
-  cli -- admin API --> sqs & ssm
+  console -- /services/flags/* proxy --> flags
+  console -- admin API --> sqs & ssm & flags
+  cli -- admin API --> sqs & ssm & flags
   cli -- onboarding API --> console
 ```
 
