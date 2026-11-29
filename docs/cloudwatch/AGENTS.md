@@ -1,0 +1,86 @@
+# cloudwatch service guide (AGENTS)
+
+> Service-specific guide. Read the monorepo-level [AGENTS.md](../../AGENTS.md) first.
+
+Guide for AI agents and human contributors working on OpenCloudWatch. This service was generated
+with `bazel run //tools/scaffold`; read [docs/adding-a-service.md](../adding-a-service.md) for
+the conventions every openaws service follows.
+
+## Golden Rules
+
+1. **Search before writing.** Look at how ssm or sqs solve the problem and reuse the pattern.
+2. **Share, don't duplicate.** Code needed by more than one service belongs in `pkgs/v1/common`
+   (libraries) or `pkgs/v1/server` (server components, see [server-components.md](../server-components.md)).
+3. **Never create summary documents** of conversations, completed work, or code changes.
+4. **Use Bazel** for builds, tests and dependencies.
+5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the
+   CloudWatch API reference (2010-08-01); intake payloads must match what real Datadog agents, OTel SDKs/Collectors, Prometheus and StatsD clients send.
+
+## Project Layout
+
+```
+apps/go/cloudwatch/server/      # cloudwatch-server binary
+├── main.go                     # Startup: storage, engine, compaction loop, listeners, graceful shutdown
+├── config.go / config.yaml     # ServerConfig (cloudwatch, retention, intake, prometheus sections)
+├── router.go                   # API port routing: CloudWatch (SigV4) vs intakes / Prometheus API (API keys)
+├── auth_middleware.go          # Shared SigV4 middleware, signing name "monitoring", account in context
+├── storage.go                  # kv + credential store (memory/sqlite/badger/postgres), initialCredentials
+├── protocol/                   # CloudWatch wire protocols: Query/XML, JSON 1.0, RPCv2 CBOR, errors
+├── handlers/                   # PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics
+├── intake/                     # Datadog, OTLP/HTTP, remote_write routes + API-key Authenticator + Sink
+├── otlpgrpc/                   # OTLP/gRPC MetricsService listener
+├── statsdudp/                  # DogStatsD UDP listener + flush loop
+├── promapi/                    # Prometheus HTTP API (engine -> promql.Storage adapter)
+├── metrics/                    # opencloudwatch_* Prometheus collectors
+└── ui/                         # Browse, metric chart, intake setup (+ shared credentials/metrics pages)
+pkgs/v1/cloudwatch/             # Domain: Engine (Put/Query/Samples/List/GetMetricData/Compact) on pkgs/v1/common/kv
+├── model/                      # MetricID, Datum, Agg, statistics, units, tag -> dimension rules
+├── sketch/                     # mergeable quantile sketch (Datadog agent key mapping)
+├── metricmath/                 # GetMetricData expressions
+├── promql/                     # PromQL subset (parser + evaluator over a Storage interface)
+└── ingest/                     # payload converters: datadog, otlp, promrw, statsd, cumulative (delta), pb (protowire)
+deploy/helm/cloudwatch/         # Helm chart (extraPorts: otlp-grpc 4317/TCP, statsd 8125/UDP)
+docs/cloudwatch/                # README, intake, api-reference, architecture, configuration
+examples/cloudwatch/            # quick-start script, compose stack with OTel/Prometheus/Datadog/Grafana, k8s
+```
+
+## Patterns
+
+- **One data model.** Every intake converts to `model.Datum` in `pkgs/v1/cloudwatch/ingest/<intake>` and stores
+  through `intake.Sink` / `Engine.Put`. Readers never know which intake wrote a metric.
+- **Counters are increments.** Set `Datum.Kind = model.KindCounter` and store per-interval deltas; use
+  `ingest/cumulative` for cumulative inputs. The Prometheus API turns them back into running totals.
+- **Tags → dimensions** only through `model.DimensionBuilder` (namespace override, limits, repeated keys).
+- **Payload decoding without heavy deps.** Datadog and remote_write protobufs are read with `ingest/pb`
+  (protowire); only OTLP uses generated types (`go.opentelemetry.io/proto/otlp`).
+- **Wire compatibility.** CloudWatch shapes live in `protocol/types.go` with JSON names = AWS member names; the same
+  structs serve Query (via `DecodeQuery`), JSON and CBOR. Errors use the Query code plus the Smithy shape name.
+- **Accounts.** Use `handlers.AccountFrom(ctx, default)` (SigV4) or `intake.Authenticator` (API keys); never read
+  or write another account's series.
+
+## Common Tasks
+
+| Task | Command |
+|------|---------|
+| Run the server | `bazel run //apps/go/cloudwatch/server:cloudwatch-server` |
+| Exercise every intake | `examples/cloudwatch/commands/quick-start.sh` |
+| Run tests | `bazel test //apps/go/cloudwatch/... //pkgs/v1/cloudwatch/...` |
+| Regenerate BUILD files | `bazel run //:gazelle` |
+| Check conventions | `bazel run //tools/services:check` |
+| Test the Helm chart | `BOOT=1 deploy/helm/test.sh` |
+| Release | `bazel run //tools/release -- --service cloudwatch` |
+
+## Adding a CloudWatch action
+
+1. Add input/output shapes to `protocol/types.go` (JSON tags = AWS member names, `xml` tags for responses).
+2. Register the action in the `actions` map (`handlers/handlers.go`) and implement it in `handlers/actions_*.go`;
+   domain logic goes in `pkgs/v1/cloudwatch`.
+3. Test it in `handlers/tests` over at least the JSON and CBOR protocols (and Query for list members).
+4. Document it in `docs/cloudwatch/api-reference.md`.
+
+## Adding an intake
+
+1. Write a converter in `pkgs/v1/cloudwatch/ingest/<name>` returning `[]model.Datum` (with tests and real payloads).
+2. Register an HTTP route in `apps/go/cloudwatch/server/intake` (or a listener package), authenticate with
+   `intake.Authenticator`, store with `Sink.Store(ctx, "<name>", account, data)`.
+3. Add config under `intake.<name>`, the UI snippet in `ui/templates/intake.html`, docs in `docs/cloudwatch/intake.md`.

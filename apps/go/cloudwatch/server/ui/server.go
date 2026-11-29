@@ -1,0 +1,138 @@
+// Package ui is the OpenCloudWatch web dashboard, built on the shared openaws
+// UI base (pkgs/v1/server/ui): a metric browser (namespaces -> metrics), a
+// metric page with a chart, an intake setup page, plus the shared
+// credentials and metrics pages. Pages show the account selected with
+// ?account= (default: cloudwatch.accountId).
+package ui
+
+import (
+	_ "embed"
+	"net/http"
+	"sort"
+
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch"
+	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+)
+
+var (
+	//go:embed templates/index.html
+	indexHTML string
+	//go:embed templates/namespace.html
+	namespaceHTML string
+	//go:embed templates/metric.html
+	metricHTML string
+	//go:embed templates/intake.html
+	intakeHTML string
+)
+
+var base = sharedui.Base{
+	ServiceName: "OpenCloudWatch",
+	NavLinks: []sharedui.NavLink{
+		{Key: "home", Href: "/", Text: "Browse"},
+		{Key: "intake", Href: "/intake", Text: "Intake setup"},
+	},
+}
+
+var templates = sharedui.ParsePages(map[string]string{
+	"index.html":       indexHTML,
+	"namespace.html":   namespaceHTML,
+	"metric.html":      metricHTML,
+	"intake.html":      intakeHTML,
+	"credentials.html": sharedui.CredentialsTemplate(),
+	"metrics.html":     sharedui.MetricsTemplate(),
+}, nil)
+
+// Intakes describes the enabled intakes (setup page).
+type Intakes struct {
+	APIKeyRequired      bool
+	Datadog             bool
+	DatadogNamespace    string
+	OTLP                bool
+	OTLPNamespace       string
+	OTLPGRPCPort        int
+	RemoteWrite         bool
+	PrometheusNamespace string
+	PromQL              bool
+	StatsDPort          int
+	StatsDNamespace     string
+}
+
+// Options configures the UI server.
+type Options struct {
+	Port           int
+	Engine         *cloudwatch.Engine
+	Credentials    credentials.CredentialStore
+	EndpointURL    string
+	Region         string
+	AccountID      string
+	MetricsEnabled bool
+	Intakes        Intakes
+	Log            logger.LoggerInterface
+}
+
+// page is the data passed to every template.
+type page struct {
+	*sharedui.Page
+	*sharedui.CredentialsPage
+	*sharedui.MetricPage
+	Account  string
+	Accounts []string
+}
+
+type server struct {
+	opts Options
+}
+
+// NewServer creates the UI server.
+func NewServer(opts Options) *sharedui.Server {
+	s := &server{opts: opts}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.index)
+	mux.HandleFunc("GET /namespaces/{ns...}", s.namespace)
+	mux.HandleFunc("GET /series/{id}", s.series)
+	mux.HandleFunc("POST /series/{id}/delete", s.deleteSeries)
+	mux.HandleFunc("GET /api/series/{id}/data", s.seriesData)
+	mux.HandleFunc("GET /intake", s.intake)
+	sharedui.NewCredentialHandler(opts.Credentials, opts.Log, opts.EndpointURL, opts.Region, opts.AccountID,
+		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
+			s.render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})
+		}).RegisterRoutes(mux)
+	sharedui.MetricRoutes(mux, opts.MetricsEnabled, prometheus.DefaultGatherer, "opencloudwatch_",
+		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
+			s.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
+		})
+	return sharedui.NewServer(opts.Port, mux, nil)
+}
+
+func (s *server) render(w http.ResponseWriter, name string, p *page) {
+	p.Page.Base = base
+	p.Page.MetricsEnabled = s.opts.MetricsEnabled
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := templates[name].ExecuteTemplate(w, "layout", p); err != nil {
+		s.opts.Log.Errorf("template execution failed for %s: %v", name, err)
+	}
+}
+
+// account returns the account selected with ?account= (only known accounts
+// are accepted) and the list of accounts for the selector.
+func (s *server) account(r *http.Request) (string, []string) {
+	accounts, _ := s.opts.Engine.Accounts()
+	seen := map[string]bool{s.opts.AccountID: true}
+	others := []string{}
+	for _, a := range accounts {
+		if !seen[a] {
+			seen[a] = true
+			others = append(others, a)
+		}
+	}
+	sort.Strings(others)
+	list := append([]string{s.opts.AccountID}, others...)
+	if a := r.URL.Query().Get("account"); a != "" && seen[a] {
+		return a, list
+	}
+	return s.opts.AccountID, list
+}

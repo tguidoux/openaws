@@ -1,0 +1,89 @@
+{{define "content"}}
+{{with .Data}}
+{{$i := index . "Intakes"}}
+{{$ep := index . "Endpoint"}}
+{{$host := index . "Host"}}
+<h1>Intake setup</h1>
+<p class="muted">
+    Every intake stores metrics as CloudWatch metrics (Namespace + MetricName + Dimensions). Tags, attributes and labels
+    become dimensions; a <code>cloudwatch.namespace</code> tag/attribute (<code>cloudwatch_namespace</code> label) overrides the namespace.
+</p>
+{{if $i.APIKeyRequired}}
+<div class="alert alert-success">
+    Intakes require an API key: create an access key on the <a href="/credentials">Credentials</a> page and use its
+    <strong>secret access key</strong> (or <code>&lt;accessKeyId&gt;:&lt;secretAccessKey&gt;</code>) as the API key.
+    Metrics are stored in the access key's account.
+</div>
+{{else}}
+<div class="alert alert-error">Intake authentication is disabled: any client can write metrics (to account {{$.Account}}).</div>
+{{end}}
+
+<div class="card">
+    <h2>AWS CLI / SDKs (CloudWatch API)</h2>
+    <p class="hint">PutMetricData, ListMetrics, GetMetricData and GetMetricStatistics over the Query, JSON 1.0 and RPCv2 CBOR protocols, signed with SigV4.</p>
+    <pre class="export-block" id="cw-env">export AWS_ENDPOINT_URL_CLOUDWATCH={{$ep}}
+export AWS_REGION={{index . "Region"}}
+aws cloudwatch put-metric-data --namespace MyApp --metric-name Requests --unit Count --value 1</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cw-env">Copy</button>
+</div>
+
+<div class="card">
+    <h2>Datadog {{if $i.Datadog}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger">disabled</span>{{end}}</h2>
+    <p class="hint">Datadog agent, DogStatsD forwarders, the OpenTelemetry Collector Datadog exporter and the Datadog API clients
+        (<code>/api/v1/series</code>, <code>/api/v2/series</code>, <code>/api/v1/distribution_points</code>, <code>/api/beta/sketches</code>).
+        Default namespace: <code>{{$i.DatadogNamespace}}</code>.</p>
+    <pre class="export-block" id="dd-agent"># datadog.yaml (agent)
+api_key: &lt;secret access key&gt;
+dd_url: {{$ep}}
+# or with environment variables
+DD_API_KEY=&lt;secret access key&gt; DD_DD_URL={{$ep}}
+
+# curl
+curl -X POST {{$ep}}/api/v2/series -H "DD-API-KEY: $KEY" -H "Content-Type: application/json" \
+  -d '{"series":[{"metric":"app.requests","type":1,"points":[{"timestamp":'$(date +%s)',"value":3}],"tags":["env:dev"]}]}'</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="dd-agent">Copy</button>
+</div>
+
+<div class="card">
+    <h2>OpenTelemetry (OTLP) {{if $i.OTLP}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger">disabled</span>{{end}}</h2>
+    <p class="hint">OTLP/HTTP on <code>{{$ep}}/v1/metrics</code> (protobuf or JSON, gzip){{if $i.OTLPGRPCPort}} and OTLP/gRPC on <code>{{$host}}:{{$i.OTLPGRPCPort}}</code>{{end}}.
+        Namespace: <code>{{$i.OTLPNamespace}}/&lt;service.name&gt;</code>. Cumulative sums and histograms are converted to deltas.</p>
+    <pre class="export-block" id="otlp-env">export OTEL_EXPORTER_OTLP_METRICS_ENDPOINT={{$ep}}/v1/metrics
+export OTEL_EXPORTER_OTLP_METRICS_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer &lt;secret access key&gt;"
+
+# OpenTelemetry Collector
+exporters:
+  otlphttp/opencloudwatch:
+    metrics_endpoint: {{$ep}}/v1/metrics
+    headers: { Authorization: "Bearer ${env:OPENCLOUDWATCH_KEY}" }{{if $i.OTLPGRPCPort}}
+  otlp/opencloudwatch:
+    endpoint: {{$host}}:{{$i.OTLPGRPCPort}}
+    tls: { insecure: true }
+    headers: { Authorization: "Bearer ${env:OPENCLOUDWATCH_KEY}" }{{end}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="otlp-env">Copy</button>
+</div>
+
+<div class="card">
+    <h2>Prometheus {{if $i.RemoteWrite}}<span class="badge badge-success">remote_write</span>{{end}} {{if $i.PromQL}}<span class="badge badge-success">query API</span>{{end}}</h2>
+    <p class="hint">remote_write v1 on <code>{{$ep}}/api/v1/write</code> (namespace <code>{{$i.PrometheusNamespace}}</code>), and the Prometheus
+        query API (<code>/api/v1/query</code>, <code>/api/v1/query_range</code>, <code>/api/v1/series</code>, <code>/api/v1/labels</code>) for Grafana:
+        add a Prometheus data source with URL <code>{{$ep}}</code> and basic auth (access key ID / secret access key).</p>
+    <pre class="export-block" id="prom-rw"># prometheus.yml
+remote_write:
+  - url: {{$ep}}/api/v1/write
+    basic_auth:
+      username: &lt;access key id&gt;
+      password: &lt;secret access key&gt;</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="prom-rw">Copy</button>
+</div>
+
+<div class="card">
+    <h2>StatsD / DogStatsD {{if $i.StatsDPort}}<span class="badge badge-success">udp/{{$i.StatsDPort}}</span>{{else}}<span class="badge badge-danger">disabled</span>{{end}}</h2>
+    <p class="hint">UDP has no authentication: metrics go to the configured StatsD account, namespace <code>{{$i.StatsDNamespace}}</code>.
+        Counters, gauges, timers, histograms, distributions and sets; DogStatsD tags and sample rates.</p>
+    <pre class="export-block" id="statsd">echo "page.views:1|c|#env:dev,page:home" | nc -u -w1 {{$host}} {{if $i.StatsDPort}}{{$i.StatsDPort}}{{else}}8125{{end}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="statsd">Copy</button>
+</div>
+{{end}}
+{{end}}

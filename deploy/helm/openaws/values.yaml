@@ -47,3 +47,9 @@ sqs:
   enabled: false
   secret:
     serverSecret: ""
+
+cloudwatch:
+  # -- Install the cloudwatch service
+  enabled: false
+  secret:
+    serverSecret: ""

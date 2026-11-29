@@ -16,6 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+| **cloudwatch** | CloudWatch Metrics (PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics) plus Datadog, OpenTelemetry (OTLP HTTP/gRPC), Prometheus remote_write and StatsD intakes and a Prometheus query API for Grafana | `cloudwatch-server` · `ghcr.io/tguidoux/openaws/cloudwatch-server` | 9340 / 9341 / 9342 (+ OTLP/gRPC 4317, StatsD 8125/udp) | [docs/cloudwatch](docs/cloudwatch/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
@@ -36,11 +37,13 @@ git clone https://github.com/tguidoux/openaws.git && cd openaws
 
 bazel run //apps/go/ssm/server:ssm-server   # SSM on :9330
 bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
+bazel run //apps/go/cloudwatch/server:cloudwatch-server   # CloudWatch + Datadog/OTLP/Prometheus/StatsD on :9340
 ```
 
 ```bash
 export AWS_DEFAULT_REGION=us-east-1 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
 aws --endpoint-url http://localhost:9324 sqs create-queue --queue-name demo
+aws --endpoint-url http://localhost:9340 cloudwatch put-metric-data --namespace demo --metric-name hits --value 1
 aws --endpoint-url http://localhost:9330 ssm put-parameter --name /demo --value hello --type String
 ```
 

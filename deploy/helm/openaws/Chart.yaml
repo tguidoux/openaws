@@ -25,3 +25,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../sqs"
     condition: sqs.enabled
+  - name: cloudwatch
+    version: ">=0.0.0-0"
+    repository: "file://../cloudwatch"
+    condition: cloudwatch.enabled

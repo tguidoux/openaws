@@ -1,0 +1,14 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "model.go",
+        "stats.go",
+        "tags.go",
+        "units.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/cloudwatch/model",
+    visibility = ["//visibility:public"],
+    deps = ["//pkgs/v1/cloudwatch/sketch:go_default_library"],
+)

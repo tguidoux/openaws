@@ -1,0 +1,89 @@
+server:
+  host: "0.0.0.0"
+  port: 9340
+
+cloudwatch:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9340"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Metric and credential storage: "memory", "sqlite", "badger" or "postgres"
+  # (sqlite/badger need persistence in Kubernetes). Run a single replica.
+  storageType: "sqlite"
+  sqlitePath: "/tmp/opencloudwatch.db"
+  # badgerPath: "/data/badger"
+  # postgresDsn: "postgres://user:pass@localhost:5432/opencloudwatch?sslmode=disable"
+  # Server secret, injected as the CLOUDWATCH__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9341
+
+metrics:
+  enabled: true
+  port: 9342
+
+environment: "local"
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"
+      # accountId: "123456789012"   # defaults to cloudwatch.accountId
+
+# Storage tiers: every data point is merged into 1-second, 1-minute and
+# 1-hour buckets; each tier is deleted after its retention (0 = default).
+retention:
+  rawHours: 24
+  minuteDays: 15
+  hourDays: 63
+  compactionIntervalSeconds: 600
+
+# Metric intakes besides the CloudWatch API. HTTP intakes are served on the
+# API port. API keys are openaws access keys: use the secret access key (or
+# "<accessKeyId>:<secretAccessKey>") as the Datadog DD-API-KEY, the OTLP
+# bearer token, or the remote_write basic auth password.
+intake:
+  # requireApiKey: true          # defaults to auth.enabled
+  # acceptAccessKeyId: false     # also accept a bare access key ID (not secret!)
+  maxBodyBytes: 10485760
+  maxDecompressedBytes: 67108864
+  datadog:
+    enabled: true
+    namespace: "Datadog"
+  otlp:
+    enabled: true
+    namespace: "OTLP"          # becomes OTLP/<service.name>
+    # resourceAttributes: ["service.name", "host.name", "k8s.namespace.name"]
+    grpc:
+      enabled: true
+      port: 4317
+  remoteWrite:
+    enabled: true
+    namespace: "Prometheus"
+  statsd:
+    enabled: true
+    port: 8125
+    namespace: "StatsD"
+    flushIntervalSeconds: 10
+    # accountId: "123456789012"  # UDP has no credentials (defaults to cloudwatch.accountId)
+
+# Prometheus query API (/api/v1/query, /api/v1/query_range, /api/v1/series,
+# /api/v1/labels) for Grafana; authenticated like the intakes.
+prometheus:
+  enabled: true
+  lookbackSeconds: 300
+  queryTimeoutSeconds: 120

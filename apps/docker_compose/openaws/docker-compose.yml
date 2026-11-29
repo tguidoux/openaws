@@ -1,4 +1,4 @@
-# openaws stack built from this repository (console + sqs + ssm).
+# openaws stack built from this repository (console + sqs + ssm + cloudwatch).
 #
 #   bazel run //apps/docker_compose/openaws:stack.up     # build images, load them, start (foreground)
 #   bazel run //apps/docker_compose/openaws:stack.stop   # stop
@@ -58,7 +58,25 @@ services:
     volumes:
       - ssm-data:/data
 
+  cloudwatch:
+    image: cloudwatch-server:latest
+    ports:
+      - "9340:9340"     # CloudWatch API, Datadog, OTLP/HTTP, remote_write, Prometheus query API
+      - "9341:9341"     # UI
+      - "4317:4317"     # OTLP/gRPC
+      - "8125:8125/udp" # DogStatsD
+    environment:
+      <<: *openaws
+      CLOUDWATCH__NODEADDRESS: localhost:9340
+      CLOUDWATCH__SERVERSECRET: dev-only-cloudwatch-secret
+      CLOUDWATCH__SQLITEPATH: /data/cloudwatch.db
+      OPENAWS__CONSOLE__APIURL: http://cloudwatch:9340
+      OPENAWS__CONSOLE__UIURL: http://cloudwatch:9341
+    volumes:
+      - cloudwatch-data:/data
+
 volumes:
   console-data:
   sqs-data:
   ssm-data:
+  cloudwatch-data:
