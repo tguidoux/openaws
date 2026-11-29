@@ -89,12 +89,24 @@ func main() {
 	handler := handlers.NewHandler(engine, log)
 
 	// API middleware chain from the shared components (outermost first).
-	middlewares := []middleware.Middleware{middleware.RequestLogger(log)}
+	var middlewares []middleware.Middleware
+	if cfg.RequestLogging.IsEnabled() {
+		middlewares = append(middlewares, middleware.RequestLogger(log))
+	}
 	if cfg.Auth.IsEnabled() {
 		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.{{.SectionCamel}}.Region, log))
 		log.Info("SigV4 authentication enabled")
 	} else {
 		log.Info("authentication disabled")
+	}
+	if cfg.RateLimit.Enabled {
+		if cfg.RateLimit.PerAction {
+			mw, cleanup := middleware.PerActionRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst)
+			middlewares = append(middlewares, mw)
+			defer cleanup()
+		} else {
+			middlewares = append(middlewares, middleware.GlobalRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst))
+		}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

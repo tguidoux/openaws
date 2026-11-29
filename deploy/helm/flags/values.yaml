@@ -225,6 +225,12 @@ config:
     enabled: true
     port: 9372
   environment: "prod"
+  requestLogging:
+    enabled: true
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
   # SigV4 auth: create access keys in the web UI (/credentials) or seed them
   # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
   auth:

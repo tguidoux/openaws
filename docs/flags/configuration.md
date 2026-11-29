@@ -83,6 +83,17 @@ environment: "local"   # local | staging | prod
 
 The health check server starts in every non-local environment on `health.port` (default 8001).
 
+### Request logging and rate limiting
+
+```yaml
+requestLogging:
+  enabled: true      # structured access log with request IDs
+rateLimit:
+  enabled: false     # global token bucket on the API port
+  requestsPerSecond: 1000
+  burst: 100
+```
+
 ### Auth (`auth`)
 
 ```yaml

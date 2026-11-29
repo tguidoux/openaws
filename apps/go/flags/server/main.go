@@ -108,12 +108,18 @@ func main() {
 	handler := handlers.NewHandler(engine, log, handlers.Options{CORSAllowedOrigins: cfg.Flags.CORSAllowedOrigins})
 
 	// API middleware chain from the shared components (outermost first).
-	middlewares := []middleware.Middleware{middleware.RequestLogger(log)}
+	var middlewares []middleware.Middleware
+	if cfg.RequestLogging.IsEnabled() {
+		middlewares = append(middlewares, middleware.RequestLogger(log))
+	}
 	if cfg.Auth.IsEnabled() {
 		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Flags.Region, log))
 		log.Info("SigV4 authentication enabled")
 	} else {
 		log.Info("authentication disabled")
+	}
+	if cfg.RateLimit.Enabled {
+		middlewares = append(middlewares, middleware.GlobalRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst))
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)

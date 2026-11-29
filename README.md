@@ -40,6 +40,7 @@ git clone https://github.com/tguidoux/openaws.git && cd openaws
 bazel run //apps/go/ssm/server:ssm-server   # SSM on :9330
 bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
 bazel run //apps/go/cloudwatch/server:cloudwatch-server   # CloudWatch + Datadog/OTLP/Prometheus/StatsD on :9340
+bazel run //apps/go/tickets/server:tickets-server   # OpenTickets on :9350, UI on :9351
 bazel run //apps/go/flags/server:flags-server   # OpenFlags (AppConfig) on :9370, UI on :9371
 ```
 
@@ -59,16 +60,18 @@ Every service is deployed the same way:
 | How | Command |
 |-----|---------|
 | Docker | `docker run -p 9324:9324 ghcr.io/tguidoux/openaws/sqs-server:latest` |
-| Compose | `docker compose -f examples/<svc>/docker-compose/docker-compose.with-creds.yml up` |
+| Compose | `docker compose -f examples/<svc>/docker-compose/docker-compose.yml up` (ssm/sqs: `docker-compose.with-creds.yml`) |
 | Helm (one service) | `helm install <svc> deploy/helm/<svc> --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
 | Helm + console | add `--set global.openaws.token.value=$(openssl rand -hex 32) --set console.enabled=true --set global.openaws.consoleEnabled=true`: every enabled service registers with the console |
 | Compose + console | `OPENAWS_TOKEN=$(openssl rand -hex 32) docker compose -f examples/openaws/docker-compose.yml up` |
-| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs, ssm, cloudwatch and tickets images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
+| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs, ssm, cloudwatch, tickets and flags images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
 
 Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
 `secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
-[examples/ssm](examples/ssm/README.md), [examples/sqs](examples/sqs/README.md) and [examples/tickets](examples/tickets/README.md).
+[examples/ssm](examples/ssm/README.md), [examples/sqs](examples/sqs/README.md),
+[examples/cloudwatch](examples/cloudwatch/README.md), [examples/tickets](examples/tickets/README.md) and
+[examples/flags](examples/flags/README.md).
 
 ## Repository layout
 
@@ -88,7 +91,7 @@ docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ## Development
 
 ```bash
-bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm + cloudwatch + tickets from local code (http://localhost:9320)
+bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm + cloudwatch + tickets + flags from local code (http://localhost:9320)
 bazel run //apps/docker_compose/openaws:stack.down  # tear it down
 bazel build //...        # build everything
 bazel test //...         # all tests (nogo static analysis runs automatically)

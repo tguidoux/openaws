@@ -27,6 +27,10 @@ type ServerConfig struct {
 	Environment environment.Environment `yaml:"environment"`
 	// Auth controls SigV4 request authentication.
 	Auth AuthConfig `yaml:"auth"`
+	// RequestLogging controls structured HTTP request logging.
+	RequestLogging RequestLoggingConfig `yaml:"requestLogging"`
+	// RateLimit controls global API rate limiting.
+	RateLimit RateLimitConfig `yaml:"rateLimit"`
 	// OpenAWS configures the optional admin API and console registration
 	// (pkgs/v1/server/console).
 	OpenAWS console.Integration `yaml:"openaws"`
@@ -184,6 +188,27 @@ type CloudwatchConfig struct {
 	ServerSecret string `yaml:"serverSecret"`
 }
 
+// RequestLoggingConfig controls structured HTTP request logging.
+type RequestLoggingConfig struct {
+	// Enabled controls whether API requests are logged (default true).
+	Enabled *bool `yaml:"enabled"`
+}
+
+// IsEnabled returns true unless explicitly set to false.
+func (c RequestLoggingConfig) IsEnabled() bool {
+	return c.Enabled == nil || *c.Enabled
+}
+
+// RateLimitConfig controls global API rate limiting (pkgs/v1/server/middleware).
+type RateLimitConfig struct {
+	// Enabled controls whether rate limiting middleware is active.
+	Enabled bool `yaml:"enabled"`
+	// RequestsPerSecond is the maximum number of requests per second.
+	RequestsPerSecond float64 `yaml:"requestsPerSecond"`
+	// Burst is the maximum number of requests allowed in a burst.
+	Burst int `yaml:"burst"`
+}
+
 // LogConfig holds logging settings.
 type LogConfig struct {
 	// Level is the minimum log level (debug, info, warn, error).
@@ -283,6 +308,9 @@ func (c ServerConfig) Validate() error {
 		if p < 0 || p > 65535 {
 			return fmt.Errorf("%s must be between 0 and 65535", name)
 		}
+	}
+	if c.RateLimit.Enabled && (c.RateLimit.RequestsPerSecond <= 0 || c.RateLimit.Burst <= 0) {
+		return fmt.Errorf("rateLimit.requestsPerSecond and rateLimit.burst must be > 0 when rateLimit is enabled")
 	}
 	for _, ic := range c.Auth.InitialCredentials {
 		if ic.AccessKeyID == "" || ic.SecretAccessKey == "" {
