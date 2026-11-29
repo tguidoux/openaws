@@ -1,0 +1,126 @@
+# Kubernetes — {{.Title}} with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/{{.Name}}) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace open{{.Name}}
+#   kubectl -n open{{.Name}} create secret generic open{{.Name}} --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/{{.Name}}/kubernetes/k8s.yaml
+#   kubectl -n open{{.Name}} port-forward svc/open{{.Name}} {{.Ports.API}}:{{.Ports.API}} {{.Ports.UI}}:{{.Ports.UI}}
+#
+# Then create access keys in the web UI (http://localhost:{{.Ports.UI}}/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: open{{.Name}}-config
+  namespace: open{{.Name}}
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: {{.Ports.API}}
+    {{.Name}}:
+      nodeAddress: "open{{.Name}}.open{{.Name}}.svc.cluster.local:{{.Ports.API}}"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/{{.Name}}.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: {{.Ports.UI}}
+    metrics:
+      enabled: true
+      port: {{.Ports.Metrics}}
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open{{.Name}}-data
+  namespace: open{{.Name}}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open{{.Name}}
+  namespace: open{{.Name}}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: open{{.Name}}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: open{{.Name}}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: {{.Name}}-server
+          image: ghcr.io/tguidoux/openaws/{{.Name}}-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/open{{.Name}}/config.yaml
+            - name: {{.EnvPrefix}}__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: open{{.Name}}
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: {{.Ports.API}}}
+            - {name: ui, containerPort: {{.Ports.UI}}}
+            - {name: metrics, containerPort: {{.Ports.Metrics}}}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/open{{.Name}}}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: open{{.Name}}-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: open{{.Name}}-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open{{.Name}}
+  namespace: open{{.Name}}
+spec:
+  selector:
+    app.kubernetes.io/name: open{{.Name}}
+  ports:
+    - {name: api, port: {{.Ports.API}}, targetPort: api}
+    - {name: ui, port: {{.Ports.UI}}, targetPort: ui}
+    - {name: metrics, port: {{.Ports.Metrics}}, targetPort: metrics}

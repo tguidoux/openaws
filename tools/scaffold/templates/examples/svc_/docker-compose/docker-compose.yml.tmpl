@@ -1,0 +1,29 @@
+# Docker Compose — {{.Title}} with SQLite persistence
+#
+# Usage:
+#   docker compose -f examples/{{.Name}}/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   API:     http://localhost:{{.Ports.API}} (SigV4, create access keys in the Web UI)
+#   Web UI:  http://localhost:{{.Ports.UI}}
+#   Metrics: http://localhost:{{.Ports.Metrics}}/metrics
+
+services:
+  {{.Name}}:
+    image: ghcr.io/tguidoux/openaws/{{.Name}}-server:latest
+    ports:
+      - "{{.Ports.API}}:{{.Ports.API}}"  # API
+      - "{{.Ports.UI}}:{{.Ports.UI}}"  # Web UI
+      - "{{.Ports.Metrics}}:{{.Ports.Metrics}}"  # Metrics
+    environment:
+      {{.EnvPrefix}}__NODEADDRESS: localhost:{{.Ports.API}}
+      {{.EnvPrefix}}__SERVERSECRET: ${{"{"}}{{.EnvPrefix}}_SERVER_SECRET:-change-me-{{.Name}}-secret}
+      {{.EnvPrefix}}__STORAGETYPE: sqlite
+      {{.EnvPrefix}}__SQLITEPATH: /data/{{.Name}}.db
+      ENVIRONMENT: local
+    volumes:
+      - {{.Name}}-data:/data
+    restart: unless-stopped
+
+volumes:
+  {{.Name}}-data:

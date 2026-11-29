@@ -55,8 +55,20 @@ Binary `<svc>-server`, image target `<svc>_server_image`, published to `ghcr.io/
 Every service is registered in `services.yaml`; `bazel run //tools/services:check` enforces the conventions, CI builds each
 service in a matrix, and `bazel run //tools/release -- --service <svc>` releases it (tag `<svc>/vX.Y.Z`).
 Generate a new service with `bazel run //tools/scaffold -- new <svc> --title "..." --aws "..."` (see
-`docs/adding-a-service.md`); it creates the server skeleton, the `pkgs/v1/<svc>` stub, the Helm chart, docs,
-examples and all registry entries.
+`docs/adding-a-service.md`); never copy a service by hand. It creates the server skeleton, the `pkgs/v1/<svc>` stub,
+the Helm chart (with `NOTES.txt`), docs (`README.md`, `configuration.md`, `AGENTS.md`), examples (compose, Kubernetes,
+quick-start) and all registry entries, including both compose stacks.
+
+Every service follows the same pattern (see "The service pattern" in `AGENTS.md`; `tools/services:check` enforces it):
+- Config sections: `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging`, `rateLimit`,
+  `auth`, `openaws`.
+- Storage: `<svc>.storageType` = memory | sqlite | badger | postgres via `pkgs/v1/common/kv` and
+  `pkgs/v1/common/credentials` (`storage.go`); the domain engine in `pkgs/v1/<svc>` takes a `kv.Store`.
+- API chain: `RequestLogger` → SigV4 auth → rate limiter → `console.Setup`; servers on `serverbase`, health on 8001
+  outside LOCAL, graceful shutdown.
+- The service runs in `apps/docker_compose/openaws` and `examples/openaws/docker-compose.yml`.
+When the pattern changes, update every service, the scaffold templates, `tools/services/check.go` and these
+instructions in the same change.
 
 ## Configuration
 Environment-specific configuration in YAML files (config.yaml for local, values.{env}.yaml for deployments).

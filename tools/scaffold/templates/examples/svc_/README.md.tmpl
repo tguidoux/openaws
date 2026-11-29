@@ -7,15 +7,21 @@ Ready-to-use examples for running {{.Title}} in various environments.
 | Example | Command |
 |---------|---------|
 | Run locally | `bazel run //apps/go/{{.Name}}/server:{{.Name}}-server` |
-| Docker | `docker run -p {{.Ports.API}}:{{.Ports.API}} ghcr.io/tguidoux/openaws/{{.Name}}-server:latest` |
+| Docker | `docker run -p {{.Ports.API}}:{{.Ports.API}} -p {{.Ports.UI}}:{{.Ports.UI}} -e {{.EnvPrefix}}__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/{{.Name}}-server:latest` |
+| Docker Compose | `docker compose -f examples/{{.Name}}/docker-compose/docker-compose.yml up` |
+| Local openaws stack | `bazel run //apps/docker_compose/openaws:stack.up` |
+| Kubernetes (raw manifests) | `kubectl apply -f examples/{{.Name}}/kubernetes/k8s.yaml` |
 | Helm | `helm install {{.Name}} deploy/helm/{{.Name}} --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set {{.Name}}.enabled=true --set {{.Name}}.secret.serverSecret=...` |
 
-## AWS CLI
+## Calling the API
+
+{{.Title}} speaks AWS JSON 1.1 signed with SigV4 (signing name `{{.Name}}`,
+`X-Amz-Target: {{.TargetPrefix}}<Action>`). [commands/quick-start.sh](commands/quick-start.sh) sends a signed
+request with `curl --aws-sigv4`, using the credential seeded by the local `config.yaml`:
 
 ```bash
-export AWS_DEFAULT_REGION=us-east-1 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
-aws --endpoint-url http://localhost:{{.Ports.API}} --no-sign-request {{.Name}} <action>
+examples/{{.Name}}/commands/quick-start.sh
 ```
 
 The scaffold returns a valid AWS `UnknownOperationException` error for every action until real

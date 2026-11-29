@@ -6,6 +6,11 @@ image:
 secret:
   existingSecret: ""  # REQUIRED in production: Secret with a "serverSecret" key (or set secret.serverSecret)
 
+config:
+  {{.Name}}:
+    storageType: "sqlite"
+    sqlitePath: "/data/{{.Name}}.db"
+
 persistence:
   enabled: true
   storageClass: ""  # use a fast SSD-backed storage class

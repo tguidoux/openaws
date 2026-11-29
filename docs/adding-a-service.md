@@ -10,7 +10,7 @@ real service. Every openaws service follows the same conventions, enforced by
 ```bash
 # 1. Generate everything (server skeleton, domain package, Helm chart, docs, examples,
 #    and the registry entries in services.yaml, BUILD.bazel, the umbrella chart,
-#    deploy/helm/test.sh and the README services table)
+#    deploy/helm/test.sh, the README services table and both compose stacks)
 bazel run //tools/scaffold -- new <name> --title "OpenXYZ" --aws "AWS <Service>"
 
 # 2. Verify (the generated BUILD.bazel files are already gazelle-clean)
@@ -28,13 +28,13 @@ bazel run //tools/release -- --service <name>
 
 | Path | Content |
 |------|---------|
-| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go`, `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
+| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
 | `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch, with a valid `UnknownOperationException` error for unknown actions, plus tests |
 | `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared credentials and metrics pages, with tests |
-| `pkgs/v1/<name>/` | Domain package stub (`Engine`) with a test |
-| `deploy/helm/<name>/` | Thin Helm chart on `openaws-common`: `Chart.yaml`, `values.yaml`, `values.prod.yaml`, `templates/all.yaml` |
+| `pkgs/v1/<name>/` | Domain package stub (`New(store kv.Store, opts Options) *Engine`) with a test |
+| `deploy/helm/<name>/` | Thin Helm chart on `openaws-common`: `Chart.yaml`, `values.yaml`, `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt` |
 | `docs/<name>/` | `README.md`, `configuration.md`, `AGENTS.md` |
-| `examples/<name>/` | `README.md` |
+| `examples/<name>/` | `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` |
 
 It also registers the service in:
 
@@ -43,6 +43,25 @@ It also registers the service in:
 - `deploy/helm/openaws/Chart.yaml` + `values.yaml` — umbrella dependency with `<name>.enabled` condition
 - [`deploy/helm/test.sh`](../deploy/helm/test.sh) — `SERVICES` list
 - [`README.md`](../README.md) — services table row
+- `apps/docker_compose/openaws/` — image in `BUILD.bazel` and service in `docker-compose.yml` (local stack from source)
+- [`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) — service on the released image
+
+Both compose services register with the console (shared `x-openaws` environment).
+
+## The service pattern
+
+Every service has the same shape, and `bazel run //tools/services:check` fails when one does not:
+
+- **Files**: the server files above, the chart's `templates/all.yaml` and `templates/NOTES.txt`, `docs/<name>/README.md`,
+  `configuration.md` and `AGENTS.md`, `examples/<name>/README.md`.
+- **Config sections** (in `config.yaml` and the chart's `config:` values): `server`, `<name>` with `storageType`,
+  `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging`, `rateLimit`, `auth`.
+- **Stacks**: the service runs in both compose stacks and the umbrella chart.
+- Ports and image names match `services.yaml`.
+
+When the pattern changes, change it in every service, the scaffold templates (`tools/scaffold/templates`) and
+`tools/services/check.go` in the same PR, and update [AGENTS.md](../AGENTS.md) and
+[.github/copilot-instructions.md](../.github/copilot-instructions.md).
 
 ### Command reference
 
@@ -83,7 +102,7 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
   `{"__type": "<Code>", "message": "..."}`. Unknown actions return
   `UnknownOperationException`.
 - **SigV4 authentication** with the shared middleware (`pkgs/v1/server/middleware`), enabled by
-  default. It checks signatures against the shared credential store (memory or sqlite). Create access
+  default. It checks signatures against the shared credential store (memory, SQLite, Badger or Postgres). Create access
   keys in the web UI (`/credentials`) or seed them with `auth.initialCredentials`.
 - **Health** on `:8001/health` in non-local environments (Kubernetes probes).
 - **Prometheus metrics** on the metrics port (`/metrics`), plus an `open<name>_api_requests_total` counter.
@@ -92,6 +111,9 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
   credentials with the `openaws` CLI) and registers the service with the console when `openaws.token` and
   `openaws.console.url` are set. With the Helm umbrella chart, the new service shows up in the console as soon as it
   is enabled. See [console.md](console.md).
+- **Storage** on the shared kv store (`<name>.storageType`: memory, sqlite, badger, postgres); the domain
+  engine receives the `kv.Store`, and credentials live in the same database.
+- **Request logging and rate limiting** (`requestLogging`, `rateLimit`, global or per action).
 - **Graceful shutdown** on SIGINT/SIGTERM.
 
 ## Implementing real actions

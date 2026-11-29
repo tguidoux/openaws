@@ -54,10 +54,15 @@ type {{.SectionCamel}}Config struct {
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
 	AccountID string `yaml:"accountId"`
-	// StorageType selects the credential store backend: "memory" or "sqlite".
+	// StorageType selects the storage backend for domain data and
+	// credentials: "memory", "sqlite", "badger" or "postgres".
 	StorageType string `yaml:"storageType"`
 	// SQLitePath is the database file used when StorageType is "sqlite".
 	SQLitePath string `yaml:"sqlitePath"`
+	// BadgerPath is the data directory used when StorageType is "badger".
+	BadgerPath string `yaml:"badgerPath"`
+	// PostgresDSN is the connection string used when StorageType is "postgres".
+	PostgresDSN string `yaml:"postgresDsn"`
 	// ServerSecret is the per-instance secret. Every Helm deployment injects
 	// it as the {{.EnvPrefix}}__SERVERSECRET environment variable; use it for
 	// signing tokens or other derived secrets as the service grows.
@@ -165,8 +170,16 @@ func (c ServerConfig) Validate() error {
 		if c.{{.SectionCamel}}.SQLitePath == "" {
 			return fmt.Errorf("{{.Name}}.sqlitePath is required when storageType is sqlite")
 		}
+	case "badger":
+		if c.{{.SectionCamel}}.BadgerPath == "" {
+			return fmt.Errorf("{{.Name}}.badgerPath is required when storageType is badger")
+		}
+	case "postgres":
+		if c.{{.SectionCamel}}.PostgresDSN == "" {
+			return fmt.Errorf("{{.Name}}.postgresDsn is required when storageType is postgres")
+		}
 	default:
-		return fmt.Errorf("{{.Name}}.storageType must be memory or sqlite, got %q", c.{{.SectionCamel}}.StorageType)
+		return fmt.Errorf("{{.Name}}.storageType must be one of: memory, sqlite, badger, postgres (got %q)", c.{{.SectionCamel}}.StorageType)
 	}
 	if c.RateLimit.Enabled && (c.RateLimit.RequestsPerSecond <= 0 || c.RateLimit.Burst <= 0) {
 		return fmt.Errorf("rateLimit.requestsPerSecond and rateLimit.burst must be > 0 when rateLimit is enabled")

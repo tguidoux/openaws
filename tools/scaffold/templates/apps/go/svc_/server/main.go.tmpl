@@ -79,13 +79,24 @@ func main() {
 		"environment": cfg.Environment,
 	})
 
-	credStore, closeStore := newCredentialStore(cfg.{{.SectionCamel}}, log)
-	defer closeStore()
+	store, err := openStorage(cfg.{{.SectionCamel}})
+	if err != nil {
+		log.Fatalf("failed to open %s storage: %v", cfg.{{.SectionCamel}}.StorageType, err)
+	}
+	defer func() {
+		if err := store.close(); err != nil {
+			log.Errorf("failed to close storage: %v", err)
+		}
+	}()
+	credStore := store.credentials
 	seedInitialCredentials(credStore, cfg.Auth, cfg.{{.SectionCamel}}.Region, cfg.{{.SectionCamel}}.AccountID, log)
 
-	// Domain engine: the scaffold ships a minimal stub; replace it with the
-	// real domain logic in pkgs/v1/{{.Name}}.
-	engine := {{.Name}}.New()
+	// Domain engine on the shared kv store: the scaffold ships a minimal stub;
+	// implement the real domain logic in pkgs/v1/{{.Name}}.
+	engine := {{.Name}}.New(store.kv, {{.Name}}.Options{
+		Region:    cfg.{{.SectionCamel}}.Region,
+		AccountID: cfg.{{.SectionCamel}}.AccountID,
+	})
 	handler := handlers.NewHandler(engine, log)
 
 	// API middleware chain from the shared components (outermost first).

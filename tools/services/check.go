@@ -18,10 +18,29 @@ func requiredFiles(s Service) []string {
 		filepath.Join(s.ChartDir(), "Chart.yaml"),
 		filepath.Join(s.ChartDir(), "values.yaml"),
 		filepath.Join(s.ChartDir(), "templates", "all.yaml"),
+		filepath.Join(s.ChartDir(), "templates", "NOTES.txt"),
 		filepath.Join(s.DocsDir(), "README.md"),
 		filepath.Join(s.DocsDir(), "configuration.md"),
+		filepath.Join(s.DocsDir(), "AGENTS.md"),
+		filepath.Join("examples", s.Name, "README.md"),
 	}
 }
+
+// requiredConfigSections are the top-level config.yaml sections every service
+// has (shared server components), besides its own <name> section.
+var requiredConfigSections = []string{
+	"server", "log", "health", "ui", "metrics", "environment", "requestLogging", "rateLimit", "auth",
+}
+
+// composeFiles are the compose stacks every service is part of: the local
+// stack built from source and the example using the released images.
+var composeFiles = []string{
+	filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"),
+	filepath.Join("examples", "openaws", "docker-compose.yml"),
+}
+
+// composeStackBuild lists the images the local compose stack builds.
+var composeStackBuild = filepath.Join("apps", "docker_compose", "openaws", "BUILD.bazel")
 
 type portsConfig struct {
 	Server  struct{ Port int } `yaml:"server"`
@@ -75,6 +94,10 @@ func Check(root string, r *Registry, registry string) []string {
 		if err := readYAML(filepath.Join(root, s.ServerDir(), "config.yaml"), &cfg); err == nil {
 			checkPorts(s, "server config.yaml", cfg, add)
 		}
+		var sections map[string]any
+		if err := readYAML(filepath.Join(root, s.ServerDir(), "config.yaml"), &sections); err == nil {
+			checkSections(s, "server config.yaml", sections, add)
+		}
 
 		var chart chartFile
 		if err := readYAML(filepath.Join(root, s.ChartDir(), "Chart.yaml"), &chart); err == nil {
@@ -84,6 +107,13 @@ func Check(root string, r *Registry, registry string) []string {
 			if !hasDependency(chart, "openaws-common", "") {
 				add(s, "chart must depend on openaws-common")
 			}
+		}
+
+		var rawValues struct {
+			Config map[string]any `yaml:"config"`
+		}
+		if err := readYAML(filepath.Join(root, s.ChartDir(), "values.yaml"), &rawValues); err == nil {
+			checkSections(s, "chart values config", rawValues.Config, add)
 		}
 
 		var values chartValues
@@ -103,6 +133,18 @@ func Check(root string, r *Registry, registry string) []string {
 			add(s, "deploy/helm/openaws must depend on %s with condition %s.enabled", s.Name, s.Name)
 		}
 
+		for _, f := range composeFiles {
+			if data, err := os.ReadFile(filepath.Join(root, f)); err == nil && !strings.Contains(string(data), "\n  "+s.Name+":\n") {
+				add(s, "%s must run the %s service", f, s.Name)
+			}
+		}
+		if data, err := os.ReadFile(filepath.Join(root, composeStackBuild)); err == nil {
+			want := "//apps/go/" + s.Name + "/server:" + s.Name + "_server_image_platform_transition_load_docker"
+			if !strings.Contains(string(data), want) {
+				add(s, "%s must load %s", composeStackBuild, want)
+			}
+		}
+
 		build, err := os.ReadFile(filepath.Join(root, s.ServerDir(), "BUILD.bazel"))
 		if err == nil {
 			for _, want := range []string{`name = "` + s.ServerBinary() + `"`, `name = "` + s.Name + `_server_image"`} {
@@ -113,6 +155,24 @@ func Check(root string, r *Registry, registry string) []string {
 		}
 	}
 	return problems
+}
+
+// checkSections reports the shared config sections (and the service's own
+// section with its storage backend) missing from a config.
+func checkSections(s Service, where string, c map[string]any, add func(Service, string, ...any)) {
+	for _, k := range requiredConfigSections {
+		if _, ok := c[k]; !ok {
+			add(s, "%s has no %s section", where, k)
+		}
+	}
+	section, ok := c[s.Name].(map[string]any)
+	if !ok {
+		add(s, "%s has no %s section", where, s.Name)
+		return
+	}
+	if _, ok := section["storageType"]; !ok {
+		add(s, "%s has no %s.storageType", where, s.Name)
+	}
 }
 
 func checkPorts(s Service, where string, c portsConfig, add func(Service, string, ...any)) {

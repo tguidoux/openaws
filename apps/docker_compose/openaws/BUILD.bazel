@@ -13,3 +13,13 @@ docker_compose(
         "//apps/go/tickets/server:tickets_server_image_platform_transition_load_docker",
     ],
 )
+
+# Read by the service conformance check (//tools/services): every service runs in the stack.
+filegroup(
+    name = "service_files",
+    srcs = [
+        "BUILD.bazel",
+        "docker-compose.yml",
+    ],
+    visibility = ["//:__pkg__"],
+)

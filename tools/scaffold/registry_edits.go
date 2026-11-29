@@ -12,10 +12,11 @@ import (
 	"github.com/tguidoux/openaws/tools/services"
 )
 
-// RegistryEdits updates the five files that register an existing service:
+// RegistryEdits updates the files that register an existing service:
 // services.yaml, the root BUILD.bazel service_files filegroup, the openaws
-// umbrella Chart.yaml + values.yaml, deploy/helm/test.sh and the README
-// services table. It returns the new content of every file, so --dry-run can
+// umbrella Chart.yaml + values.yaml, deploy/helm/test.sh, the README
+// services table, and (when present) the local compose stack
+// (apps/docker_compose/openaws) and examples/openaws/docker-compose.yml. It returns the new content of every file, so --dry-run can
 // print it and writing stays uniform.
 func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map[string][]byte, error) {
 	edits := map[string][]byte{}
@@ -119,7 +120,100 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 	}
 	edits["README.md"] = readme
 
+	// --- local compose stack + published compose example: add the service ---
+	// Both files are optional (skipped when the repository has none).
+	stackImage := fmt.Sprintf("//apps/go/%s/server:%s_server_image_platform_transition_load_docker", opts.Name, opts.Name)
+	for _, c := range []struct {
+		path, image string
+	}{
+		{filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"), opts.Name + "-server:latest"},
+		{filepath.Join("examples", "openaws", "docker-compose.yml"), "ghcr.io/tguidoux/openaws/" + opts.Name + "-server:latest"},
+	} {
+		data, err := os.ReadFile(filepath.Join(root, c.path))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", c.path, err)
+		}
+		if !bytes.Contains(data, []byte("\n  "+opts.Name+":\n")) {
+			if data, err = addComposeService(data, opts, c.image); err != nil {
+				return nil, fmt.Errorf("editing %s: %w", c.path, err)
+			}
+		}
+		edits[c.path] = data
+	}
+	stackBuild := filepath.Join("apps", "docker_compose", "openaws", "BUILD.bazel")
+	if data, err := os.ReadFile(filepath.Join(root, stackBuild)); err == nil {
+		if !bytes.Contains(data, []byte(stackImage)) {
+			if data, err = insertImageLabel(data, stackImage); err != nil {
+				return nil, fmt.Errorf("editing %s: %w", stackBuild, err)
+			}
+		}
+		edits[stackBuild] = data
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("reading %s: %w", stackBuild, err)
+	}
+
 	return edits, nil
+}
+
+// addComposeService adds a service registered with the console (shared
+// x-openaws environment) before the top-level volumes: key of a compose file,
+// and its data volume at the end of the file.
+func addComposeService(data []byte, opts *NewOpts, image string) ([]byte, error) {
+	env := strings.ToUpper(opts.Name)
+	svc := fmt.Sprintf(`  %[1]s:
+    image: %[2]s
+    ports:
+      - "%[3]d:%[3]d"
+      - "%[4]d:%[4]d"
+    environment:
+      <<: *openaws
+      %[5]s__NODEADDRESS: localhost:%[3]d
+      %[5]s__SERVERSECRET: ${%[5]s_SERVER_SECRET:-change-me-%[1]s-secret}
+      %[5]s__STORAGETYPE: sqlite
+      %[5]s__SQLITEPATH: /data/%[1]s.db
+      OPENAWS__CONSOLE__APIURL: http://%[1]s:%[3]d
+      OPENAWS__CONSOLE__UIURL: http://%[1]s:%[4]d
+    volumes:
+      - %[1]s-data:/data
+
+`, opts.Name, image, opts.Ports.API, opts.Ports.UI, env)
+	loc := regexp.MustCompile(`(?m)^volumes:\s*$`).FindIndex(data)
+	if loc == nil {
+		return nil, fmt.Errorf("cannot find the top-level volumes: key")
+	}
+	out := append([]byte{}, data[:loc[0]]...)
+	out = append(out, []byte(svc)...)
+	out = append(out, bytes.TrimRight(data[loc[0]:], "\n")...)
+	out = append(out, []byte(fmt.Sprintf("\n  %s-data:\n", opts.Name))...)
+	return out, nil
+}
+
+// insertImageLabel adds an image load target to the sorted images list of the
+// docker_compose stack rule (apps/docker_compose/openaws/BUILD.bazel).
+func insertImageLabel(data []byte, label string) ([]byte, error) {
+	re := regexp.MustCompile(`(?m)^(\s*)"(//apps/go/[^"]+_load_docker)",$`)
+	matches := re.FindAllSubmatchIndex(data, -1)
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("cannot find the images list")
+	}
+	indent := string(data[matches[0][2]:matches[0][3]])
+	line := indent + "\"" + label + "\",\n"
+	insertAt := -1
+	for _, m := range matches {
+		if string(data[m[4]:m[5]]) > label {
+			insertAt = m[0]
+			break
+		}
+	}
+	if insertAt < 0 {
+		insertAt = matches[len(matches)-1][1] + 1
+	}
+	out := append([]byte{}, data[:insertAt]...)
+	out = append(out, []byte(line)...)
+	return append(out, data[insertAt:]...), nil
 }
 
 // appendRegistryEntry appends a new service entry at the end of the services
@@ -274,7 +368,11 @@ func WriteFiles(root string, files, edits map[string][]byte) error {
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return fmt.Errorf("creating directory for %s: %w", path, err)
 		}
-		if err := os.WriteFile(full, content, 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(path, ".sh") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(full, content, mode); err != nil {
 			return fmt.Errorf("writing %s: %w", path, err)
 		}
 		fmt.Printf("  + %s\n", path)

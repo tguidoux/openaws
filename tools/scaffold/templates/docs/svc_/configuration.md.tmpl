@@ -29,8 +29,10 @@ server:
   region: "us-east-1"       # AWS region used in ARNs and SigV4 scope
   accountId: "123456789012" # AWS account ID used in ARNs
   nodeAddress: "localhost:{{.Ports.API}}" # external address shown in the UI export commands
-  storageType: "memory"     # credential store: memory | sqlite
+  storageType: "memory"     # memory | sqlite | badger | postgres (domain data + credentials)
   sqlitePath: "/tmp/{{.Name}}.db"
+  badgerPath: "/tmp/{{.Name}}-badger"
+  postgresDsn: ""           # set with {{.EnvPrefix}}__POSTGRESDSN
   serverSecret: "..."       # set with {{.EnvPrefix}}__SERVERSECRET in production
 ```
 

@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tguidoux/openaws/apps/go/{{.Name}}/server/handlers"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/{{.Name}}"
 )
 
 func newHandler() *handlers.Handler {
-	return handlers.NewHandler({{.Name}}.New(), logger.New("test", logger.UncontextualLoggerType))
+	return handlers.NewHandler({{.Name}}.New(memory.New(), {{.Name}}.Options{}), logger.New("test", logger.UncontextualLoggerType))
 }
 
 func TestHandle_UnknownAction(t *testing.T) {

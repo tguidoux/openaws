@@ -201,9 +201,11 @@ config:
     nodeAddress: ""  # defaults to the in-cluster service address
     region: "us-east-1"
     accountId: "123456789012"
-    # memory | sqlite (sqlite needs persistence.enabled)
+    # memory | sqlite | badger | postgres (sqlite and badger need persistence.enabled;
+    # set {{.Name}}.postgresDsn through extraEnv {{.EnvPrefix}}__POSTGRESDSN from a Secret)
     storageType: "memory"
     sqlitePath: "/data/{{.Name}}.db"
+    badgerPath: "/data/badger"
   log:
     level: "info"
   health:
