@@ -1,0 +1,24 @@
+# OpenTickets with persistent SQLite storage.
+#
+#   docker compose -f examples/tickets/docker-compose/docker-compose.yml up
+#
+#   API:    http://localhost:9340 (SigV4, access key below)
+#   Web UI: http://localhost:9341
+services:
+  tickets:
+    image: ghcr.io/tguidoux/openaws/tickets-server:latest
+    ports:
+      - "9340:9340"
+      - "9341:9341"
+    environment:
+      TICKETS__NODEADDRESS: localhost:9340
+      TICKETS__SERVERSECRET: ${TICKETS_SERVER_SECRET:-change-me-tickets-secret}
+      TICKETS__STORAGETYPE: sqlite
+      TICKETS__SQLITEPATH: /data/tickets.db
+      ENVIRONMENT: local
+    volumes:
+      - tickets-data:/data
+    restart: unless-stopped
+
+volumes:
+  tickets-data:

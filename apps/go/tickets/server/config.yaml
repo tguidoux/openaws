@@ -7,12 +7,28 @@ tickets:
   nodeAddress: "localhost:9340"
   region: "us-east-1"
   accountId: "123456789012"
-  # Credential store: "memory" or "sqlite" (sqlite needs persistence in Kubernetes).
+  # Storage for tickets data and credentials: memory | sqlite | badger | postgres
+  # (sqlite/badger need persistence in Kubernetes).
   storageType: "memory"
   sqlitePath: "/tmp/tickets.db"
+  badgerPath: "/tmp/tickets-badger"
+  postgresDsn: ""
   # Server secret, injected as the TICKETS__SERVERSECRET environment
   # variable by the Helm chart. Never commit real secrets to source control.
   serverSecret: "dev-only-not-for-production"
+  # Workspaces created at boot (skipped when the URL key exists). The member
+  # linked to the local access key acts as the admin for API calls.
+  startup:
+    - name: "Acme"
+      urlKey: "acme"
+      members:
+        - email: "admin@example.com"
+          displayName: "Local Admin"
+          role: "ADMIN"
+          principal: "AKIAIOSFODNN7EXAMPLE"
+      teams:
+        - key: "ENG"
+          name: "Engineering"
 
 log:
   level: "info"
@@ -29,6 +45,23 @@ metrics:
   port: 9342
 
 environment: "local"
+
+# Webhook event delivery (events are always recorded in the outbox).
+events:
+  enabled: true
+  maxAttempts: 8
+  timeoutSeconds: 10
+  # Allow webhook URLs on loopback/private networks (local development only).
+  allowPrivateTargets: true
+
+requestLogging:
+  enabled: true
+
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
 
 # AWS Signature Version 4 request authentication. When enabled (default), API
 # requests must be signed with a credential created in the web UI

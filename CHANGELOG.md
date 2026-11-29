@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **tickets** (OpenTickets): new service, a Linear-style issue tracker with an AWS-style API (AWS JSON 1.1
+  `OpenTickets.<Action>`, SigV4 signing name `tickets`, ARNs, `MaxResults`/`NextToken`, `ClientToken`
+  idempotency, AWS error codes, resource tags). Workspaces, members with roles (linked to access keys),
+  teams with `ENG-123` identifiers and workflow states, labels, issues (priorities, estimates, due dates,
+  sub-issues, relations, comments, activity history, archive, batch update, filtered search), projects with
+  milestones and progress, cycles with rollover, and webhooks with EventBridge-shaped events, HMAC
+  signatures, retries and SSRF protection. Storage on the shared kv store (memory, SQLite, Badger, Postgres).
+  Linear-style web UI (list and board views with drag and drop, issue page, projects, cycles, settings).
+  Helm chart `deploy/helm/tickets`, added to the umbrella chart and to the local compose stack
+  (see [docs/tickets](docs/tickets/README.md)).
 - `tools/scaffold`: new-service generator (`bazel run //tools/scaffold -- new <name> --title ... --aws ...`)
   that creates a complete, convention-conforming service skeleton (server with AWS JSON 1.1 dispatch, SigV4 auth,
   health, metrics and UI servers; `pkgs/v1/<name>` domain stub; Helm thin chart; docs; examples) and registers the

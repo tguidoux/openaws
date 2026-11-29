@@ -16,7 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
-| **tickets** | Linear-style issue tracking (workspaces, teams, issues, projects, cycles) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9340 / 9341 / 9342 | [docs/tickets](docs/tickets/README.md) |
+| **tickets** | OpenTickets: Linear-style issue tracking (workspaces, teams, issues, projects, cycles, webhooks) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9340 / 9341 / 9342 | [docs/tickets](docs/tickets/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
@@ -59,11 +59,11 @@ Every service is deployed the same way:
 | Helm (several) | `helm install openaws deploy/helm/openaws --set sqs.enabled=true --set sqs.secret.serverSecret=...` |
 | Helm + console | add `--set global.openaws.token.value=$(openssl rand -hex 32) --set console.enabled=true --set global.openaws.consoleEnabled=true`: every enabled service registers with the console |
 | Compose + console | `OPENAWS_TOKEN=$(openssl rand -hex 32) docker compose -f examples/openaws/docker-compose.yml up` |
-| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs and ssm images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
+| Local stack from source | `bazel run //apps/docker_compose/openaws:stack.up` (builds console, sqs, ssm and tickets images from your working tree, loads them into Docker and starts the compose stack; `:stack.down` to remove it) |
 
 Run `helm dependency build deploy/helm/<chart>` first. Every chart has the same values layout (`image`, `service.ports`,
 `secret`, `persistence`, `ingress`, ..., and `config:` = the server config.yaml). See [docs/helm.md](docs/helm.md),
-[examples/ssm](examples/ssm/README.md) and [examples/sqs](examples/sqs/README.md).
+[examples/ssm](examples/ssm/README.md), [examples/sqs](examples/sqs/README.md) and [examples/tickets](examples/tickets/README.md).
 
 ## Repository layout
 
@@ -83,7 +83,7 @@ docs/<svc>/              # service documentation (see docs/adding-a-service.md)
 ## Development
 
 ```bash
-bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm from local code (http://localhost:9320)
+bazel run //apps/docker_compose/openaws:stack.up    # console + sqs + ssm + tickets from local code (http://localhost:9320)
 bazel run //apps/docker_compose/openaws:stack.down  # tear it down
 bazel build //...        # build everything
 bazel test //...         # all tests (nogo static analysis runs automatically)

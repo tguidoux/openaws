@@ -9,6 +9,7 @@ Service-specific guides:
 |---------|-------|------|
 | ssm (Parameter Store, KMS, Documents, Run Command, Session Manager) | [docs/ssm/AGENTS.md](docs/ssm/AGENTS.md) | `apps/go/ssm`, `pkgs/v1/ssm` |
 | sqs (Standard + FIFO queues, DLQ, redrive) | [docs/sqs/AGENTS.md](docs/sqs/AGENTS.md) | `apps/go/sqs`, `pkgs/v1/sqs` |
+| tickets (OpenTickets: Linear-style issue tracker with an AWS-style API) | [docs/tickets/AGENTS.md](docs/tickets/AGENTS.md) | `apps/go/tickets`, `pkgs/v1/tickets` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
 
@@ -19,7 +20,8 @@ Build-system details also live in `.github/copilot-instructions.md`.
    import one service's packages from another service.
 3. **Never create summary documents** of conversations, completed work, or code changes.
 4. **Use Bazel** for builds, tests and dependencies (`bazel test //...`).
-5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the AWS API reference.
+5. **Keep AWS wire compatibility.** Action names, member names and error codes must match the AWS API reference
+   (services without an AWS counterpart, like tickets, follow AWS conventions and their own API reference).
 6. **Keep docs and agent instructions in sync** in the same change.
 
 ## Layout
@@ -28,6 +30,7 @@ Build-system details also live in `.github/copilot-instructions.md`.
 apps/go/<svc>/server/        # <svc>-server binary + image (main.go, config.yaml, handlers/, ui/, ...)
 apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
+apps/go/tickets/server/      # tickets-server: OpenTickets API + Linear-style web UI
 apps/go/console/server/      # optional openaws console: one UI for registered services, onboarding, access keys
 apps/go/cli/                 # openaws CLI: credentials + onboarding without a UI
 pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger

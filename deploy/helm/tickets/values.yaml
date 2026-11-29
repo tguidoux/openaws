@@ -1,7 +1,7 @@
 # tickets (OpenTickets) Helm chart values (openaws).
 # Shared Kubernetes settings are identical across openaws service charts (see deploy/helm/openaws-common).
 
-# -- Number of replicas
+# -- Number of replicas (state lives in a single local database unless storage is shared (postgres); keep 1 with memory/sqlite/badger)
 replicaCount: 1
 
 image:
@@ -64,7 +64,7 @@ secret:
   # -- Existing Secret with a "serverSecret" key
   existingSecret: ""
 
-# Persistence (enable when the server stores data on disk)
+# Persistence (required for sqlite/badger storage)
 persistence:
   # -- Enable a PersistentVolumeClaim mounted at mountPath
   enabled: false
@@ -201,9 +201,18 @@ config:
     nodeAddress: ""  # defaults to the in-cluster service address
     region: "us-east-1"
     accountId: "123456789012"
-    # memory | sqlite (sqlite needs persistence.enabled)
+    # memory | sqlite | badger | postgres (sqlite/badger need persistence.enabled)
     storageType: "memory"
     sqlitePath: "/data/tickets.db"
+    badgerPath: "/data/badger"
+    # postgresDsn: set with extraEnv TICKETS__POSTGRESDSN from a Secret
+    # Workspaces created at boot, e.g.
+    # startup:
+    #   - name: Acme
+    #     urlKey: acme
+    #     members: [{email: admin@example.com, role: ADMIN, principal: AKIA...}]
+    #     teams: [{key: ENG, name: Engineering}]
+    startup: []
   log:
     level: "info"
   health:
@@ -215,6 +224,19 @@ config:
     enabled: true
     port: 9342
   environment: "prod"
+  # Webhook event delivery. Keep allowPrivateTargets false in production (SSRF protection).
+  events:
+    enabled: true
+    maxAttempts: 8
+    timeoutSeconds: 10
+    allowPrivateTargets: false
+  requestLogging:
+    enabled: true
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
+    perAction: false
   # SigV4 auth: create access keys in the web UI (/credentials) or seed them
   # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
   auth:

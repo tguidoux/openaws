@@ -61,6 +61,8 @@ const (
 	idxIssueRelations  = "issue_relations"
 	idxIssueComments   = "issue_comments"
 	idxProjectMiles    = "project_milestones"
+	// idxIdentifiers maps an identifier (in any workspace) to its issues.
+	idxIdentifiers = "identifiers"
 )
 
 // Unique constraint names.

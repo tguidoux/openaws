@@ -247,3 +247,34 @@ func TestListIssuesFiltersSortingAndPagination(t *testing.T) {
 	_, err = e.ListIssues(ctx, &tickets.ListIssuesInput{WorkspaceId: ws.WorkspaceId, SortBy: "NOPE"})
 	assertCode(t, err, types.ErrValidation)
 }
+
+func TestIdentifiersAreScopedToWorkspaces(t *testing.T) {
+	e := newEngine(t)
+	_, teamA := fixture(t, e)
+	wsB, err := e.CreateWorkspace(ctx, &tickets.CreateWorkspaceInput{Name: "Other Corp"})
+	require.NoError(t, err)
+	teamB, err := e.CreateTeam(ctx, &tickets.CreateTeamInput{WorkspaceId: wsB.Workspace.WorkspaceId, Key: "ENG", Name: "Eng"})
+	require.NoError(t, err)
+	a := createIssue(t, e, &tickets.CreateIssueInput{TeamId: teamA.TeamId, Title: "A"})
+	b := createIssue(t, e, &tickets.CreateIssueInput{TeamId: teamB.Team.TeamId, Title: "B"})
+	assert.Equal(t, "ENG-1", a.Identifier)
+	assert.Equal(t, "ENG-1", b.Identifier, "every workspace numbers its own teams")
+
+	_, err = e.GetIssue(ctx, &tickets.GetIssueInput{IssueId: "ENG-1"})
+	assertCode(t, err, types.ErrValidation)
+	got, err := e.GetIssue(ctx, &tickets.GetIssueInput{IssueId: "ENG-1", WorkspaceId: wsB.Workspace.WorkspaceId})
+	require.NoError(t, err)
+	assert.Equal(t, b.IssueId, got.Issue.IssueId)
+
+	// Sub-issues and relations resolve identifiers in the issue's own workspace.
+	child := createIssue(t, e, &tickets.CreateIssueInput{TeamId: teamB.Team.TeamId, Title: "child", ParentId: "ENG-1"})
+	assert.Equal(t, b.IssueId, child.ParentId)
+	rel, err := e.CreateIssueRelation(ctx, &tickets.CreateIssueRelationInput{IssueId: child.IssueId, RelatedIssueId: "ENG-1", Type: tickets.RelationRelated})
+	require.NoError(t, err)
+	assert.Equal(t, b.IssueId, rel.IssueRelation.RelatedIssueId)
+
+	require.NoError(t, e.DeleteIssue(ctx, &tickets.GetIssueInput{IssueId: a.IssueId}))
+	got, err = e.GetIssue(ctx, &tickets.GetIssueInput{IssueId: "ENG-1"})
+	require.NoError(t, err, "unambiguous again once the other ENG-1 is deleted")
+	assert.Equal(t, b.IssueId, got.Issue.IssueId)
+}

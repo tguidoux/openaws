@@ -307,7 +307,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := h.ctx(r)
-	out, err := h.engine.GetIssue(ctx, &tickets.GetIssueInput{IssueId: r.PathValue("id")})
+	out, err := h.engine.GetIssue(ctx, &tickets.GetIssueInput{IssueId: r.PathValue("id"), WorkspaceId: app.Workspace.WorkspaceId})
 	if err != nil {
 		done(w, r, app.Base+"/issues", err, "")
 		return
@@ -378,7 +378,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request) {
 	ws := r.PathValue("ws")
 	_ = r.ParseForm()
 	in := &tickets.UpdateIssueInput{
-		IssueId: r.PathValue("id"), Title: formOpt(r, "Title"), Description: formOpt(r, "Description"),
+		IssueId: h.issueRef(r), Title: formOpt(r, "Title"), Description: formOpt(r, "Description"),
 		StateId: formOpt(r, "StateId"), Priority: formOpt(r, "Priority"), AssigneeId: formOpt(r, "AssigneeId"),
 		ProjectId: formOpt(r, "ProjectId"), MilestoneId: formOpt(r, "MilestoneId"), CycleId: formOpt(r, "CycleId"),
 		ParentId: formOpt(r, "ParentId"), DueDate: formOpt(r, "DueDate"), TeamId: formOpt(r, "TeamId"),
@@ -429,7 +429,7 @@ func (h *handler) moveIssue(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	field, value := r.FormValue("Field"), r.FormValue("Value")
 	ctx := h.ctx(r)
-	cur, err := h.engine.GetIssue(ctx, &tickets.GetIssueInput{IssueId: r.PathValue("id")})
+	cur, err := h.engine.GetIssue(ctx, &tickets.GetIssueInput{IssueId: r.PathValue("id"), WorkspaceId: app.Workspace.WorkspaceId})
 	if err != nil {
 		writeResult(w, err)
 		return
@@ -465,17 +465,17 @@ func (h *handler) moveIssue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) archiveIssue(w http.ResponseWriter, r *http.Request) {
-	_, err := h.engine.ArchiveIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: r.PathValue("id")})
+	_, err := h.engine.ArchiveIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: h.issueRef(r)})
 	done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id"), err, "Issue archived")
 }
 
 func (h *handler) unarchiveIssue(w http.ResponseWriter, r *http.Request) {
-	_, err := h.engine.UnarchiveIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: r.PathValue("id")})
+	_, err := h.engine.UnarchiveIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: h.issueRef(r)})
 	done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id"), err, "Issue restored")
 }
 
 func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request) {
-	err := h.engine.DeleteIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: r.PathValue("id")})
+	err := h.engine.DeleteIssue(h.ctx(r), &tickets.GetIssueInput{IssueId: h.issueRef(r)})
 	if err != nil {
 		done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id"), err, "")
 		return
@@ -486,7 +486,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request) {
 func (h *handler) createComment(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	_, err := h.engine.CreateComment(h.ctx(r), &tickets.CreateCommentInput{
-		IssueId: r.PathValue("id"), Body: r.FormValue("Body"), ParentId: r.FormValue("ParentId"),
+		IssueId: h.issueRef(r), Body: r.FormValue("Body"), ParentId: r.FormValue("ParentId"),
 	})
 	done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id")+"#comments", err, "")
 }
@@ -499,7 +499,7 @@ func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request) {
 func (h *handler) createRelation(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	_, err := h.engine.CreateIssueRelation(h.ctx(r), &tickets.CreateIssueRelationInput{
-		IssueId: r.PathValue("id"), RelatedIssueId: strings.TrimSpace(r.FormValue("RelatedIssueId")), Type: r.FormValue("Type"),
+		IssueId: h.issueRef(r), RelatedIssueId: strings.TrimSpace(r.FormValue("RelatedIssueId")), Type: r.FormValue("Type"),
 	})
 	done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id"), err, "")
 }
@@ -507,6 +507,22 @@ func (h *handler) createRelation(w http.ResponseWriter, r *http.Request) {
 func (h *handler) deleteRelation(w http.ResponseWriter, r *http.Request) {
 	err := h.engine.DeleteIssueRelation(h.ctx(r), &tickets.DeleteIssueRelationInput{RelationId: r.PathValue("rid")})
 	done(w, r, "/w/"+r.PathValue("ws")+"/issue/"+r.PathValue("id"), err, "")
+}
+
+// issueRef resolves the {id} path value (ID or identifier) within the {ws}
+// workspace and returns the issue ID; on failure it returns the raw value so
+// the engine reports the error.
+func (h *handler) issueRef(r *http.Request) string {
+	ref := r.PathValue("id")
+	ws, err := h.engine.GetWorkspace(r.Context(), &tickets.GetWorkspaceInput{WorkspaceId: r.PathValue("ws")})
+	if err != nil {
+		return ref
+	}
+	is, err := h.engine.GetIssue(r.Context(), &tickets.GetIssueInput{IssueId: ref, WorkspaceId: ws.Workspace.WorkspaceId})
+	if err != nil {
+		return ref
+	}
+	return is.Issue.IssueId
 }
 
 func wantsJSON(r *http.Request) bool {

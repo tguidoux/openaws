@@ -58,7 +58,7 @@ func (e *Engine) CreateIssueRelation(ctx context.Context, in *CreateIssueRelatio
 		if err != nil {
 			return err
 		}
-		b, err := resolveIssue(w, in.RelatedIssueId)
+		b, err := resolveIssueIn(w, a.WorkspaceId, in.RelatedIssueId)
 		if err != nil {
 			return err
 		}

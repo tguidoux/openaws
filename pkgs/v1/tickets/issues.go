@@ -39,9 +39,12 @@ type IssueOutput struct {
 }
 
 // GetIssueInput is the input of GetIssue, DeleteIssue, ArchiveIssue and
-// UnarchiveIssue. IssueId accepts the ID or the identifier (ENG-123).
+// UnarchiveIssue. IssueId accepts the ID or the identifier (ENG-123);
+// identifiers are unique per workspace, so WorkspaceId disambiguates an
+// identifier that exists in several workspaces.
 type GetIssueInput struct {
-	IssueId string `json:"IssueId"`
+	IssueId     string `json:"IssueId"`
+	WorkspaceId string `json:"WorkspaceId,omitempty"`
 }
 
 // UpdateIssueInput is the input of UpdateIssue. Nil members are unchanged;
@@ -50,7 +53,9 @@ type GetIssueInput struct {
 // keeps resolving), and team-specific members (state, cycle, team labels)
 // are reset when they do not exist in the new team.
 type UpdateIssueInput struct {
-	IssueId        string    `json:"IssueId"`
+	IssueId string `json:"IssueId"`
+	// WorkspaceId scopes an identifier given as IssueId (optional).
+	WorkspaceId    string    `json:"WorkspaceId,omitempty"`
 	TeamId         *string   `json:"TeamId,omitempty"`
 	Title          *string   `json:"Title,omitempty"`
 	Description    *string   `json:"Description,omitempty"`
@@ -124,9 +129,11 @@ type ListIssuesOutput struct {
 }
 
 // BatchUpdateIssuesInput applies the same update to several issues.
+// WorkspaceId (optional) scopes identifiers given in IssueIds.
 type BatchUpdateIssuesInput struct {
-	IssueIds []string         `json:"IssueIds"`
-	Update   UpdateIssueInput `json:"Update"`
+	IssueIds    []string         `json:"IssueIds"`
+	WorkspaceId string           `json:"WorkspaceId,omitempty"`
+	Update      UpdateIssueInput `json:"Update"`
 }
 
 // BatchError reports one failed entry of a batch action.
@@ -162,8 +169,16 @@ type issueRecord struct {
 	PreviousIdentifiers []string `json:"PreviousIdentifiers,omitempty"`
 }
 
-// resolveIssue loads an issue by ID or identifier (ENG-123, case-insensitive).
+// resolveIssue loads an issue by ID or by identifier (ENG-123,
+// case-insensitive) in any workspace.
 func resolveIssue(r kv.Reader, ref string) (*issueRecord, error) {
+	return resolveIssueIn(r, "", ref)
+}
+
+// resolveIssueIn loads an issue by ID or identifier. Identifiers are unique
+// per workspace: with wsID they resolve in that workspace; without, they
+// must match a single issue across workspaces.
+func resolveIssueIn(r kv.Reader, wsID, ref string) (*issueRecord, error) {
 	if ref == "" {
 		return nil, types.NewValidationError("IssueId is required")
 	}
@@ -175,12 +190,43 @@ func resolveIssue(r kv.Reader, ref string) (*issueRecord, error) {
 	if !errors.Is(err, kv.ErrNotFound) {
 		return nil, err
 	}
-	if id, uerr := uniqGet(r, uniqIdentifier, "", strings.ToUpper(ref)); uerr == nil {
+	ident := strings.ToUpper(ref)
+	var id string
+	if wsID != "" {
+		id, _ = uniqGet(r, uniqIdentifier, wsID, ident)
+	} else {
+		ids, err := idxList(r, idxIdentifiers, ident)
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) > 1 {
+			return nil, types.NewValidationError("Identifier %s exists in several workspaces; pass the IssueId or the WorkspaceId", ident)
+		}
+		if len(ids) == 1 {
+			id = ids[0]
+		}
+	}
+	if id != "" {
 		if err := kv.GetJSON(r, bIssues, id, rec); err == nil {
 			return rec, nil
 		}
 	}
 	return nil, types.NewNotFound("Issue", ref)
+}
+
+// claimIdentifier reserves an identifier in the issue's workspace.
+func claimIdentifier(w *txn, is *Issue) error {
+	if err := uniqClaim(w, uniqIdentifier, is.WorkspaceId, is.Identifier, is.IssueId, "Identifier"); err != nil {
+		return err
+	}
+	return idxPut(w, idxIdentifiers, is.Identifier, is.IssueId)
+}
+
+func releaseIdentifier(w *txn, wsID, ident, issueID string) error {
+	if err := uniqRelease(w, uniqIdentifier, wsID, ident); err != nil {
+		return err
+	}
+	return idxDelete(w, idxIdentifiers, ident, issueID)
 }
 
 // issueIndexes lists every (index, scope) pair an issue is indexed under.
@@ -314,7 +360,7 @@ func (e *Engine) CreateIssue(ctx context.Context, in *CreateIssueInput) (*IssueO
 		if err := w.setIssueRefs(&is, t, in.AssigneeId, in.LabelIds, in.ProjectId, in.MilestoneId, in.CycleId, in.ParentId); err != nil {
 			return err
 		}
-		if err := uniqClaim(w, uniqIdentifier, "", is.Identifier, is.IssueId, "Identifier"); err != nil {
+		if err := claimIdentifier(w, &is); err != nil {
 			return err
 		}
 		if err := kv.PutJSON(w, bTeams, t.TeamId, t); err != nil {
@@ -475,7 +521,7 @@ func (w *txn) checkParent(is *Issue, parent string) error {
 	if parent == "" {
 		return nil
 	}
-	p, err := resolveIssue(w, parent)
+	p, err := resolveIssueIn(w, is.WorkspaceId, parent)
 	if err != nil {
 		return types.NewValidationError("Parent issue %s does not exist", parent)
 	}
@@ -506,7 +552,7 @@ func (w *txn) checkParent(is *Issue, parent string) error {
 func (e *Engine) GetIssue(ctx context.Context, in *GetIssueInput) (*IssueOutput, error) {
 	var out *Issue
 	err := e.view(func(r kv.Reader) error {
-		rec, err := resolveIssue(r, in.IssueId)
+		rec, err := resolveIssueIn(r, in.WorkspaceId, in.IssueId)
 		if err != nil {
 			return err
 		}
@@ -523,7 +569,7 @@ func (e *Engine) GetIssue(ctx context.Context, in *GetIssueInput) (*IssueOutput,
 func (e *Engine) UpdateIssue(ctx context.Context, in *UpdateIssueInput) (*IssueOutput, error) {
 	var out *Issue
 	err := e.update(func(w *txn) error {
-		rec, err := resolveIssue(w, in.IssueId)
+		rec, err := resolveIssueIn(w, in.WorkspaceId, in.IssueId)
 		if err != nil {
 			return err
 		}
@@ -703,7 +749,7 @@ func (w *txn) moveIssueTeam(rec *issueRecord, from, nt *Team, in *UpdateIssueInp
 	rec.PreviousIdentifiers = append(rec.PreviousIdentifiers, is.Identifier)
 	is.TeamId, is.Number = nt.TeamId, nt.IssueCount
 	is.Identifier = fmt.Sprintf("%s-%d", nt.Key, nt.IssueCount)
-	if err := uniqClaim(w, uniqIdentifier, "", is.Identifier, is.IssueId, "Identifier"); err != nil {
+	if err := claimIdentifier(w, is); err != nil {
 		return err
 	}
 	if err := kv.PutJSON(w, bTeams, nt.TeamId, nt); err != nil {
@@ -749,7 +795,7 @@ func (e *Engine) UnarchiveIssue(ctx context.Context, in *GetIssueInput) (*IssueO
 func (e *Engine) setArchived(ctx context.Context, in *GetIssueInput, archive bool) (*IssueOutput, error) {
 	var out *Issue
 	err := e.update(func(w *txn) error {
-		rec, err := resolveIssue(w, in.IssueId)
+		rec, err := resolveIssueIn(w, in.WorkspaceId, in.IssueId)
 		if err != nil {
 			return err
 		}
@@ -786,7 +832,7 @@ func (e *Engine) setArchived(ctx context.Context, in *GetIssueInput, archive boo
 // activity and tags. Sub-issues are detached (they become top-level).
 func (e *Engine) DeleteIssue(ctx context.Context, in *GetIssueInput) error {
 	return e.update(func(w *txn) error {
-		rec, err := resolveIssue(w, in.IssueId)
+		rec, err := resolveIssueIn(w, in.WorkspaceId, in.IssueId)
 		if err != nil {
 			return err
 		}
@@ -844,7 +890,7 @@ func (e *Engine) DeleteIssue(ctx context.Context, in *GetIssueInput) error {
 			}
 		}
 		for _, ident := range append(rec.PreviousIdentifiers, rec.Identifier) {
-			if err := uniqRelease(w, uniqIdentifier, "", ident); err != nil {
+			if err := releaseIdentifier(w, rec.WorkspaceId, ident, rec.IssueId); err != nil {
 				return err
 			}
 		}
@@ -921,7 +967,7 @@ func (e *Engine) ListIssues(ctx context.Context, in *ListIssuesInput) (*ListIssu
 func candidateIssues(r kv.Reader, wsID string, f *IssueFilter) ([]string, error) {
 	switch {
 	case f.ParentId != "":
-		p, err := resolveIssue(r, f.ParentId)
+		p, err := resolveIssueIn(r, wsID, f.ParentId)
 		if err != nil {
 			return nil, err
 		}
@@ -1054,6 +1100,9 @@ func (e *Engine) BatchUpdateIssues(ctx context.Context, in *BatchUpdateIssuesInp
 	for _, id := range in.IssueIds {
 		upd := in.Update
 		upd.IssueId = id
+		if in.WorkspaceId != "" {
+			upd.WorkspaceId = in.WorkspaceId
+		}
 		res, err := e.UpdateIssue(ctx, &upd)
 		if err != nil {
 			ae := types.AsError(err)
