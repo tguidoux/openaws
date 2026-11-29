@@ -71,3 +71,23 @@ func TestPagesRender(t *testing.T) {
 	all, _ := engine.AllSeries("123456789012")
 	assert.Empty(t, all)
 }
+
+// TestPagesWorkBehindTheConsoleProxy checks the conventions the openaws console
+// proxy relies on (docs/console.md): JS requests go through uiPath() and
+// links are root-relative so the proxy can rewrite them.
+func TestPagesWorkBehindTheConsoleProxy(t *testing.T) {
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	engine := cloudwatch.New(memory.New(), cloudwatch.Options{})
+	now := time.Now()
+	metric := model.NewMetricID("App", "m", nil)
+	_, err := engine.Put(context.Background(), "123456789012", []model.Datum{{Metric: metric, Timestamp: now, Agg: model.SingleValue(1, now)}})
+	require.NoError(t, err)
+	srv := ui.NewServer(ui.Options{Engine: engine, Credentials: credentials.NewMemoryCredentialStore(),
+		EndpointURL: "http://localhost:9340", Region: "us-east-1", AccountID: "123456789012", Log: log})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/series/"+metric.Hash(), nil))
+	body := rec.Body.String()
+	assert.Contains(t, body, "fetch(uiPath('/api/series/")
+	assert.NotContains(t, body, "fetch('/")
+	assert.Contains(t, body, `href="/namespaces/App`)
+}

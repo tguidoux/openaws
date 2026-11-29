@@ -16,17 +16,20 @@ flowchart LR
   subgraph services[openaws services]
     sqs[sqs-server<br/>API + UI + admin API]
     ssm[ssm-server<br/>API + UI + admin API]
+    cw[cloudwatch-server<br/>API + UI + admin API]
   end
   console[openaws console<br/>:9320]
   cli[openaws CLI]
   user((browser))
   sqs -- heartbeat every 15s --> console
   ssm -- heartbeat every 15s --> console
+  cw -- heartbeat every 15s --> console
   user --> console
   console -- /services/sqs/* proxy --> sqs
   console -- /services/ssm/* proxy --> ssm
-  console -- admin API --> sqs & ssm
-  cli -- admin API --> sqs & ssm
+  console -- /services/cloudwatch/* proxy --> cw
+  console -- admin API --> sqs & ssm & cw
+  cli -- admin API --> sqs & ssm & cw
   cli -- onboarding API --> console
 ```
 
@@ -118,7 +121,8 @@ helm install openaws deploy/helm/openaws \
   --set global.openaws.token.value=$(openssl rand -hex 32) \
   --set console.enabled=true --set global.openaws.consoleEnabled=true \
   --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32) \
-  --set ssm.enabled=true --set ssm.secret.serverSecret=$(openssl rand -hex 32)
+  --set ssm.enabled=true --set ssm.secret.serverSecret=$(openssl rand -hex 32) \
+  --set cloudwatch.enabled=true --set cloudwatch.secret.serverSecret=$(openssl rand -hex 32)
 kubectl port-forward svc/openaws-console 9320
 ```
 
@@ -141,14 +145,14 @@ bazel run //apps/docker_compose/openaws:stack.down   # stop and remove container
 ```
 
 `apps/docker_compose/openaws` uses the same wiring as the compose example below, but with the locally built
-images (`console:latest`, `sqs-server:latest`, `ssm-server:latest`). The token defaults to
+images (`console:latest`, `sqs-server:latest`, `ssm-server:latest`, `cloudwatch-server:latest`). The token defaults to
 `dev-only-openaws-token`; set `OPENAWS_TOKEN` to override it. The `docker_compose` rule is in
 `tools/rules/docker_compose` (ported from tguidoux/source). It downloads a pinned docker-compose binary, and you
 need a running Docker daemon.
 
 ### Docker Compose
 
-[`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) runs the console, sqs and ssm, wired
+[`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) runs the console, sqs, ssm and cloudwatch, wired
 together with the same environment variables. Comment out a service and it disappears from the console.
 
 ### Configuration reference (services)
