@@ -1,0 +1,24 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "appconfig.go",
+        "appconfigdata.go",
+        "extensions.go",
+        "handlers.go",
+        "kv.go",
+        "metrics.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/flags/server/handlers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/kv:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/flags:go_default_library",
+        "//pkgs/v1/flags/eval:go_default_library",
+        "//pkgs/v1/flags/schema:go_default_library",
+        "@com_github_prometheus_client_golang//prometheus:go_default_library",
+    ],
+)

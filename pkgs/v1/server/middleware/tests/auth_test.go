@@ -531,6 +531,34 @@ func TestAuthSigV4WithPath(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code)
 }
 
+func TestAuthSigV4EscapedPathSigning(t *testing.T) {
+	// restJson1 SDKs (AppConfig, Lambda, ...) put ARNs in the path,
+	// percent-encoded, and sign the escaped path encoded once more.
+	store := newFakeCredStore(testCredential)
+	opts := ssmAuthOpts(store)
+	opts.EscapedPathSigning = true
+	wrapped := middleware.Auth(opts)(testHandler())
+
+	escaped := "/tags/" + url.PathEscape("arn:aws:appconfig:us-east-1:123456789012:application/abc")
+	escaped = strings.ReplaceAll(escaped, ":", "%3A")
+	authHeader, amzDate, contentHash := signSigV4(testService, "GET", escaped, nil,
+		map[string]string{"content-type": testContentType}, nil, testCredential.SecretAccessKey)
+	req := httptest.NewRequest("GET", escaped, nil)
+	req.Host = testHost
+	req.Header.Set("Authorization", authHeader)
+	req.Header.Set("X-Amz-Date", amzDate)
+	req.Header.Set("X-Amz-Content-Sha256", contentHash)
+	req.Header.Set("Content-Type", testContentType)
+	rr := httptest.NewRecorder()
+	wrapped.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	// Without the option the same request is rejected.
+	rr = httptest.NewRecorder()
+	middleware.Auth(ssmAuthOpts(store))(testHandler()).ServeHTTP(rr, req)
+	assert.NotEqual(t, http.StatusOK, rr.Code)
+}
+
 func TestAuthSigV4WrongService(t *testing.T) {
 	store := newFakeCredStore(testCredential)
 	wrapped := middleware.Auth(ssmAuthOpts(store))(testHandler())

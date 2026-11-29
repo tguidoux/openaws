@@ -32,16 +32,23 @@ middleware.Auth(middleware.AuthOptions{
 })
 ```
 
-| Option | ssm | sqs |
-|--------|-----|-----|
-| `WriteError` | AWS JSON 1.1, HTTP 400 (`{"__type": ...}`) | Query XML `<ErrorResponse>`, HTTP 403 |
-| `AllowLegacyQueryAuth` | no | yes (`AWSAccessKeyId` / `AWSSecretAccessKey`, used by awslocal and older SDKs) |
-| `StrictSigV4Checks` | yes | no |
-| `ExemptPrefixes` | `/agent/`, `/v1/data-channel/` | none |
-| `WithCredential` | stores `types.Caller` (`LastModifiedUser`, session owner) | none |
+| Option | ssm | sqs | flags |
+|--------|-----|-----|-------|
+| `Service` | `ssm` | `sqs` | `appconfig` (AppConfig and AppConfigData share it) |
+| `WriteError` | AWS JSON 1.1, HTTP 400 (`{"__type": ...}`) | Query XML `<ErrorResponse>`, HTTP 403 | restJson1 (`X-Amzn-ErrorType` header), HTTP 403 |
+| `AllowLegacyQueryAuth` | no | yes (`AWSAccessKeyId` / `AWSSecretAccessKey`, used by awslocal and older SDKs) | no |
+| `StrictSigV4Checks` | yes | no | yes |
+| `EscapedPathSigning` | no | no | yes (restJson1: ARNs travel URL-encoded in paths) |
+| `ExemptPrefixes` | `/agent/`, `/v1/data-channel/` | none | `/openflags/v1/sdk/`, `/api/features/` (SDK keys) |
+| `WithCredential` | stores `types.Caller` (`LastModifiedUser`, session owner) | none | records the access key as the audit actor |
 
-The wiring lives in [`apps/go/ssm/server/auth_middleware.go`](../apps/go/ssm/server/auth_middleware.go) and
-[`apps/go/sqs/server/auth_middleware.go`](../apps/go/sqs/server/auth_middleware.go).
+`EscapedPathSigning` builds the canonical URI from the escaped request path, URI-encoded once more, which is
+how AWS SDKs sign REST services other than S3. Enable it for any restJson1/restXml service whose paths can
+contain reserved characters.
+
+The wiring lives in [`apps/go/ssm/server/auth_middleware.go`](../apps/go/ssm/server/auth_middleware.go),
+[`apps/go/sqs/server/auth_middleware.go`](../apps/go/sqs/server/auth_middleware.go) and
+[`apps/go/flags/server/auth_middleware.go`](../apps/go/flags/server/auth_middleware.go).
 
 ## Rate limiting
 

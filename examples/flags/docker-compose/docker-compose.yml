@@ -1,0 +1,32 @@
+# Docker Compose — OpenFlags with SQLite persistence and seeded credentials
+#
+# Usage:
+#   docker compose -f examples/flags/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   API (AppConfig + AppConfigData + /openflags/v1): http://localhost:9370
+#   Web UI:   http://localhost:9371
+#   Metrics:  http://localhost:9372/metrics
+#
+# AWS CLI:
+#   export AWS_ENDPOINT_URL=http://localhost:9370 AWS_DEFAULT_REGION=us-east-1
+#   export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=change-me-flags-key
+#   aws appconfig list-applications
+
+services:
+  flags:
+    image: ghcr.io/tguidoux/openaws/flags-server:latest
+    ports:
+      - "9370:9370"  # API
+      - "9371:9371"  # Web UI
+      - "9372:9372"  # Metrics
+    volumes:
+      - ./config.yaml:/etc/openflags/config.yaml:ro
+      - flags-data:/data
+    environment:
+      - CONFIG_PATH=/etc/openflags/config.yaml
+      - FLAGS__SERVERSECRET=${FLAGS_SERVER_SECRET:-change-me-flags-secret}
+    restart: unless-stopped
+
+volumes:
+  flags-data:

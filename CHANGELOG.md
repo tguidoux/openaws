@@ -28,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Helm chart `deploy/helm/tickets`, added to the umbrella chart and to the local compose stack
   (see [docs/tickets](docs/tickets/README.md)). It registers with the openaws console, which proxies its UI.
 
+- **flags** (OpenFlags): new feature flag service compatible with AWS AppConfig and AppConfigData
+  (`aws appconfig`, `aws appconfigdata` and the AWS SDKs work unchanged), with GrowthBook-style
+  targeting rules, percentage rollouts and A/B experiments stored in the AppConfig flag document.
+  Includes gradual deployments with stop/rollback/revert, a server-side evaluation API, SDK keys with a
+  GrowthBook-compatible payload endpoint, a Go SDK with local evaluation (`pkgs/v1/flags/client`), version
+  diffs, an audit log, startup seeding, and a web UI with one-click per-environment toggles, a rule
+  editor and a test-evaluation panel (see [docs/flags](docs/flags/README.md)).
+- `pkgs/v1/server/middleware`: `AuthOptions.EscapedPathSigning` verifies SigV4 signatures of restJson1
+  requests whose paths contain encoded reserved characters (such as ARNs).
 ### Fixed
 - console: cookies set by proxied service UIs are now kept, scoped to `/services/<name>/` and sent back to that
   service only (they were dropped, so per-user UI state such as the OpenTickets acting member was lost). The

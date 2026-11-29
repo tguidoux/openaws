@@ -17,5 +17,8 @@ dependencies:
 - name: tickets
   repository: file://../tickets
   version: 0.1.0
-digest: sha256:19d83623f397a88bbea3857dbbeffa24fae50e39c6a0dcaaf7acff4ada9a12b3
-generated: "2026-11-29T10:34:30.799701+01:00"
+- name: flags
+  repository: file://../flags
+  version: 0.1.0
+digest: sha256:8b01c2363bd173e039b054c20d0d7b059d137566e1a0f5fda7568290a9cdf936
+generated: "2026-11-29T10:45:58.732193+01:00"

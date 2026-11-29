@@ -54,6 +54,17 @@ services:
       - name: tickets-server
         target: //apps/go/tickets/server:tickets_server_image
 
+  - name: flags
+    title: OpenFlags
+    aws: AppConfig (feature flags, targeting rules, rollouts, experiments)
+    ports:
+      api: 9370
+      ui: 9371
+      metrics: 9372
+    images:
+      - name: flags-server
+        target: //apps/go/flags/server:flags_server_image
+
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the
 # service conventions. All of them are optional.

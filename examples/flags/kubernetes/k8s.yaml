@@ -1,0 +1,126 @@
+# Kubernetes — OpenFlags with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/flags) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace openflags
+#   kubectl -n openflags create secret generic openflags --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/flags/kubernetes/k8s.yaml
+#   kubectl -n openflags port-forward svc/openflags 9370:9370 9371:9371
+#
+# Then create access keys in the web UI (http://localhost:9371/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openflags-config
+  namespace: openflags
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9370
+    flags:
+      nodeAddress: "openflags.openflags.svc.cluster.local:9370"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/flags.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9371
+    metrics:
+      enabled: true
+      port: 9372
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openflags-data
+  namespace: openflags
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openflags
+  namespace: openflags
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openflags
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openflags
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: flags-server
+          image: ghcr.io/tguidoux/openaws/flags-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/openflags/config.yaml
+            - name: FLAGS__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: openflags
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: 9370}
+            - {name: ui, containerPort: 9371}
+            - {name: metrics, containerPort: 9372}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/openflags}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: openflags-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: openflags-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openflags
+  namespace: openflags
+spec:
+  selector:
+    app.kubernetes.io/name: openflags
+  ports:
+    - {name: api, port: 9370, targetPort: api}
+    - {name: ui, port: 9371, targetPort: ui}
+    - {name: metrics, port: 9372, targetPort: metrics}

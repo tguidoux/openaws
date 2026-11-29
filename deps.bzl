@@ -29,6 +29,96 @@ def go_dependencies():
         version = "v2.0.0",
     )
     go_repository(
+        name = "com_github_aws_aws_sdk_go_v2",
+        importpath = "github.com/aws/aws-sdk-go-v2",
+        sum = "h1:TDS0/5Z/UjdvmB0jg+8j6a80n5OCRyvrn3aOtZ6z0M4=",
+        version = "v1.48.2",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_credentials",
+        importpath = "github.com/aws/aws-sdk-go-v2/credentials",
+        sum = "h1:Jc81YgP1HASD9WEfYcZlv4v3hBFgjsPvhEC3KFvoPPc=",
+        version = "v1.21.5",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_feature_ec2_imds",
+        importpath = "github.com/aws/aws-sdk-go-v2/feature/ec2/imds",
+        sum = "h1:X02TWwl2Dl5+McRWMcLCss+xu/TQW6f+nhW01zK3F+I=",
+        version = "v1.20.11",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_internal_configsources",
+        importpath = "github.com/aws/aws-sdk-go-v2/internal/configsources",
+        sum = "h1:0a6o5QglM7yIYPBtuU2I0cts4GmoxKq9CI4QXhoYjwU=",
+        version = "v1.5.14",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_internal_endpoints_v2",
+        importpath = "github.com/aws/aws-sdk-go-v2/internal/endpoints/v2",
+        sum = "h1:JxqxML276jtkfjQxKgAeSSCH5IaK2q8SxxNBLpjdd8g=",
+        version = "v2.8.14",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_internal_v4a",
+        importpath = "github.com/aws/aws-sdk-go-v2/internal/v4a",
+        sum = "h1:yp9x98m1JqB3V/pQkfa+0uzyu9CUIfqNm5IVlFqXaZE=",
+        version = "v1.5.14",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_appconfig",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/appconfig",
+        sum = "h1:rjeId121GlDEZvOMjXm/+SYX2n+o4wkQlF1gSMCkIMw=",
+        version = "v1.54.14",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_appconfigdata",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/appconfigdata",
+        sum = "h1:btsu9byKPr8qBPVpuRCpWUFBx8b4Fe9i4AbKH1vXccg=",
+        version = "v1.32.13",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_internal_accept_encoding",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding",
+        sum = "h1:2jIfOe8ZuoStxOkRtVU45zxgvt/qeIRChhm2USOS6g8=",
+        version = "v1.13.27",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_internal_presigned_url",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/internal/presigned-url",
+        sum = "h1:+uYcwTJB+5UhLrhxkOKUpR6+ls5ckbHqHC49M7crIOg=",
+        version = "v1.14.14",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_signin",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/signin",
+        sum = "h1:jY6/9VqXDU4CBpd4RkG12VvbOWKEP3jNo5wZnz1rFSE=",
+        version = "v1.14.2",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_sso",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/sso",
+        sum = "h1:M+J+44edhVK8f9Y0U9owjPOfGjBmH9lrY4xHoLbK22g=",
+        version = "v1.39.7",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_ssooidc",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/ssooidc",
+        sum = "h1:ZqLoBJ9CBOmzDCBR1SyOdzgVARtATujw2YK3Qezzzg0=",
+        version = "v1.44.7",
+    )
+    go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_sts",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/sts",
+        sum = "h1:nLsYkVhvseSf0aBwvXwEjoYn9vN3GWGqlJYqH1zShmA=",
+        version = "v1.53.2",
+    )
+    go_repository(
+        name = "com_github_aws_smithy_go",
+        importpath = "github.com/aws/smithy-go",
+        sum = "h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI=",
+        version = "v1.28.11",
+    )
+    go_repository(
         name = "com_github_beorn7_perks",
         importpath = "github.com/beorn7/perks",
         sum = "h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=",

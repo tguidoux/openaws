@@ -7,6 +7,7 @@ docker_compose(
     images = [
         "//apps/go/cloudwatch/server:cloudwatch_server_image_platform_transition_load_docker",
         "//apps/go/console/server:console_image_platform_transition_load_docker",
+        "//apps/go/flags/server:flags_server_image_platform_transition_load_docker",
         "//apps/go/sqs/server:sqs_server_image_platform_transition_load_docker",
         "//apps/go/ssm/server:ssm_server_image_platform_transition_load_docker",
         "//apps/go/tickets/server:tickets_server_image_platform_transition_load_docker",

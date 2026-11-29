@@ -1,0 +1,230 @@
+{{define "content"}}
+{{template "flagstyles"}}
+{{$base := printf "/apps/%s/profiles/%s/flags/%s" .V.App.Id .V.Profile.Id .V.Key}}
+<a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}" class="back-link">← {{.V.Profile.Name}}</a>
+<h1 class="mono">{{.V.Key}}</h1>
+{{if .V.Def.Name}}<p class="muted">{{.V.Def.Name}}{{if .V.Def.Description}} — {{.V.Def.Description}}{{end}}</p>{{end}}
+
+<div class="card">
+    <h2>Environments</h2>
+    <p class="hint">The value served when no rule matches. Toggling an environment deploys it immediately.</p>
+    <table class="table table-compact">
+        <thead><tr><th>Environment</th><th>Enabled</th><th>Notes</th></tr></thead>
+        <tbody>
+        <tr>
+            <td data-label="Environment">Default (all environments)</td>
+            <td data-label="Enabled">
+                <form method="POST" action="{{$base}}/toggle" class="switch-form">
+                    <input type="hidden" name="enabled" value="{{if .V.Row.Default}}false{{else}}true{{end}}">
+                    <input type="hidden" name="back" value="{{$base}}">
+                    <button type="submit" class="switch{{if .V.Row.Default}} on{{end}}" role="switch" aria-checked="{{.V.Row.Default}}" aria-label="Default"></button>
+                </form>
+            </td>
+            <td data-label="Notes" class="small muted">Saved as a new version; deploy it from the profile page.</td>
+        </tr>
+        {{range .V.Row.PerEnv}}
+        <tr>
+            <td data-label="Environment">{{.Env.Name}}</td>
+            <td data-label="Enabled">
+                <form method="POST" action="{{$base}}/toggle" class="switch-form" data-confirm="Turn {{$.V.Key}} {{if .Enabled}}off{{else}}on{{end}} in {{.Env.Name}} and deploy now?">
+                    <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
+                    <input type="hidden" name="env" value="{{.Env.Id}}">
+                    <input type="hidden" name="deploy" value="true">
+                    <input type="hidden" name="back" value="{{$base}}">
+                    <button type="submit" class="switch{{if .Enabled}} on{{end}}" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Env.Name}}"></button>
+                </form>
+            </td>
+            <td data-label="Notes" class="small muted">{{if .Overridden}}Environment-specific value{{else}}Inherits the default{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Targeting rules</h2>
+    <p class="hint">Rules are evaluated top to bottom and the first match wins. AppConfig clients ignore rules and receive the environment value; OpenFlags SDKs and the evaluation API apply them.</p>
+    {{range $r := .V.Rules}}
+    <div class="rule-card{{if $r.Rule.Disabled}} disabled{{end}}">
+        <div class="rule-head">
+            <strong>{{add $r.Index 1}}.</strong>
+            <span class="badge {{if eq $r.Rule.Type "experiment"}}badge-fifo{{else if eq $r.Rule.Type "rollout"}}badge-warning{{else}}badge-standard{{end}}">{{$r.Rule.Type}}</span>
+            <span class="mono">{{$r.Rule.ID}}</span>
+            {{if $r.Rule.Disabled}}<span class="badge badge-danger">disabled</span>{{end}}
+            {{if $r.Rule.Environments}}<span class="small muted">only in {{join $r.Rule.Environments ", "}}</span>{{end}}
+            {{if $r.Rule.Coverage}}<span class="small muted">{{mul100 $r.Rule.Coverage}}% of {{if $r.Rule.HashAttribute}}{{$r.Rule.HashAttribute}}{{else}}id{{end}}</span>{{end}}
+            <span class="spacer"></span>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/up" class="inline"><button type="submit" class="btn btn-sm btn-secondary" aria-label="Move rule up">↑</button></form>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/down" class="inline"><button type="submit" class="btn btn-sm btn-secondary" aria-label="Move rule down">↓</button></form>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/toggle" class="inline"><button type="submit" class="btn btn-sm btn-secondary">{{if $r.Rule.Disabled}}Enable{{else}}Disable{{end}}</button></form>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/delete" class="inline" data-confirm="Delete this rule?"><button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
+        </div>
+        {{if $r.Rule.Description}}<p class="small muted">{{$r.Rule.Description}}</p>{{end}}
+        <dl class="details">
+            <dt>If</dt><dd>{{if $r.Condition}}<pre class="code-block">{{$r.Condition}}</pre>{{else}}everyone{{end}}</dd>
+            {{if eq $r.Rule.Type "experiment"}}
+            <dt>Variations</dt>
+            <dd>
+                <table class="table table-compact">
+                    <thead><tr><th>Key</th><th>Weight</th><th>Value</th></tr></thead>
+                    <tbody>{{range $r.Rule.Variations}}<tr><td class="mono">{{.Key}}</td><td>{{.Weight}}</td><td class="mono small">{{json .Value}}</td></tr>{{end}}</tbody>
+                </table>
+            </dd>
+            {{else}}
+            <dt>Serve</dt><dd><pre class="code-block">{{$r.Value}}</pre></dd>
+            {{end}}
+        </dl>
+    </div>
+    {{else}}
+    <p class="empty-state">No rules: everyone gets the environment value.</p>
+    {{end}}
+
+    <details>
+        <summary><strong>Add a rule</strong></summary>
+        <form method="POST" action="{{$base}}/rules">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="rule-type">Type</label>
+                    <select id="rule-type" name="type">
+                        <option value="force">Targeting: serve a value to matching users</option>
+                        <option value="rollout">Percentage rollout to matching users</option>
+                        <option value="experiment">A/B experiment</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="rule-id">Rule ID</label>
+                    <input type="text" id="rule-id" name="id" placeholder="beta-users" class="mono">
+                </div>
+                <div class="form-group">
+                    <label for="rule-desc">Description</label>
+                    <input type="text" id="rule-desc" name="description">
+                </div>
+            </div>
+            <fieldset class="form-group">
+                <legend>Condition (all must match; leave empty for everyone)</legend>
+                {{range list "1" "2" "3"}}
+                <div class="cond-row">
+                    <input type="text" name="attr" placeholder="attribute (e.g. country, plan, email)" aria-label="Attribute">
+                    <select name="op" aria-label="Operator">{{range $.V.Operators}}<option value="{{.Op}}">{{.Label}}</option>{{end}}</select>
+                    <input type="text" name="val" placeholder="value" aria-label="Value">
+                </div>
+                {{end}}
+                <details>
+                    <summary class="small">Or write the condition as JSON (GrowthBook / MongoDB syntax)</summary>
+                    <textarea name="conditionJSON" rows="4" class="mono" placeholder='{"$or": [{"plan": "beta"}, {"email": {"$regex": "@corp\\.com$"}}]}'></textarea>
+                </details>
+            </fieldset>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="rule-enabled">Serve (targeting / rollout)</label>
+                    <select id="rule-enabled" name="ruleEnabled">
+                        <option value="on">Enabled</option>
+                        <option value="off">Disabled</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="rule-pct">Percentage (rollout / experiment coverage)</label>
+                    <input type="number" id="rule-pct" name="percentage" min="0" max="100" step="0.1" placeholder="20">
+                </div>
+                <div class="form-group">
+                    <label for="rule-hash">Hash attribute</label>
+                    <input type="text" id="rule-hash" name="hashAttribute" placeholder="id">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="rule-value">Attribute values to serve (JSON, optional)</label>
+                <input type="text" id="rule-value" name="ruleValue" class="mono" placeholder='{"color": "blue"}'>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="exp-key">Experiment key</label>
+                    <input type="text" id="exp-key" name="experimentKey" placeholder="{{.V.Key}}" class="mono">
+                </div>
+                <div class="form-group">
+                    <label for="exp-variations">Variations (JSON, experiments)</label>
+                    <textarea id="exp-variations" name="variations" rows="4" class="mono" placeholder='[{"key": "control", "weight": 0.5, "value": {"enabled": false}}, {"key": "treatment", "weight": 0.5, "value": {"enabled": true}}]'></textarea>
+                </div>
+            </div>
+            {{if .V.Environments}}
+            <fieldset class="form-group">
+                <legend>Only in environments (none = all)</legend>
+                {{range .V.Environments}}<label class="checkbox-row"><input type="checkbox" name="environments" value="{{.Name}}"> {{.Name}}</label>{{end}}
+            </fieldset>
+            {{end}}
+            <button type="submit" class="btn btn-primary">Add rule</button>
+        </form>
+    </details>
+</div>
+
+<div class="card">
+    <h2>Test evaluation</h2>
+    <p class="hint">Evaluate this flag for a user without deploying anything.</p>
+    <form method="POST" action="{{$base}}/evaluate">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="eval-attrs">User attributes (JSON)</label>
+                <textarea id="eval-attrs" name="attributes" rows="3" class="mono">{{if .V.Evaluation}}{{.V.Evaluation.Attributes}}{{else}}{"id": "user-123", "country": "FR", "plan": "beta"}{{end}}</textarea>
+            </div>
+            <div class="form-group">
+                <label for="eval-env">Environment</label>
+                <select id="eval-env" name="env">
+                    {{range .V.Environments}}<option value="{{.Id}}" {{if $.V.Evaluation}}{{if eq $.V.Evaluation.Env .Id}}selected{{end}}{{end}}>{{.Name}}</option>{{end}}
+                </select>
+                <label for="eval-src">Version</label>
+                <select id="eval-src" name="source">
+                    <option value="latest">Latest (draft)</option>
+                    <option value="deployed" {{if .V.Evaluation}}{{if eq .V.Evaluation.Source "deployed"}}selected{{end}}{{end}}>Deployed</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary" {{if not .V.Environments}}disabled{{end}}>Evaluate</button>
+    </form>
+    {{with .V.Evaluation}}
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    {{if .Result}}
+    <p>Result (version {{.Version}}): {{if .Result.Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger">disabled</span>{{end}}
+        via <strong>{{.Result.Source}}</strong>{{if .Result.RuleID}} (rule <span class="mono">{{.Result.RuleID}}</span>){{end}}</p>
+    <pre class="code-block">{{.ResultJSON}}</pre>
+    {{end}}
+    {{end}}
+</div>
+
+<div class="grid two-col">
+    <div class="card">
+        <h2>Settings</h2>
+        <form method="POST" action="{{$base}}/settings">
+            <div class="form-group">
+                <label for="s-name">Name</label>
+                <input type="text" id="s-name" name="name" value="{{.V.Def.Name}}">
+            </div>
+            <div class="form-group">
+                <label for="s-desc">Description</label>
+                <input type="text" id="s-desc" name="description" value="{{.V.Def.Description}}">
+            </div>
+            <label class="checkbox-row"><input type="checkbox" name="enabled" {{if .V.Row.Default}}checked{{end}}> Enabled by default</label>
+            <label class="checkbox-row"><input type="checkbox" name="deprecated" {{if .V.Def.Deprecation}}checked{{end}}> Deprecated (planned for removal)</label>
+            <div class="form-group">
+                <label for="s-attrs">Attributes (JSON, AppConfig constraints)</label>
+                <textarea id="s-attrs" name="attributes" rows="4" class="mono" placeholder='{"color": {"constraints": {"type": "string", "enum": ["red", "blue"]}}}'>{{.V.AttributesJSON}}</textarea>
+            </div>
+            <div class="form-group">
+                <label for="s-value">Default attribute values (JSON)</label>
+                <textarea id="s-value" name="value" rows="3" class="mono" placeholder='{"color": "red"}'>{{.V.ValueJSON}}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </form>
+    </div>
+    <div class="card">
+        <h2>JSON</h2>
+        <form method="POST" action="{{$base}}/json">
+            <div class="form-group">
+                <textarea name="json" rows="18" class="mono" aria-label="Flag JSON">{{.V.FlagJSON}}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Save JSON</button>
+        </form>
+        <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete flag {{.V.Key}}? Deploy afterwards to remove it from environments.">
+            <button type="submit" class="btn btn-danger">Delete flag</button>
+        </form>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,65 @@
+{{define "content"}}
+<a href="/apps/{{.V.App.Id}}" class="back-link">← {{.V.App.Name}}</a>
+<h1>SDK keys</h1>
+<p class="muted">SDK keys give client applications (browsers, mobile apps, backends) read-only access to the deployed flags of one profile in one environment, without AWS credentials. Keys are stored hashed.</p>
+
+{{if .V.Created}}
+<div class="card credential-created-card">
+    <h2>New SDK key</h2>
+    <pre class="export-block" id="sdk-key">{{.V.Created}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="sdk-key">Copy</button>
+    <p class="hint">GrowthBook-compatible payload (use it as the features endpoint of a GrowthBook SDK, or with the OpenFlags Go SDK):</p>
+    <pre class="export-block" id="sdk-url">curl {{.V.Endpoint}}/openflags/v1/sdk/{{.V.Created}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="sdk-url">Copy</button>
+</div>
+{{end}}
+
+{{if .V.Keys}}
+<table class="table">
+    <thead><tr><th>Key</th><th>Environment</th><th>Profile</th><th>Description</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+    {{range .V.Keys}}
+    <tr>
+        <td data-label="Key" class="mono">{{.Prefix}}…</td>
+        <td data-label="Environment">{{index $.V.EnvNames .EnvironmentId}}</td>
+        <td data-label="Profile">{{index $.V.ProfileNames .ConfigurationProfileId}}</td>
+        <td data-label="Description">{{.Description}}</td>
+        <td data-label="Created" class="small">{{fmtTime .CreatedAt}}</td>
+        <td class="action-cell">
+            <form method="POST" action="/apps/{{$.V.App.Id}}/sdkkeys/{{.ID}}/delete" class="inline" data-confirm="Revoke this SDK key? Clients using it will stop receiving flags.">
+                <button type="submit" class="btn btn-sm btn-danger">Revoke</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No SDK keys yet.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create SDK key</h2>
+    {{if and .V.Environments .V.Profiles}}
+    <form method="POST" action="/apps/{{.V.App.Id}}/sdkkeys">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="k-env">Environment</label>
+                <select id="k-env" name="env">{{range .V.Environments}}<option value="{{.Id}}">{{.Name}}</option>{{end}}</select>
+            </div>
+            <div class="form-group">
+                <label for="k-profile">Feature flag profile</label>
+                <select id="k-profile" name="profile">{{range .V.Profiles}}<option value="{{.Id}}">{{.Name}}</option>{{end}}</select>
+            </div>
+            <div class="form-group">
+                <label for="k-desc">Description</label>
+                <input type="text" id="k-desc" name="description" placeholder="web frontend">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create SDK key</button>
+    </form>
+    {{else}}
+    <p class="empty-state">Create an environment and a feature flag profile first.</p>
+    {{end}}
+</div>
+{{end}}

@@ -5,7 +5,7 @@ Every openaws service is deployed the same way. The charts live in [`deploy/helm
 | Chart | Type | Purpose |
 |-------|------|---------|
 | `openaws-common` | library | All Kubernetes resources: Deployment, Service, Ingress, ConfigMap, Secret, PVC, HPA, PDB, NetworkPolicy, ServiceAccount, ServiceMonitor |
-| `ssm`, `sqs` | application | Thin service charts: `Chart.yaml`, `values.yaml` and `templates/all.yaml` (`{{ include "openaws.all" . }}`), plus anything specific to the service (for example the ssm-agent DaemonSet) |
+| `ssm`, `sqs`, `flags` | application | Thin service charts: `Chart.yaml`, `values.yaml` and `templates/all.yaml` (`{{ include "openaws.all" . }}`), plus anything specific to the service (for example the ssm-agent DaemonSet) |
 | `openaws` | application | Umbrella chart. Turn services on with `<svc>.enabled` |
 
 ```bash

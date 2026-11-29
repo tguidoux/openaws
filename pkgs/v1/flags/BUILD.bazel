@@ -1,0 +1,25 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "audit.go",
+        "dataplane.go",
+        "deployments.go",
+        "engine.go",
+        "errors.go",
+        "evaluate.go",
+        "flagops.go",
+        "models.go",
+        "resources.go",
+        "versions.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/flags",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/kv:go_default_library",
+        "//pkgs/v1/flags/eval:go_default_library",
+        "//pkgs/v1/flags/schema:go_default_library",
+    ],
+)

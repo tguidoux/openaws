@@ -18,6 +18,7 @@ rules and Helm-based deployment.
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
 | **cloudwatch** | CloudWatch Metrics (PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics) plus Datadog, OpenTelemetry (OTLP HTTP/gRPC), Prometheus remote_write and StatsD intakes and a Prometheus query API for Grafana | `cloudwatch-server` · `ghcr.io/tguidoux/openaws/cloudwatch-server` | 9340 / 9341 / 9342 (+ OTLP/gRPC 4317, StatsD 8125/udp) | [docs/cloudwatch](docs/cloudwatch/README.md) |
 | **tickets** | OpenTickets: Linear-style issue tracking (workspaces, teams, issues, projects, cycles, webhooks) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9350 / 9351 / 9352 | [docs/tickets](docs/tickets/README.md) |
+| **flags** | AppConfig + AppConfigData feature flags, with GrowthBook-style targeting rules, rollouts and experiments (OpenFlags) | `flags-server` · `ghcr.io/tguidoux/openaws/flags-server` | 9370 / 9371 / 9372 | [docs/flags](docs/flags/README.md) |
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
@@ -39,6 +40,7 @@ git clone https://github.com/tguidoux/openaws.git && cd openaws
 bazel run //apps/go/ssm/server:ssm-server   # SSM on :9330
 bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
 bazel run //apps/go/cloudwatch/server:cloudwatch-server   # CloudWatch + Datadog/OTLP/Prometheus/StatsD on :9340
+bazel run //apps/go/flags/server:flags-server   # OpenFlags (AppConfig) on :9370, UI on :9371
 ```
 
 ```bash

@@ -18,6 +18,7 @@ flowchart LR
     ssm[ssm-server<br/>API + UI + admin API]
     cw[cloudwatch-server<br/>API + UI + admin API]
     tickets[tickets-server<br/>API + UI + admin API]
+    flags[flags-server<br/>API + UI + admin API]
   end
   console[openaws console<br/>:9320]
   cli[openaws CLI]
@@ -26,13 +27,15 @@ flowchart LR
   ssm -- heartbeat every 15s --> console
   cw -- heartbeat every 15s --> console
   tickets -- heartbeat every 15s --> console
+  flags -- heartbeat every 15s --> console
   user --> console
   console -- /services/sqs/* proxy --> sqs
   console -- /services/ssm/* proxy --> ssm
   console -- /services/cloudwatch/* proxy --> cw
   console -- /services/tickets/* proxy --> tickets
-  console -- admin API --> sqs & ssm & cw & tickets
-  cli -- admin API --> sqs & ssm & cw & tickets
+  console -- /services/flags/* proxy --> flags
+  console -- admin API --> sqs & ssm & cw & tickets & flags
+  cli -- admin API --> sqs & ssm & cw & tickets & flags
   cli -- onboarding API --> console
 ```
 

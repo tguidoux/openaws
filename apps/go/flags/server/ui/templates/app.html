@@ -1,0 +1,90 @@
+{{define "content"}}
+{{template "flagstyles"}}
+<a href="/" class="back-link">← Applications</a>
+<h1>{{.V.App.Name}}</h1>
+<p class="muted">{{.V.App.Description}}</p>
+<dl class="details">
+    <dt>ID</dt><dd class="mono">{{.V.App.Id}}</dd>
+    <dt>ARN</dt><dd class="mono">{{.V.Arn}}</dd>
+</dl>
+
+<div class="actions-bar">
+    <a href="/apps/{{.V.App.Id}}/sdkkeys" class="btn btn-secondary">SDK keys</a>
+    <a href="/audit?application={{.V.App.Id}}" class="btn btn-secondary">Audit log</a>
+    <form method="POST" action="/apps/{{.V.App.Id}}/delete" class="inline" data-confirm="Delete application {{.V.App.Name}}? Environments and profiles must be deleted first.">
+        <button type="submit" class="btn btn-danger">Delete application</button>
+    </form>
+</div>
+
+<div class="grid two-col">
+    <div class="card">
+        <h2>Configuration profiles</h2>
+        {{if .V.Profiles}}
+        <table class="table table-compact">
+            <thead><tr><th>Name</th><th>Type</th><th>ID</th></tr></thead>
+            <tbody>
+            {{range .V.Profiles}}
+            <tr>
+                <td data-label="Name"><a href="/apps/{{$.V.App.Id}}/profiles/{{.Id}}">{{.Name}}</a></td>
+                <td data-label="Type">{{if eq .Type "AWS.AppConfig.FeatureFlags"}}<span class="badge badge-success">Feature flags</span>{{else}}<span class="badge badge-standard">Freeform</span>{{end}}</td>
+                <td data-label="ID" class="mono">{{.Id}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{else}}<p class="empty-state">No configuration profiles.</p>{{end}}
+        <form method="POST" action="/apps/{{.V.App.Id}}/profiles">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="profile-name">Name</label>
+                    <input type="text" id="profile-name" name="name" required maxlength="128" placeholder="flags">
+                </div>
+                <div class="form-group">
+                    <label for="profile-type">Type</label>
+                    <select id="profile-type" name="type">
+                        <option value="AWS.AppConfig.FeatureFlags">Feature flags</option>
+                        <option value="AWS.Freeform">Freeform configuration</option>
+                    </select>
+                </div>
+            </div>
+            <details class="form-group">
+                <summary>JSON schema validator (optional)</summary>
+                <textarea name="jsonSchema" rows="5" class="mono" placeholder='{"type": "object"}'></textarea>
+            </details>
+            <button type="submit" class="btn btn-primary">Create profile</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Environments</h2>
+        {{if .V.Environments}}
+        <table class="table table-compact">
+            <thead><tr><th>Name</th><th>State</th><th>ID</th><th></th></tr></thead>
+            <tbody>
+            {{range .V.Environments}}
+            <tr>
+                <td data-label="Name"><a href="/apps/{{$.V.App.Id}}/environments/{{.Id}}">{{.Name}}</a></td>
+                <td data-label="State"><span class="badge {{stateClass .State}}">{{.State}}</span></td>
+                <td data-label="ID" class="mono">{{.Id}}</td>
+                <td class="action-cell">
+                    <form method="POST" action="/apps/{{$.V.App.Id}}/environments/{{.Id}}/delete" class="inline" data-confirm="Delete environment {{.Name}}?">
+                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{else}}<p class="empty-state">No environments.</p>{{end}}
+        <form method="POST" action="/apps/{{.V.App.Id}}/environments" class="form-row inline-form">
+            <div class="form-group">
+                <label for="env-name">Name</label>
+                <input type="text" id="env-name" name="name" required maxlength="128" placeholder="staging">
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Add environment</button>
+            </div>
+        </form>
+    </div>
+</div>
+{{end}}

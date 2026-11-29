@@ -33,3 +33,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../tickets"
     condition: tickets.enabled
+  - name: flags
+    version: ">=0.0.0-0"
+    repository: "file://../flags"
+    condition: flags.enabled

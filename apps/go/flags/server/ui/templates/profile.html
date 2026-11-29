@@ -1,0 +1,166 @@
+{{define "content"}}
+{{template "flagstyles"}}
+<a href="/apps/{{.V.App.Id}}" class="back-link">← {{.V.App.Name}}</a>
+<h1>{{.V.Profile.Name}} {{if .V.IsFlags}}<span class="badge badge-success">Feature flags</span>{{else}}<span class="badge badge-standard">Freeform</span>{{end}}</h1>
+<dl class="details">
+    <dt>Profile ID</dt><dd class="mono">{{.V.Profile.Id}}</dd>
+    <dt>Latest version</dt><dd>{{if .V.Latest}}{{.V.Latest.VersionNumber}}{{if .V.Latest.VersionLabel}} ({{.V.Latest.VersionLabel}}){{end}} — {{fmtTime .V.Latest.CreatedAt}}{{else}}none{{end}}</dd>
+</dl>
+
+<div class="actions-bar">
+    <a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/versions" class="btn btn-secondary">Versions &amp; diff</a>
+    {{if .V.IsFlags}}<a href="/apps/{{.V.App.Id}}/sdkkeys" class="btn btn-secondary">SDK keys</a>{{end}}
+    <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/delete" class="inline" data-confirm="Delete profile {{.V.Profile.Name}} and all its versions?">
+        <input type="hidden" name="withVersions" value="on">
+        <button type="submit" class="btn btn-danger">Delete profile</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Environments</h2>
+    {{if .V.Statuses}}
+    <table class="table table-compact">
+        <thead><tr><th>Environment</th><th>Deployed version</th><th>Rollout</th><th>Status</th></tr></thead>
+        <tbody>
+        {{range .V.Statuses}}
+        <tr>
+            <td data-label="Environment"><a href="/apps/{{$.V.App.Id}}/environments/{{.Env.Id}}">{{.Env.Name}}</a></td>
+            <td data-label="Deployed version">{{if .State.StableVersion}}{{.State.StableVersion}}{{else}}—{{end}}{{if .State.TargetVersion}} → {{.State.TargetVersion}}{{end}}</td>
+            <td data-label="Rollout">{{if .State.TargetVersion}}<div class="progress" title="{{pct .State.PercentageComplete}}"><span style="width: {{pct .State.PercentageComplete}}"></span></div>{{else}}—{{end}}</td>
+            <td data-label="Status">{{if .OutOfDate}}<span class="badge badge-warning">Undeployed changes</span>{{else if .State.StableVersion}}<span class="badge badge-success">Up to date</span>{{else}}<span class="badge badge-standard">Not deployed</span>{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{if .V.Latest}}
+    <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/publish">
+        <input type="hidden" name="version" value="{{.V.Latest.VersionNumber}}">
+        <div class="form-row">
+            <fieldset class="form-group">
+                <legend>Deploy version {{.V.Latest.VersionNumber}} to</legend>
+                {{range .V.Statuses}}<label class="checkbox-row"><input type="checkbox" name="env" value="{{.Env.Id}}" {{if .OutOfDate}}checked{{end}}> {{.Env.Name}}</label>{{end}}
+            </fieldset>
+            <div class="form-group">
+                <label for="strategy">Deployment strategy</label>
+                <select id="strategy" name="strategy">
+                    {{range .V.Strategies}}<option value="{{.Id}}" {{if eq .Id "OpenFlags.Instant"}}selected{{end}}>{{.Name}}</option>{{end}}
+                </select>
+                <label for="deploy-desc">Description</label>
+                <input type="text" id="deploy-desc" name="description" maxlength="1024">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Deploy</button>
+    </form>
+    {{end}}
+    {{else}}
+    <p class="empty-state">This application has no environments. <a href="/apps/{{.V.App.Id}}">Add one</a> to deploy flags.</p>
+    {{end}}
+</div>
+
+{{if .V.IsFlags}}
+<div class="card">
+    <h2>Flags</h2>
+    <p class="hint">Toggles change the latest version and deploy it to that environment right away. The dot marks an environment-specific value.</p>
+    {{if .V.Flags}}
+    <table class="table" id="flag-table">
+        <thead>
+            <tr>
+                <th>Flag</th>
+                <th>Default</th>
+                {{range .V.Environments}}<th>{{.Name}}</th>{{end}}
+                <th>Rules</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $f := .V.Flags}}
+        <tr>
+            <td data-label="Flag">
+                <a class="flag-key mono" href="/apps/{{$.V.App.Id}}/profiles/{{$.V.Profile.Id}}/flags/{{$f.Key}}">{{$f.Key}}</a>
+                {{if $f.Deprecated}}<span class="badge badge-warning">deprecated</span>{{end}}
+                {{if $f.Def.Name}}<div class="small muted">{{$f.Def.Name}}</div>{{end}}
+            </td>
+            <td data-label="Default">
+                <form method="POST" action="/apps/{{$.V.App.Id}}/profiles/{{$.V.Profile.Id}}/flags/{{$f.Key}}/toggle" class="switch-form">
+                    <input type="hidden" name="enabled" value="{{if $f.Default}}false{{else}}true{{end}}">
+                    <button type="submit" class="switch{{if $f.Default}} on{{end}}" role="switch" aria-checked="{{$f.Default}}" aria-label="{{$f.Key}} default" title="Default value (not deployed)"></button>
+                </form>
+            </td>
+            {{range $f.PerEnv}}
+            <td data-label="{{.Env.Name}}">
+                <span class="env-pill">
+                <form method="POST" action="/apps/{{$.V.App.Id}}/profiles/{{$.V.Profile.Id}}/flags/{{$f.Key}}/toggle" class="switch-form" data-confirm="Turn {{$f.Key}} {{if .Enabled}}off{{else}}on{{end}} in {{.Env.Name}} and deploy now?">
+                    <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
+                    <input type="hidden" name="env" value="{{.Env.Id}}">
+                    <input type="hidden" name="deploy" value="true">
+                    <button type="submit" class="switch{{if .Enabled}} on{{end}}" role="switch" aria-checked="{{.Enabled}}" aria-label="{{$f.Key}} in {{.Env.Name}}"></button>
+                </form>
+                {{if .Overridden}}<span class="override-dot" title="Environment-specific value"></span>{{end}}
+                </span>
+            </td>
+            {{end}}
+            <td data-label="Rules" class="num">{{$f.Rules}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="empty-state">No flags yet.</p>
+    {{end}}
+    <h3>Create flag</h3>
+    <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/flags">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="flag-key">Key</label>
+                <input type="text" id="flag-key" name="key" required pattern="[A-Za-z_][A-Za-z0-9_\-]{0,63}" placeholder="new_checkout" class="mono">
+                <p class="hint">Letters, digits, <code>_</code> and <code>-</code>; used by your code.</p>
+            </div>
+            <div class="form-group">
+                <label for="flag-name">Name</label>
+                <input type="text" id="flag-name" name="name" placeholder="New checkout">
+            </div>
+            <div class="form-group">
+                <label for="flag-desc">Description</label>
+                <input type="text" id="flag-desc" name="description">
+            </div>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="enabled"> Enabled by default</label>
+        <button type="submit" class="btn btn-primary">Create flag</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Use these flags</h2>
+    <p class="hint">AppConfig clients (AWS SDKs, AppConfig agent) receive the default values per environment; OpenFlags SDKs and the evaluation API also apply targeting rules, rollouts and experiments.</p>
+    <pre class="export-block" id="cli-usage">aws appconfigdata start-configuration-session \
+  --application-identifier {{.V.App.Name}} --environment-identifier ENV --configuration-profile-identifier {{.V.Profile.Name}}
+
+curl -X POST {{.V.Endpoint}}/openflags/v1/evaluate (SigV4 signed) \
+  -d '{"application":"{{.V.App.Name}}","environment":"ENV","profile":"{{.V.Profile.Name}}","attributes":{"id":"user-1"}}'</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-usage">Copy</button>
+</div>
+{{else}}
+<div class="card">
+    <h2>Configuration content</h2>
+    <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/content">
+        <div class="form-group">
+            <textarea name="content" rows="16" class="mono" required>{{.V.Content}}</textarea>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="ct">Content type</label>
+                <input type="text" id="ct" name="contentType" value="{{.V.ContentType}}" required>
+            </div>
+            <div class="form-group">
+                <label for="vl">Version label</label>
+                <input type="text" id="vl" name="versionLabel" maxlength="64">
+            </div>
+            <div class="form-group">
+                <label for="vd">Description</label>
+                <input type="text" id="vd" name="description" maxlength="1024">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save new version</button>
+    </form>
+</div>
+{{end}}
+{{end}}

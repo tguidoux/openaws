@@ -56,6 +56,14 @@ type AuthOptions struct {
 	// timestamp, X-Amz-Target when present) must be signed.
 	StrictSigV4Checks bool
 
+	// EscapedPathSigning builds the canonical URI from the request's
+	// escaped path, URI-encoded once more, which is how AWS SDKs sign
+	// restJson1 / restXml services other than S3 (AppConfig, Lambda, ...).
+	// Required when path segments contain reserved characters such as the
+	// ':' and '/' of an ARN. JSON and Query protocol services always POST
+	// to "/" and can leave it off.
+	EscapedPathSigning bool
+
 	// WithCredential, when non-nil, decorates the request context with the
 	// authenticated credential (e.g. SSM stores the caller identity for
 	// LastModifiedUser and session ownership).
@@ -331,7 +339,7 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 	}
 
 	// Build the canonical request
-	canonicalReq := buildCanonicalRequest(r, parts.SignedHeaders, payloadHash)
+	canonicalReq := buildCanonicalRequest(r, parts.SignedHeaders, payloadHash, o.EscapedPathSigning)
 
 	// Build the string to sign
 	stringToSign := fmt.Sprintf("%s\n%s\n%s\n%s",
@@ -422,12 +430,16 @@ func parseSigV4AuthHeader(header string) (*sigV4Components, error) {
 //	<CanonicalHeaders>\n
 //	<SignedHeaders>\n
 //	<HashedPayload>
-func buildCanonicalRequest(r *http.Request, signedHeaders, payloadHash string) string {
+func buildCanonicalRequest(r *http.Request, signedHeaders, payloadHash string, escapedPath bool) string {
 	// 1. HTTP Method
 	method := r.Method
 
 	// 2. Canonical URI — the URI-encoded path (without query string).
-	canonicalURI := canonicalURIPath(r.URL.Path)
+	path := r.URL.Path
+	if escapedPath {
+		path = r.URL.EscapedPath()
+	}
+	canonicalURI := canonicalURIPath(path)
 
 	// 3. Canonical query string — sorted by key, URI-encoded.
 	canonicalQuery := canonicalQueryString(r.URL.Query())

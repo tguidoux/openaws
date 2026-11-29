@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICES=(ssm sqs cloudwatch tickets)
+SERVICES=(ssm sqs cloudwatch tickets flags)
 fail() { echo "❌ $*" >&2; exit 1; }
 expect_kinds() { # <rendered> <kind>...
   local out=$1; shift

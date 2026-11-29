@@ -1,0 +1,44 @@
+{{define "content"}}
+{{template "flagstyles"}}
+<h1>Applications</h1>
+<p class="muted">Feature flags and configuration, compatible with AWS AppConfig. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{if .V.Apps}}
+<table class="table">
+    <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Environments</th><th>Profiles</th></tr></thead>
+    <tbody>
+    {{range .V.Apps}}
+    <tr>
+        <td data-label="Name"><a href="/apps/{{.App.Id}}">{{.App.Name}}</a></td>
+        <td data-label="ID" class="mono">{{.App.Id}}</td>
+        <td data-label="Description">{{.App.Description}}</td>
+        <td data-label="Environments" class="num">{{.Environments}}</td>
+        <td data-label="Profiles" class="num">{{.Profiles}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No applications yet. Create one below.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create application</h2>
+    <form method="POST" action="/apps">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="app-name">Name</label>
+                <input type="text" id="app-name" name="name" required maxlength="128" placeholder="checkout-service">
+            </div>
+            <div class="form-group">
+                <label for="app-desc">Description</label>
+                <input type="text" id="app-desc" name="description" maxlength="1024">
+            </div>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="withDefaults" checked> Also create <code>dev</code> and <code>prod</code> environments and a <code>flags</code> feature flag profile</label>
+        <button type="submit" class="btn btn-primary">Create application</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}
