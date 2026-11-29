@@ -1,0 +1,24 @@
+package main
+
+import (
+	"net/http"
+
+	"github.com/tguidoux/openaws/apps/go/{{.Name}}/server/handlers"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
+)
+
+// resourceMapper describes {{.Title}} requests for OpenIAM: the action is
+// "{{.Name}}:<Action>". Requests without resources are authorized on "*";
+// when you add resources, return their ARNs
+// (arn:aws:{{.Name}}:<region>:<account>:<type>/<id>), resource policy and
+// tags here so policies can scope access to them.
+func resourceMapper(region, account string) iamauth.Mapper {
+	_, _ = region, account
+	return func(r *http.Request, body []byte) (*iamauth.Target, error) {
+		p := iamauth.ParseParams(r, body, handlers.TargetPrefix)
+		if p.Action == "" {
+			return nil, nil
+		}
+		return &iamauth.Target{Action: p.Action, Context: iamauth.RequestTags(p.StringMap("Tags"))}, nil
+	}
+}

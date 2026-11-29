@@ -18,6 +18,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
@@ -115,8 +116,17 @@ func main() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Tickets.Region, log))
-		log.Info("SigV4 authentication enabled")
+		account := types.Account{Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID}
+		iam := iamauth.Setup(iamauth.Options{
+			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: types.ServiceName, Account: cfg.Tickets.AccountID,
+			Map: ticketsResourceMapper(engine, account),
+		})
+		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Tickets.Region, iam, log))
+		if iam.Enabled() {
+			log.Infof("OpenIAM authentication and authorization enabled (%s)", cfg.OpenAWS.IAM.URL)
+		} else {
+			log.Info("SigV4 authentication enabled")
+		}
 	} else {
 		log.Info("authentication disabled")
 	}

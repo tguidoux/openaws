@@ -64,6 +64,16 @@ services:
     images:
       - name: flags-server
         target: //apps/go/flags/server:flags_server_image
+  - name: iam
+    title: OpenIAM
+    aws: Identity and Access Management (users, groups, roles, policies, access keys) + STS
+    ports:
+      api: 9380
+      ui: 9381
+      metrics: 9382
+    images:
+      - name: iam-server
+        target: //apps/go/iam/server:iam_server_image
 
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the

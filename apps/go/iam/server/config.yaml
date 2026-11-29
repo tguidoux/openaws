@@ -1,0 +1,89 @@
+server:
+  host: "0.0.0.0"
+  port: 9380
+
+iam:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9380"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/iam.db"
+  badgerPath: "/tmp/iam-badger"
+  postgresDsn: ""
+  # Server secret, injected as the IAM__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9381
+
+metrics:
+  enabled: true
+  port: 9382
+
+environment: "local"
+
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"
+
+# openaws integration. With a token, OpenIAM also serves the internal API
+# (/openaws/iam/v1/) that the other services call when their openaws.iam.url
+# points here (OPENAWS__IAM__URL=http://<iam-host>:9380). Set it with
+# OPENAWS__TOKEN; never commit real tokens.
+# openaws:
+#   token: ""
+#   console:
+#     url: "http://localhost:9320"
+
+# IAM entities created at startup when missing (idempotent). Policies of
+# groups, users and roles are managed policy ARNs, AWS managed policy names
+# (ReadOnlyAccess, AmazonSQSFullAccess, ...) or names of startup policies.
+# startup:
+#   policies:
+#     - name: orders-queue
+#       document: |
+#         {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+#           "Action": "sqs:*", "Resource": "arn:aws:sqs:*:*:orders*"}]}
+#   groups:
+#     - name: developers
+#       policies: [ReadOnlyAccess, orders-queue]
+#   users:
+#     - name: ci
+#       groups: [developers]
+#       accessKeys:
+#         - accessKeyId: "AKIAEXAMPLECI0000001"
+#           secretAccessKey: "dev-only-ci-secret"
+#   roles:
+#     - name: deployer
+#       trustPolicy: |
+#         {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+#           "Principal": {"AWS": "arn:aws:iam::123456789012:root"}, "Action": "sts:AssumeRole"}]}
+#       policies: [PowerUserAccess]

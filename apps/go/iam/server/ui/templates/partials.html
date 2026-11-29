@@ -1,0 +1,84 @@
+{{define "iamstyles"}}
+<style>
+.doc { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; white-space: pre; overflow: auto; max-height: 420px; }
+textarea.doc-input { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; width: 100%; min-height: 180px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+.summary-grid .card { text-align: center; }
+.summary-grid .metric-value { font-size: 1.8rem; font-weight: 600; }
+.decision-allowed { color: var(--success); font-weight: 600; }
+.decision-explicitDeny { color: var(--danger); font-weight: 600; }
+.decision-implicitDeny { color: var(--warning); font-weight: 600; }
+</style>
+{{end}}
+
+{{define "policies"}}
+{{with .}}
+<div class="card">
+    <h2>Permissions policies</h2>
+    {{if .Attached}}
+    <table class="table table-compact">
+        <thead><tr><th>Managed policy</th><th>ARN</th><th></th></tr></thead>
+        <tbody>
+        {{range .Attached}}
+        <tr>
+            <td data-label="Policy"><a href="/policy?arn={{.PolicyArn}}">{{.PolicyName}}</a></td>
+            <td data-label="ARN" class="mono small">{{.PolicyArn}}</td>
+            <td class="action-cell">
+                <form method="POST" action="/{{$.Kind}}/{{pathEsc $.Name}}/detach" class="inline">
+                    <input type="hidden" name="arn" value="{{.PolicyArn}}">
+                    <button type="submit" class="btn btn-sm btn-secondary">Detach</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}<p class="empty-state">No managed policies attached.</p>{{end}}
+    <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/attach" class="inline-form">
+        <select name="arn" aria-label="Managed policy to attach">
+            {{range .Available}}<option value="{{.Arn}}">{{.PolicyName}}{{if .AWSManaged}} (AWS managed){{end}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Attach policy</button>
+    </form>
+
+    <h3>Inline policies</h3>
+    {{if .Inline}}
+    {{range $name, $doc := .Inline}}
+    <details class="card">
+        <summary><strong>{{$name}}</strong></summary>
+        <pre class="doc">{{$doc}}</pre>
+        <form method="POST" action="/{{$.Kind}}/{{pathEsc $.Name}}/inline/{{pathEsc $name}}/delete" class="inline" data-confirm="Delete inline policy {{$name}}?">
+            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+        </form>
+    </details>
+    {{end}}
+    {{else}}<p class="empty-state">No inline policies.</p>{{end}}
+    <details>
+        <summary>Add or replace an inline policy</summary>
+        <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/inline">
+            <div class="form-group">
+                <label for="inline-name">Policy name</label>
+                <input type="text" id="inline-name" name="name" required maxlength="128">
+            </div>
+            <div class="form-group">
+                <label for="inline-doc">Policy document (JSON)</label>
+                <textarea id="inline-doc" name="document" class="doc-input" required>{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:ListQueues","Resource":"*"}]}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Save inline policy</button>
+        </form>
+    </details>
+
+    {{if .CanBoundary}}
+    <h3>Permissions boundary</h3>
+    <p>{{if .Boundary}}<a href="/policy?arn={{.Boundary}}" class="mono">{{.Boundary}}</a>{{else}}<span class="muted">Not set: the permissions policies apply in full.</span>{{end}}</p>
+    <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/boundary" class="inline-form">
+        <select name="arn" aria-label="Permissions boundary">
+            <option value="">— No boundary —</option>
+            {{range .Available}}<option value="{{.Arn}}" {{if eq .Arn $.Boundary}}selected{{end}}>{{.PolicyName}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm">Set boundary</button>
+    </form>
+    {{end}}
+</div>
+{{end}}
+{{end}}

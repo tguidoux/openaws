@@ -99,6 +99,8 @@ func Check(root string, r *Registry, registry string) []string {
 			checkSections(s, "server config.yaml", sections, add)
 		}
 
+		checkIAM(root, s, add)
+
 		var chart chartFile
 		if err := readYAML(filepath.Join(root, s.ChartDir(), "Chart.yaml"), &chart); err == nil {
 			if chart.Name != s.Name {
@@ -200,4 +202,21 @@ func readYAML(path string, out any) error {
 		return fmt.Errorf("parsing %s: %w", path, err)
 	}
 	return nil
+}
+
+// IAMService is the service that is OpenIAM itself (it authorizes in-process).
+const IAMService = "iam"
+
+// checkIAM verifies that a service enforces OpenIAM when openaws.iam.url is
+// set: an iam_authorizer.go describing its requests and iamauth.Setup in main.go.
+func checkIAM(root string, s Service, add func(Service, string, ...any)) {
+	if s.Name == IAMService {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(root, s.ServerDir(), "iam_authorizer.go")); err != nil {
+		add(s, "missing %s (OpenIAM resource mapper)", filepath.Join(s.ServerDir(), "iam_authorizer.go"))
+	}
+	if data, err := os.ReadFile(filepath.Join(root, s.ServerDir(), "main.go")); err == nil && !strings.Contains(string(data), "iamauth.Setup(") {
+		add(s, "%s must enforce OpenIAM (iamauth.Setup)", filepath.Join(s.ServerDir(), "main.go"))
+	}
 }

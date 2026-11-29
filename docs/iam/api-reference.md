@@ -1,0 +1,132 @@
+# OpenIAM API reference
+
+OpenIAM speaks the AWS **Query protocol** on one endpoint (default `http://localhost:9380`) for both
+services:
+
+| Service | `Version` | SigV4 scope | XML namespace |
+|---------|-----------|-------------|---------------|
+| IAM | `2010-05-08` | `iam` | `https://iam.amazonaws.com/doc/2010-05-08/` |
+| STS | `2011-06-15` | `sts` | `https://sts.amazonaws.com/doc/2011-06-15/` |
+
+Requests are `POST /` with a form-encoded body (`Action=CreateUser&Version=2010-05-08&UserName=...`).
+Responses are `<ActionResponse><ActionResult>...</ActionResult><ResponseMetadata>...` XML; errors are
+`<ErrorResponse><Error><Type>Sender</Type><Code>...</Code><Message>...</Message></Error>...`. Policy
+documents in responses are URL-encoded, as on AWS. The AWS CLI and SDKs work unchanged
+(`AWS_ENDPOINT_URL_IAM`, `AWS_ENDPOINT_URL_STS`).
+
+## IAM actions
+
+Every IAM action is authorized as `iam:<Action>` on the entity ARN it targets
+(`arn:aws:iam::<account>:user/<path><name>`, `group/...`, `role/...`, `policy/...`) or `*` for listings.
+
+| Area | Actions |
+|------|---------|
+| Users | `CreateUser`, `GetUser`, `UpdateUser`, `DeleteUser`, `ListUsers`, `TagUser`, `UntagUser`, `ListUserTags`, `PutUserPermissionsBoundary`, `DeleteUserPermissionsBoundary` |
+| Groups | `CreateGroup`, `GetGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroups`, `ListGroupsForUser`, `AddUserToGroup`, `RemoveUserFromGroup` |
+| Roles | `CreateRole`, `GetRole`, `UpdateRole`, `UpdateRoleDescription`, `UpdateAssumeRolePolicy`, `DeleteRole`, `ListRoles`, `TagRole`, `UntagRole`, `ListRoleTags`, `PutRolePermissionsBoundary`, `DeleteRolePermissionsBoundary` |
+| Access keys | `CreateAccessKey`, `UpdateAccessKey`, `DeleteAccessKey`, `ListAccessKeys`, `GetAccessKeyLastUsed` |
+| Managed policies | `CreatePolicy`, `GetPolicy`, `DeletePolicy`, `ListPolicies`, `CreatePolicyVersion`, `GetPolicyVersion`, `DeletePolicyVersion`, `ListPolicyVersions`, `SetDefaultPolicyVersion`, `TagPolicy`, `UntagPolicy`, `ListPolicyTags`, `ListEntitiesForPolicy` |
+| Attachments | `AttachUserPolicy`, `DetachUserPolicy`, `ListAttachedUserPolicies`, `AttachGroupPolicy`, `DetachGroupPolicy`, `ListAttachedGroupPolicies`, `AttachRolePolicy`, `DetachRolePolicy`, `ListAttachedRolePolicies` |
+| Inline policies | `PutUserPolicy`, `GetUserPolicy`, `DeleteUserPolicy`, `ListUserPolicies`, `PutGroupPolicy`, `GetGroupPolicy`, `DeleteGroupPolicy`, `ListGroupPolicies`, `PutRolePolicy`, `GetRolePolicy`, `DeleteRolePolicy`, `ListRolePolicies` |
+| Simulation | `SimulatePrincipalPolicy`, `SimulateCustomPolicy` |
+| Account | `GetAccountSummary`, `ListAccountAliases` |
+
+Limits follow AWS quotas: 2 access keys per user, 5 versions per managed policy, 20 attached managed
+policies per entity, 10 groups per user, 50 tags per entity, policy documents up to 10 240 characters,
+session policies up to 2 048 characters. Error codes: `NoSuchEntity`, `EntityAlreadyExists`,
+`DeleteConflict`, `LimitExceeded`, `MalformedPolicyDocument`, `ValidationError`, `InvalidInput`,
+`AccessDenied`.
+
+### AWS managed policies
+
+Built in and attachable as `arn:aws:iam::aws:policy/<name>`: `AdministratorAccess`, `PowerUserAccess`,
+`ReadOnlyAccess`, `IAMFullAccess`, `IAMReadOnlyAccess`, `IAMUserChangePassword`, `AmazonSQSFullAccess`,
+`AmazonSQSReadOnlyAccess`, `AmazonSSMFullAccess`, `AmazonSSMReadOnlyAccess`, `CloudWatchFullAccess`,
+`CloudWatchReadOnlyAccess`, `AWSAppConfigFullAccess`, `AWSAppConfigReadOnlyAccess`,
+`OpenTicketsFullAccess`, `OpenTicketsReadOnlyAccess`.
+
+## STS actions
+
+| Action | Notes |
+|--------|-------|
+| `GetCallerIdentity` | No permission needed. Returns `UserId`, `Account`, `Arn`. |
+| `AssumeRole` | Needs an `sts:AssumeRole` Allow in the role trust policy (and, for a grant to the account, in the caller's identity policies). Supports `DurationSeconds` (900 s to the role's `MaxSessionDuration`; 1 h when role chaining), `Policy`/`PolicyArns` (session policies), `Tags` + `TransitiveTagKeys` (`sts:TagSession`), `SourceIdentity` (`sts:SetSourceIdentity`), `ExternalId` (`sts:ExternalId`). Returns `ASIA...` credentials and `AssumedRoleUser` (`arn:aws:sts::<account>:assumed-role/<role>/<session>`). |
+| `GetSessionToken` | Temporary credentials with the permissions of the calling user (or root). |
+| `GetFederationToken` | Federated user `arn:aws:sts::<account>:federated-user/<name>`; permissions are the intersection of the user's policies and the session policies (none without a session policy). |
+
+Temporary credentials are sent with the `X-Amz-Security-Token` header (or query parameter). Session tokens are stored as SHA-256 hashes.
+
+## Policy language
+
+Implemented in `pkgs/v1/common/iampolicy` and shared by every service:
+
+- Elements: `Version`, `Id`, `Statement` (object or array), `Sid`, `Effect`, `Principal` / `NotPrincipal`
+  (`AWS`, `Service`, `Federated`, `"*"`), `Action` / `NotAction`, `Resource` / `NotResource`, `Condition`.
+- Wildcards `*` and `?` in actions (case-insensitive) and resources (per ARN component). Policy
+  variables `${aws:username}`, `${aws:userid}`, `${aws:PrincipalTag/<key>}`, `${*}`, `${?}`, `${$}`, and any
+  condition key.
+- Condition operators: `String{Equals,NotEquals,EqualsIgnoreCase,NotEqualsIgnoreCase,Like,NotLike}`,
+  `Numeric{Equals,NotEquals,LessThan,LessThanEquals,GreaterThan,GreaterThanEquals}`,
+  `Date{...}` (same suffixes), `Bool`, `BinaryEquals`, `IpAddress`, `NotIpAddress`, `Arn{Equals,Like,NotEquals,NotLike}`,
+  `Null`, with the `...IfExists` suffix and the `ForAnyValue:` / `ForAllValues:` set qualifiers.
+- Global condition keys: `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalType`, `aws:userid`,
+  `aws:username`, `aws:PrincipalTag/<key>`, `aws:PrincipalTagKeys`, `aws:SourceIdentity`,
+  `aws:TokenIssueTime`, `aws:MultiFactorAuthPresent`, `aws:SourceIp`, `aws:CurrentTime`, `aws:EpochTime`,
+  `aws:SecureTransport`, `aws:UserAgent`, `aws:RequestedRegion`, `aws:ResourceAccount`,
+  `aws:ResourceTag/<key>`, `aws:RequestTag/<key>`, `aws:TagKeys`.
+
+### Evaluation
+
+1. An explicit `Deny` in any applicable policy (identity, permissions boundary, session, resource) wins.
+2. The account root user is allowed everything in its own account (`AssumeRole` still needs the trust
+   policy).
+3. Same account: an `Allow` from the identity policies, *within* the permissions boundary and the
+   session policies, allows the request; so does a resource-based policy statement that names the
+   caller itself (user, role session, `"*"`). A statement naming only the account delegates to the
+   identity policies.
+4. Cross account: both the identity side and the resource policy must allow.
+5. Otherwise the request is implicitly denied. The `AccessDenied` message names the policy type that
+   denied it, as on AWS.
+
+## Service actions and resources
+
+With `openaws.iam.url` set, each service authorizes requests as `<prefix>:<Action>`:
+
+| Service | Prefix | Resources (condition keys) |
+|---------|--------|----------------------------|
+| SQS | `sqs` | `arn:aws:sqs:<region>:<account>:<queue>`; the **queue policy** (`Policy` attribute) is the resource-based policy; queue tags (`aws:ResourceTag/*`); `aws:RequestTag/*` on `CreateQueue` / `TagQueue`. Batch actions are authorized as `SendMessage`, `DeleteMessage`, `ChangeMessageVisibility`. `ListQueues` is on `*`. |
+| SSM | `ssm` | `parameter/<name>`, `document/<name>`, `managed-instance/<id>`, `command/<id>`, `session/<id>` (`arn:aws:ssm:<region>:<account>:...`); `GetParameters`/`DeleteParameters` check each name; `SendCommand` checks the document and each instance; resource tags. |
+| CloudWatch | `cloudwatch` | `*` (no resource-level permissions, like AWS); `cloudwatch:namespace` for actions with a `Namespace`. Intakes (Datadog, OTLP, remote_write) and the Prometheus API require `cloudwatch:PutMetricData`. |
+| OpenTickets | `tickets` | `arn:aws:tickets:<region>:<account>:<type>/<id>` for the most specific resource the request names (`issue`, `project`, `cycle`, `webhook`, `label`, `member`, `team`, `workspace`) or `ResourceArn`; resource tags; `aws:RequestTag/*`. |
+| OpenFlags | `appconfig` | AppConfig ARNs: `application/<id>`, `.../environment/<id>`, `.../configurationprofile/<id>`, `.../hostedconfigurationversion/<n>`, `deploymentstrategy/<id>`, `.../deployment/<n>`, and `application/<a>/environment/<e>/configuration/<p>` for `StartConfigurationSession`, `GetLatestConfiguration` and `GetConfiguration`. Extension operations are `appconfig:<Operation>` (`PutFlag`, `Publish`, `Evaluate`, `CreateSDKKey`, ...). SDK-key endpoints are not SigV4 and not affected. |
+| OpenIAM | `iam`, `sts` | see above |
+
+Examples:
+
+```json
+{"Version": "2012-10-17", "Statement": [
+  {"Effect": "Allow", "Action": ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"],
+   "Resource": "arn:aws:sqs:*:*:orders-*"},
+  {"Effect": "Allow", "Action": "ssm:GetParameter*", "Resource": "arn:aws:ssm:*:*:parameter/app/${aws:username}/*"},
+  {"Effect": "Allow", "Action": "cloudwatch:PutMetricData", "Resource": "*",
+   "Condition": {"StringEquals": {"cloudwatch:namespace": "MyApp"}}},
+  {"Effect": "Allow", "Action": "tickets:*", "Resource": "*",
+   "Condition": {"StringEquals": {"aws:ResourceTag/team": "${aws:PrincipalTag/team}"}}},
+  {"Effect": "Deny", "Action": "appconfig:StartDeployment", "Resource": "*",
+   "Condition": {"StringNotEquals": {"aws:PrincipalTag/role": "release-manager"}}}
+]}
+```
+
+## Internal API (services → OpenIAM)
+
+Not an AWS API; used by `pkgs/v1/server/iamauth`. Requires `Authorization: Bearer <openaws token>`
+(404 without a configured token).
+
+| Endpoint | Body | Response |
+|----------|------|----------|
+| `POST /openaws/iam/v1/signing-key` | `{"accessKeyId","sessionToken","date","region","service"}` | `{"signingKey": "<hex>", "identity": {...}}` |
+| `POST /openaws/iam/v1/authenticate` | `{"accessKeyId","secretAccessKey","sessionToken"}` | `{"identity": {...}}` |
+
+Errors: `{"code": "InvalidClientTokenId" \| "SignatureDoesNotMatch" \| "ExpiredToken" \| ..., "message"}`
+with HTTP 4xx. The identity carries the caller ARN, account, type, user ID, access key ID, the
+identity-based policy documents, the permissions boundary, session policies and principal tags.

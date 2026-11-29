@@ -20,5 +20,8 @@ dependencies:
 - name: flags
   repository: file://../flags
   version: 0.1.0
-digest: sha256:56e9b33c100f15d46e44183ed3ee8efd9e838e75845bd77abb02585218f4e191
-generated: "2026-11-29T11:06:30.30291+01:00"
+- name: iam
+  repository: file://../iam
+  version: 0.1.0
+digest: sha256:1ff8d9eb3de879600263d85b5c0e8b803f51fd580d7e847750931f06fff4edfc
+generated: "2026-11-29T19:48:47.113319+01:00"

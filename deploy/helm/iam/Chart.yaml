@@ -1,0 +1,20 @@
+apiVersion: v2
+name: iam
+description: OpenIAM - a self-hosted AWS-compatible Identity and Access Management (users, groups, roles, policies, access keys) + STS server
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+keywords:
+  - iam
+  - aws
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+annotations:
+  category: DeveloperTools
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

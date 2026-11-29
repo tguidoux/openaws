@@ -6,6 +6,7 @@ import (
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
@@ -19,14 +20,18 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 
 // newAuthMiddleware wires the shared SigV4 middleware (pkgs/v1/server/middleware)
 // with the {{.Title}} wire format: AWS JSON 1.1 errors and the "{{.Name}}"
-// credential scope. See docs/server-components.md for the available options.
-func newAuthMiddleware(credStore credentials.CredentialStore, region string, log logger.LoggerInterface) middleware.Middleware {
-	return middleware.Auth(middleware.AuthOptions{
+// credential scope. With OpenIAM (iam enabled), access keys are authenticated
+// by OpenIAM and every request is authorized as "{{.Name}}:<Action>" (see
+// iam_authorizer.go). See docs/server-components.md for the available options.
+func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
+	opts := middleware.AuthOptions{
 		CredStore:         credStore,
 		Service:           "{{.Name}}",
 		ExpectedRegion:    region,
 		WriteError:        writeAuthError,
 		StrictSigV4Checks: true,
 		Log:               log,
-	})
+	}
+	iam.Apply(&opts)
+	return middleware.Auth(opts)
 }

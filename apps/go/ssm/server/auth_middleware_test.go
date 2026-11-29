@@ -15,7 +15,7 @@ import (
 func newTestAuth() http.Handler {
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	return newAuthMiddleware(credentials.NewMemoryCredentialStore(), "us-east-1", log)(ok)
+	return newAuthMiddleware(credentials.NewMemoryCredentialStore(), "us-east-1", nil, log)(ok)
 }
 
 func TestAuthErrorsUseAWSJSON11(t *testing.T) {

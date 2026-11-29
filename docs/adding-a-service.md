@@ -28,7 +28,7 @@ bazel run //tools/release -- --service <name>
 
 | Path | Content |
 |------|---------|
-| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
+| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM resource mapper), `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
 | `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch, with a valid `UnknownOperationException` error for unknown actions, plus tests |
 | `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared credentials and metrics pages, with tests |
 | `pkgs/v1/<name>/` | Domain package stub (`New(store kv.Store, opts Options) *Engine`) with a test |
@@ -56,6 +56,8 @@ Every service has the same shape, and `bazel run //tools/services:check` fails w
   `configuration.md` and `AGENTS.md`, `examples/<name>/README.md`.
 - **Config sections** (in `config.yaml` and the chart's `config:` values): `server`, `<name>` with `storageType`,
   `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging`, `rateLimit`, `auth`.
+- **OpenIAM**: `apps/go/<name>/server/iam_authorizer.go` (a `iamauth.Mapper`) and `iamauth.Setup(...)` in `main.go`,
+  so the service enforces IAM policies when `openaws.iam.url` is set.
 - **Stacks**: the service runs in both compose stacks and the umbrella chart.
 - Ports and image names match `services.yaml`.
 
@@ -111,6 +113,9 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
   credentials with the `openaws` CLI) and registers the service with the console when `openaws.token` and
   `openaws.console.url` are set. With the Helm umbrella chart, the new service shows up in the console as soon as it
   is enabled. See [console.md](console.md).
+- **OpenIAM enforcement** (optional): with `openaws.iam.url` set, access keys are authenticated by
+  [OpenIAM](iam/README.md) and every request is authorized as `<name>:<Action>`. The generated
+  `iam_authorizer.go` authorizes on `*`; return resource ARNs from it once your service has resources.
 - **Storage** on the shared kv store (`<name>.storageType`: memory, sqlite, badger, postgres); the domain
   engine receives the `kv.Store`, and credentials live in the same database.
 - **Request logging and rate limiting** (`requestLogging`, `rateLimit`, global or per action).
@@ -148,6 +153,10 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
 7. **Regenerate BUILD files** with `bazel run //:gazelle` after adding Go files, and run
    `bazel run //:bazel.clean` to format the Bazel files.
 8. **Add UI pages** in `apps/go/<name>/server/ui`: add a template, a route and a `NavLink`.
+9. **Describe resources for OpenIAM** in `apps/go/<name>/server/iam_authorizer.go`: return the ARNs
+   (`arn:aws:<name>:<region>:<account>:<type>/<id>`), resource policy and tags each action touches, add a
+   test, list them in [docs/iam/api-reference.md](iam/api-reference.md#service-actions-and-resources), and
+   add `<Title>FullAccess` / `ReadOnlyAccess` managed policies in `pkgs/v1/iam/policies.go`.
 
 ## Releasing
 

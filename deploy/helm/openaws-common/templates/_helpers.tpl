@@ -109,11 +109,16 @@ console automatically.
 {{- $gc := $global.console | default dict -}}
 {{- $lt := $local.token | default dict -}}
 {{- $lc := $local.console | default dict -}}
+{{- $gi := $global.iam | default dict -}}
+{{- $li := $local.iam | default dict -}}
 {{- /* Umbrella: a token value means the umbrella created the openaws-token Secret. */ -}}
 {{- $secretName := $lt.secretName | default $gt.secretName | default (ternary "openaws-token" "" (not (empty $gt.value))) -}}
 {{- $secretKey := $lt.secretKey | default $gt.secretKey | default "token" -}}
 {{- $url := $lc.url | default $gc.url | default (ternary "http://openaws-console:9320" "" (eq (toString $global.consoleEnabled) "true")) -}}
-{{- dict "token" (dict "secretName" $secretName "secretKey" $secretKey) "console" (dict "url" $url) | toYaml -}}
+{{- $iamURL := $li.url | default $gi.url | default (ternary "http://openaws-iam:9380" "" (eq (toString $global.iamEnabled) "true")) -}}
+{{- /* OpenIAM itself authorizes in-process. */ -}}
+{{- if eq (include "openaws.service" .) "iam" }}{{ $iamURL = "" }}{{ end -}}
+{{- dict "token" (dict "secretName" $secretName "secretKey" $secretKey) "console" (dict "url" $url) "iam" (dict "url" $iamURL) | toYaml -}}
 {{- end }}
 
 {{- define "openaws.integrationEnv" -}}
@@ -124,6 +129,10 @@ console automatically.
     secretKeyRef:
       name: {{ $i.token.secretName }}
       key: {{ $i.token.secretKey | default "token" }}
+{{- end }}
+{{- if $i.iam.url }}
+- name: OPENAWS__IAM__URL
+  value: {{ $i.iam.url | quote }}
 {{- end }}
 {{- if $i.console.url }}
 - name: OPENAWS__CONSOLE__URL

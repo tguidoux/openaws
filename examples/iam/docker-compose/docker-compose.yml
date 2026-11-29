@@ -1,0 +1,51 @@
+# Docker Compose — OpenIAM enforcing IAM policies on OpenSQS
+#
+# OpenIAM holds the access keys, users, roles and policies; sqs-server authenticates
+# every request with OpenIAM (OPENAWS__IAM__URL) and authorizes it against the
+# caller's policies and the queue policy. Both share the openaws token.
+#
+# Usage:
+#   export OPENAWS_TOKEN=$(openssl rand -hex 32)
+#   docker compose -f examples/iam/docker-compose/docker-compose.yml up
+#   examples/iam/commands/quick-start.sh
+#
+# Endpoints:
+#   IAM + STS API: http://localhost:9380 (root key from iam-config.yaml)
+#   IAM Web UI:    http://localhost:9381
+#   SQS API:       http://localhost:9324
+
+x-openaws: &openaws
+  OPENAWS__TOKEN: ${OPENAWS_TOKEN:-dev-only-openaws-token}
+
+services:
+  iam:
+    image: ghcr.io/tguidoux/openaws/iam-server:latest
+    ports:
+      - "9380:9380"  # IAM + STS API
+      - "9381:9381"  # Web UI
+      - "9382:9382"  # Metrics
+    environment:
+      <<: *openaws
+      CONFIG_PATH: /etc/openiam/config.yaml
+      IAM__SERVERSECRET: ${IAM_SERVER_SECRET:-change-me-iam-secret}
+      IAM__STORAGETYPE: sqlite
+      IAM__SQLITEPATH: /data/iam.db
+    volumes:
+      - ./iam-config.yaml:/etc/openiam/config.yaml:ro
+      - iam-data:/data
+    restart: unless-stopped
+
+  sqs:
+    image: ghcr.io/tguidoux/openaws/sqs-server:latest
+    ports:
+      - "9324:9324"
+    environment:
+      <<: *openaws
+      OPENAWS__IAM__URL: http://iam:9380
+      SQS__NODEADDRESS: localhost:9324
+      SQS__SERVERSECRET: ${SQS_SERVER_SECRET:-change-me-sqs-secret}
+    depends_on: [iam]
+    restart: unless-stopped
+
+volumes:
+  iam-data:

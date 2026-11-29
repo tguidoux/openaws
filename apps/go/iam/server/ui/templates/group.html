@@ -1,0 +1,21 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<a href="/groups" class="back-link">← Groups</a>
+<h1>{{.V.Group.GroupName}}</h1>
+<dl class="details">
+    <dt>ARN</dt><dd class="mono">{{.V.Group.Arn}}</dd>
+    <dt>Group ID</dt><dd class="mono">{{.V.Group.GroupID}}</dd>
+    <dt>Created</dt><dd>{{fmtTime .V.Group.CreateDate}}</dd>
+</dl>
+<div class="actions-bar">
+    <form method="POST" action="/groups/{{pathEsc .V.Group.GroupName}}/delete" class="inline" data-confirm="Delete group {{.V.Group.GroupName}}?">
+        <button type="submit" class="btn btn-danger">Delete group</button>
+    </form>
+</div>
+<div class="card">
+    <h2>Members</h2>
+    {{if .V.Members}}<ul>{{range .V.Members}}<li><a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></li>{{end}}</ul>
+    {{else}}<p class="empty-state">No members. Add users from their page.</p>{{end}}
+</div>
+{{template "policies" .V.Policies}}
+{{end}}

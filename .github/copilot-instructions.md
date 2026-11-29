@@ -26,14 +26,16 @@ openaws is a monorepo of lightweight, self-hostable AWS-compatible services.
 - `apps/go/tickets/server/` - tickets-server: OpenTickets, a Linear-style issue tracker with an AWS-style API (AWS JSON 1.1, SigV4, ARNs), webhooks, Web UI
 - `apps/go/flags/server/` - flags-server (OpenFlags): AppConfig + AppConfigData (restJson1), `/openflags/v1` extension API (targeting, evaluation, SDK keys, audit), Web UI
 - `apps/go/flags/playground/` - OpenFlags Go SDK example
-- `pkgs/v1/common/` - Libraries shared by all services: config, credentials, environment, id, kv, logger
-- `pkgs/v1/server/` - Server components shared by all services: health, metrics, middleware (SigV4 auth, rate limiting, request logging), tls, serverbase, ui, admin (credentials API), console (registration) (see docs/server-components.md, docs/console.md)
+- `apps/go/iam/server/` - iam-server (OpenIAM): IAM + STS (Query protocol, XML), internal API for the other services (`/openaws/iam/v1/`), Web UI
+- `pkgs/v1/common/` - Libraries shared by all services: config, credentials, environment, iampolicy (IAM policy language + evaluator), id, kv, logger
+- `pkgs/v1/server/` - Server components shared by all services: health, metrics, middleware (SigV4 auth, rate limiting, request logging), tls, serverbase, ui, admin (credentials API), console (registration), iamauth (OpenIAM enforcement) (see docs/server-components.md, docs/console.md, docs/iam/README.md)
 - `apps/go/console/server/` - Optional openaws console (one UI for every registered service, onboarding, access keys)
 - `apps/go/cli/` - `openaws` CLI (credentials and onboarding without a UI)
 - `pkgs/v1/ssm/` - SSM domain services, agent, agentproto, ssmmessages (kv store and credentials live in `pkgs/v1/common`)
 - `pkgs/v1/sqs/` - SQS queue engine (`queue/`, stores, DLQ)
 - `pkgs/v1/cloudwatch/` - metric engine on the shared kv store (tiers, sketches), metric math, PromQL, intake converters (`ingest/`)
 - `pkgs/v1/tickets/` - OpenTickets engine (workspaces, teams, issues, projects, cycles, webhooks on the shared kv store), `types/`, `dispatcher/`
+- `pkgs/v1/iam/` - OpenIAM engine (users, groups, roles, policies, access keys, STS sessions, simulator)
 - `pkgs/v1/flags/` - OpenFlags engine (AppConfig resources, deployments, data plane), `eval/` (GrowthBook-compatible evaluation), `schema/` (flag documents), `client/` (Go SDK)
 - `tools/` - Custom Bazel rules, release tool, CI helpers
 - `deploy/helm/` - `openaws-common` library chart, thin per-service charts (`<svc>/`), `openaws` umbrella chart (see docs/helm.md)
@@ -66,6 +68,8 @@ Every service follows the same pattern (see "The service pattern" in `AGENTS.md`
   `pkgs/v1/common/credentials` (`storage.go`); the domain engine in `pkgs/v1/<svc>` takes a `kv.Store`.
 - API chain: `RequestLogger` → SigV4 auth → rate limiter → `console.Setup`; servers on `serverbase`, health on 8001
   outside LOCAL, graceful shutdown.
+- OpenIAM: `apps/go/<svc>/server/iam_authorizer.go` (an `iamauth.Mapper`: request → `<svc>:<Action>` + resource
+  ARNs/policy/tags) and `iamauth.Setup` in `main.go`, applied to the SigV4 middleware (`openaws.iam.url` enables it).
 - The service runs in `apps/docker_compose/openaws` and `examples/openaws/docker-compose.yml`.
 When the pattern changes, update every service, the scaffold templates, `tools/services/check.go` and these
 instructions in the same change.

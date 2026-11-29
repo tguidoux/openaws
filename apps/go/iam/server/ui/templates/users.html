@@ -1,0 +1,30 @@
+{{define "content"}}
+<h1>Users</h1>
+<div class="card">
+    {{if .V}}
+    <table class="table">
+        <thead><tr><th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
+        <tbody>
+        {{range .V}}
+        <tr>
+            <td data-label="Name"><a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></td>
+            <td data-label="Path" class="mono">{{.Path}}</td>
+            <td data-label="ARN" class="mono small">{{.Arn}}</td>
+            <td data-label="Created">{{fmtTime .CreateDate}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}<p class="empty-state">No users yet.</p>{{end}}
+</div>
+<div class="card">
+    <h2>Create user</h2>
+    <form method="POST" action="/users">
+        <div class="form-row">
+            <div class="form-group"><label for="user-name">User name</label><input type="text" id="user-name" name="name" required maxlength="64"></div>
+            <div class="form-group"><label for="user-path">Path</label><input type="text" id="user-path" name="path" placeholder="/"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create user</button>
+    </form>
+</div>
+{{end}}

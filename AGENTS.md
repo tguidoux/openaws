@@ -12,6 +12,7 @@ Service-specific guides:
 | cloudwatch (CloudWatch Metrics + Datadog, OTLP, Prometheus, StatsD intake) | [docs/cloudwatch/AGENTS.md](docs/cloudwatch/AGENTS.md) | `apps/go/cloudwatch`, `pkgs/v1/cloudwatch` |
 | tickets (OpenTickets: Linear-style issue tracker with an AWS-style API) | [docs/tickets/AGENTS.md](docs/tickets/AGENTS.md) | `apps/go/tickets`, `pkgs/v1/tickets` |
 | flags (OpenFlags: AppConfig + AppConfigData, targeting, rollouts, experiments) | [docs/flags/AGENTS.md](docs/flags/AGENTS.md) | `apps/go/flags`, `pkgs/v1/flags` |
+| iam (OpenIAM: IAM + STS, enforced on every service when enabled) | [docs/iam/AGENTS.md](docs/iam/AGENTS.md) | `apps/go/iam`, `pkgs/v1/iam`, `pkgs/v1/common/iampolicy`, `pkgs/v1/server/iamauth` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
 
@@ -36,9 +37,10 @@ apps/go/tickets/server/      # tickets-server: OpenTickets API + Linear-style we
 apps/go/flags/playground/    # OpenFlags Go SDK example
 apps/go/console/server/      # optional openaws console: one UI for registered services, onboarding, access keys
 apps/go/cli/                 # openaws CLI: credentials + onboarding without a UI
-pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
+pkgs/v1/common/              # shared libraries: config, credentials, environment, iampolicy (IAM policy evaluator), id, kv, logger
 pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui,
-                             #   admin (token-protected credentials API), console (registration + console.Setup)
+                             #   admin (token-protected credentials API), console (registration + console.Setup),
+                             #   iamauth (OpenIAM client + request authorization)
 pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*, cloudwatch/*, flags/{eval,schema,client}); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
@@ -64,6 +66,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
   section. This gives it the optional admin API and console registration. Both stay off without `openaws.token`.
   The console, the CLI and each service UI are all optional, so never make a service depend on them.
   See [docs/console.md](docs/console.md).
+- Each server enforces OpenIAM when `openaws.iam.url` is set: `iamauth.Setup` in `main.go`, `iam.Apply(&authOpts)`
+  in `auth_middleware.go`, and an `iam_authorizer.go` mapping each request to `<svc>:<Action>` + resource ARNs.
+  Without the URL nothing changes. See [docs/iam/README.md](docs/iam/README.md).
 - UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
   `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
@@ -75,11 +80,11 @@ pattern — and use the newest services (`tickets`, `flags`) as the reference fo
 
 | Piece | Pattern |
 |-------|---------|
-| Server | `apps/go/<svc>/server/`: `main.go` (config → storage → credentials seeding → engine → middleware chain → `console.Setup` → `serverbase` API server + health/UI/metrics servers → graceful shutdown), `config.go`, `config.yaml`, `auth_middleware.go`, `storage.go`, `handlers/`, `ui/`, optional `startup_*.go` seeding |
-| Config sections | `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging` (default on), `rateLimit` (default off), `auth` (default on, `initialCredentials`), `openaws` |
+| Server | `apps/go/<svc>/server/`: `main.go` (config → storage → credentials seeding → engine → middleware chain → `console.Setup` → `serverbase` API server + health/UI/metrics servers → graceful shutdown), `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM mapper; not in iam itself), `storage.go`, `handlers/`, `ui/`, optional `startup_*.go` seeding |
+| Config sections | `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging` (default on), `rateLimit` (default off), `auth` (default on, `initialCredentials`), `openaws` (`token`, `console`, `iam`) |
 | Storage | `<svc>.storageType`: `memory` \| `sqlite` \| `badger` \| `postgres` through `pkgs/v1/common/kv` + `pkgs/v1/common/credentials`, opened in `storage.go` (`openStorage`); the domain engine takes a `kv.Store` |
 | Domain | `pkgs/v1/<svc>`: `New(store kv.Store, opts Options) *Engine`; no HTTP or wire-format code |
-| Middleware | `RequestLogger` → SigV4 `Auth` → rate limiter (`pkgs/v1/server/middleware`), then `console.Setup` |
+| Middleware | `RequestLogger` → SigV4 `Auth` (+ OpenIAM via `iamauth.Setup`/`Apply`) → rate limiter (`pkgs/v1/server/middleware`), then `console.Setup` |
 | Helm | `deploy/helm/<svc>`: `Chart.yaml`, `values.yaml` (`config:` mirrors `config.yaml`), `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt`; dependency of the umbrella chart; listed in `deploy/helm/test.sh` |
 | Docs | `docs/<svc>/`: `README.md`, `configuration.md`, `AGENTS.md` (+ `api-reference.md` once actions exist) |
 | Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` |

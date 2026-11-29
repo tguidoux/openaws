@@ -51,6 +51,8 @@ type Handler struct {
 	engine *flags.Engine
 	log    logger.LoggerInterface
 	mux    *http.ServeMux
+	// ops mirrors mux to resolve the operation of a request (Operation).
+	ops *http.ServeMux
 	// corsOrigins are the origins allowed to read the SDK endpoint ("*" = any).
 	corsOrigins []string
 }
@@ -64,7 +66,7 @@ type Options struct {
 
 // NewHandler creates the API handler.
 func NewHandler(engine *flags.Engine, log logger.LoggerInterface, opts Options) *Handler {
-	h := &Handler{engine: engine, log: log, mux: http.NewServeMux(), corsOrigins: opts.CORSAllowedOrigins}
+	h := &Handler{engine: engine, log: log, mux: http.NewServeMux(), ops: http.NewServeMux(), corsOrigins: opts.CORSAllowedOrigins}
 	h.registerAppConfig()
 	h.registerAppConfigData()
 	h.registerExtensions()
@@ -200,8 +202,61 @@ func pathInt(r *http.Request, name string) (int, error) {
 // (nil body = no content).
 type actionFunc func(ctx context.Context, r *http.Request) (int, any, error)
 
+// Operation is the API operation of a request: its action name
+// ("GetApplication", "OpenFlags.PutFlag") and the path wildcard values.
+type Operation struct {
+	Action string
+	Path   map[string]string
+}
+
+type operationKey struct{}
+
+// Operation resolves the operation a request would run, or nil when no
+// operation matches. It does not run the operation.
+func (h *Handler) Operation(r *http.Request) *Operation {
+	var op *Operation
+	h.ops.ServeHTTP(discardWriter{}, r.WithContext(context.WithValue(r.Context(), operationKey{}, &op)))
+	return op
+}
+
+// recordOperation registers pattern on the operation resolver.
+func (h *Handler) recordOperation(pattern, action string) {
+	var names []string
+	for rest := pattern; ; {
+		i := strings.Index(rest, "{")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(rest[i:], "}")
+		if j < 0 {
+			break
+		}
+		names = append(names, strings.TrimSuffix(rest[i+1:i+j], "..."))
+		rest = rest[i+j+1:]
+	}
+	h.ops.HandleFunc(pattern, func(_ http.ResponseWriter, r *http.Request) {
+		out, _ := r.Context().Value(operationKey{}).(**Operation)
+		if out == nil {
+			return
+		}
+		op := &Operation{Action: action, Path: map[string]string{}}
+		for _, n := range names {
+			op.Path[n] = r.PathValue(n)
+		}
+		*out = op
+	})
+}
+
+// discardWriter is the ResponseWriter of operation resolution.
+type discardWriter struct{}
+
+func (discardWriter) Header() http.Header         { return http.Header{} }
+func (discardWriter) Write(b []byte) (int, error) { return len(b), nil }
+func (discardWriter) WriteHeader(int)             {}
+
 // handle registers an operation: it records metrics and writes the result.
 func (h *Handler) handle(pattern, action string, fn actionFunc) {
+	h.recordOperation(pattern, action)
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		status, body, err := fn(r.Context(), r)
 		if err != nil {
@@ -224,6 +279,7 @@ func (h *Handler) handle(pattern, action string, fn actionFunc) {
 
 // raw registers an operation that writes its own response.
 func (h *Handler) raw(pattern, action string, fn func(w http.ResponseWriter, r *http.Request) error) {
+	h.recordOperation(pattern, action)
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if err := fn(w, r); err != nil {
 			ae := toAPIError(err)

@@ -1,0 +1,82 @@
+# OpenIAM configuration for examples/iam/docker-compose (mounted as CONFIG_PATH).
+server:
+  host: "0.0.0.0"
+  port: 9380
+
+iam:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9380"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/iam.db"
+  badgerPath: "/tmp/iam-badger"
+  postgresDsn: ""
+  # Server secret, injected as the IAM__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: ""   # IAM__SERVERSECRET
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9381
+
+metrics:
+  enabled: true
+  port: 9382
+
+environment: "local"   # no separate health server in this example
+
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  # Root access key of the account (example only: never commit real secrets).
+  initialCredentials:
+    - label: "root"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"
+
+
+# Entities created at startup (idempotent).
+startup:
+  policies:
+    - name: orders-producer
+      description: "Send messages to the orders queues"
+      document: |
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+          "Action": ["sqs:SendMessage", "sqs:GetQueueUrl"], "Resource": "arn:aws:sqs:*:*:orders*"}]}
+  groups:
+    - name: producers
+      policies: [orders-producer]
+  users:
+    - name: app
+      groups: [producers]
+      accessKeys:
+        - accessKeyId: "AKIAEXAMPLEAPP000001"
+          secretAccessKey: "dev-only-app-secret"
+  roles:
+    - name: queue-reader
+      trustPolicy: |
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+          "Principal": {"AWS": "arn:aws:iam::123456789012:user/app"}, "Action": "sts:AssumeRole"}]}
+      policies: [AmazonSQSReadOnlyAccess]

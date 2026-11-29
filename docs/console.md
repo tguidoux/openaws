@@ -8,6 +8,7 @@ On top of that, there are three optional layers that share **one token** (`opena
 | **Admin API** (on every service) | Manage access keys over HTTP at `/openaws/admin/v1/` | No |
 | **`openaws` CLI** | `openaws credentials create/list/delete`, `openaws onboard` | No |
 | **Console** (`apps/go/console`) | One web UI for every registered service, an onboarding wizard, and access keys that work on every service | Yes (optional) |
+| **OpenIAM enforcement** (`openaws.iam.url`) | Every service authenticates keys with [OpenIAM](iam/README.md) and authorizes requests against IAM policies | No |
 
 Without a token, the admin API is off, services don't register, and nothing changes compared to a plain service.
 
@@ -173,7 +174,15 @@ openaws:
     apiUrl: ""              # how the console reaches this API (default http://<nodeAddress>)
     uiUrl: ""               # how the console reaches this UI (default http://localhost:<ui.port>)
     publicUrl: ""           # endpoint shown to users (default http://<nodeAddress>)
+  iam:
+    url: ""                 # OPENAWS__IAM__URL: enforce OpenIAM (e.g. http://iam:9380)
+    cacheSeconds: 30        # OPENAWS__IAM__CACHESECONDS: identity cache (negative = off)
 ```
+
+With OpenIAM enforced, access keys live in OpenIAM. Keys the console creates during onboarding are
+synced into every registered service, including iam-server, where they become the account's root
+access keys, so the onboarding key keeps working everywhere. Create users, roles and policies in the
+OpenIAM UI or with `aws iam`.
 
 ## Adding the console to a new service
 

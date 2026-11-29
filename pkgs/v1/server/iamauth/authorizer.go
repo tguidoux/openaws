@@ -1,0 +1,229 @@
+package iamauth
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+)
+
+// Resource is one resource a request acts on.
+type Resource struct {
+	// ARN is the resource ARN ("*" for actions without resource-level
+	// permissions).
+	ARN string
+	// Policy is the resource-based policy document (JSON), if any.
+	Policy string
+	// Tags are the resource tags (aws:ResourceTag/<key>).
+	Tags map[string]string
+}
+
+// Target is the IAM view of one API request.
+type Target struct {
+	// Action is the action name without the service prefix ("SendMessage").
+	Action string
+	// Resources are the resources the request acts on. Every one must be
+	// allowed. Empty means "*".
+	Resources []Resource
+	// Context holds service-specific condition keys (sqs:..., aws:RequestTag/...).
+	Context iampolicy.Context
+}
+
+// Mapper describes a request. It returns a nil Target for requests that are
+// not API calls (the service then answers them, typically with an unknown
+// operation error).
+type Mapper func(r *http.Request, body []byte) (*Target, error)
+
+// Authorizer evaluates requests against the caller's IAM policies.
+type Authorizer struct {
+	// Service is the IAM service prefix of actions ("sqs", "ssm", ...).
+	Service string
+	// Account owns the service's resources.
+	Account string
+	// Map describes each request.
+	Map Mapper
+	// Now overrides the clock (tests).
+	Now func() time.Time
+}
+
+// Authorize implements middleware.AuthOptions.Authorize. Requests
+// authenticated without OpenIAM (id == nil) are allowed, as before OpenIAM.
+func (a *Authorizer) Authorize(r *http.Request, body []byte, id *iampolicy.Identity) error {
+	if id == nil {
+		return nil
+	}
+	t, err := a.Map(r, body)
+	if err != nil {
+		return err
+	}
+	if t == nil || t.Action == "" {
+		return nil
+	}
+	return a.Check(r, id, t.Action, t.Resources, t.Context)
+}
+
+// Check evaluates one action (without the service prefix) on resources for
+// an identity, with the request's global condition keys and extra.
+func (a *Authorizer) Check(r *http.Request, id *iampolicy.Identity, action string, resources []Resource, extra iampolicy.Context) error {
+	action = a.Service + ":" + action
+	pol, err := id.Compile()
+	if err != nil {
+		return &middleware.AuthError{Code: "AccessDenied", Message: "invalid policy attached to the caller: " + err.Error()}
+	}
+	base := id.GlobalContext()
+	if r != nil {
+		for k, v := range RequestContext(r, a.now()) {
+			base[k] = v
+		}
+	} else {
+		base.Set("aws:CurrentTime", a.now().UTC().Format(time.RFC3339))
+	}
+	base.Set("aws:ResourceAccount", a.Account)
+	for k, v := range extra {
+		base[k] = v
+	}
+	if len(resources) == 0 {
+		resources = []Resource{{ARN: "*"}}
+	}
+	for _, res := range resources {
+		ctx := base
+		if len(res.Tags) > 0 {
+			ctx = iampolicy.Context{}
+			for k, v := range base {
+				ctx[k] = v
+			}
+			iampolicy.ResourceContext(ctx, res.Tags)
+		}
+		p := pol
+		p.Resource = nil
+		if res.Policy != "" {
+			// An invalid stored resource policy grants nothing.
+			if d, err := iampolicy.Parse(res.Policy, iampolicy.ResourcePolicy); err == nil {
+				p.Resource = d
+			}
+		}
+		account := iampolicy.AccountOfARN(res.ARN)
+		if account == "" {
+			account = a.Account
+		}
+		result := iampolicy.Evaluate(iampolicy.Request{
+			Principal: id.Caller(), Action: action, Resource: res.ARN,
+			ResourceAccount: account, Context: ctx,
+		}, p)
+		if !result.Allowed() {
+			return &middleware.AuthError{Code: "AccessDenied", Message: result.DenyMessage(id.ARN, action, res.ARN)}
+		}
+	}
+	return nil
+}
+
+func (a *Authorizer) now() time.Time {
+	if a.Now != nil {
+		return a.Now()
+	}
+	return time.Now()
+}
+
+// RequestContext returns the global condition keys of an HTTP request:
+// aws:SourceIp, aws:CurrentTime, aws:EpochTime, aws:SecureTransport,
+// aws:UserAgent and aws:RequestedRegion.
+func RequestContext(r *http.Request, now time.Time) iampolicy.Context {
+	c := iampolicy.Context{}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		c.Set("aws:SourceIp", host)
+	} else if r.RemoteAddr != "" {
+		c.Set("aws:SourceIp", r.RemoteAddr)
+	}
+	c.Set("aws:CurrentTime", now.UTC().Format(time.RFC3339))
+	c.Set("aws:EpochTime", strconv.FormatInt(now.Unix(), 10))
+	c.Set("aws:SecureTransport", strconv.FormatBool(r.TLS != nil))
+	if ua := r.UserAgent(); ua != "" {
+		c.Set("aws:UserAgent", ua)
+	}
+	if region := signedRegion(r); region != "" {
+		c.Set("aws:RequestedRegion", region)
+	}
+	return c
+}
+
+// signedRegion extracts the region of the SigV4 credential scope.
+func signedRegion(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	i := strings.Index(h, "Credential=")
+	if i < 0 {
+		return ""
+	}
+	scope := h[i+len("Credential="):]
+	if j := strings.IndexAny(scope, ", "); j >= 0 {
+		scope = scope[:j]
+	}
+	parts := strings.Split(scope, "/")
+	if len(parts) != 5 {
+		return ""
+	}
+	return parts[2]
+}
+
+// Options are what a service passes to Setup.
+type Options struct {
+	// Integration is the shared openaws config section (token + iam).
+	Token  string
+	Config Config
+	// Service is the IAM service prefix of actions ("sqs").
+	Service string
+	// Account owns the service's resources.
+	Account string
+	// Map describes each request.
+	Map Mapper
+}
+
+// Enforcement is what a service plugs into middleware.AuthOptions.
+type Enforcement struct {
+	// Resolver authenticates access keys with OpenIAM.
+	Resolver middleware.KeyResolver
+	// Authorize evaluates each request against the caller's policies.
+	Authorize func(r *http.Request, body []byte, id *iampolicy.Identity) error
+
+	authorizer *Authorizer
+}
+
+// CheckKey authenticates an access key and its secret with OpenIAM and
+// authorizes one action on resource for it, for endpoints authenticated by
+// API keys instead of SigV4 (metric intakes). r may be nil (gRPC). It
+// returns the caller identity.
+func (e *Enforcement) CheckKey(ctx context.Context, r *http.Request, accessKeyID, secret, action, resource string, extra iampolicy.Context) (*iampolicy.Identity, error) {
+	id, err := e.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, "")
+	if err != nil {
+		return nil, err
+	}
+	return id, e.authorizer.Check(r, id, action, []Resource{{ARN: resource}}, extra)
+}
+
+// Enabled reports whether OpenIAM enforcement is configured.
+func (e *Enforcement) Enabled() bool { return e != nil && e.Resolver != nil }
+
+// Apply sets the OpenIAM options on opts (no-op when not enabled): access
+// keys are resolved by OpenIAM instead of the local credential store and
+// every request is authorized.
+func (e *Enforcement) Apply(opts *middleware.AuthOptions) {
+	if !e.Enabled() {
+		return
+	}
+	opts.IAM = e.Resolver
+	opts.Authorize = e.Authorize
+}
+
+// Setup returns the OpenIAM enforcement of a service, or nil when
+// openaws.iam.url is not configured.
+func Setup(o Options) *Enforcement {
+	if !o.Config.Enabled() {
+		return nil
+	}
+	a := &Authorizer{Service: o.Service, Account: o.Account, Map: o.Map}
+	return &Enforcement{Resolver: NewClient(o.Config, o.Token), Authorize: a.Authorize, authorizer: a}
+}

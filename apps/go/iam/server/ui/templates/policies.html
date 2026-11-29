@@ -1,0 +1,44 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<h1>Policies</h1>
+<div class="tabs">
+    <a href="/policies" class="nav-link{{if eq .V.Scope ""}} active{{end}}">All</a>
+    <a href="/policies?scope=Local" class="nav-link{{if eq .V.Scope "Local"}} active{{end}}">Customer managed</a>
+    <a href="/policies?scope=AWS" class="nav-link{{if eq .V.Scope "AWS"}} active{{end}}">AWS managed</a>
+</div>
+<div class="card">
+    <table class="table">
+        <thead><tr><th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
+        <tbody>
+        {{range .V.Policies}}
+        <tr>
+            <td data-label="Name"><a href="/policy?arn={{.Arn}}">{{.PolicyName}}</a></td>
+            <td data-label="Type">{{if .AWSManaged}}<span class="badge badge-standard">AWS managed</span>{{else}}<span class="badge badge-success">Customer managed</span>{{end}}</td>
+            <td data-label="Attachments" class="num">{{.AttachmentCount}}</td>
+            <td data-label="Description" class="small">{{.Description}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+<div class="card">
+    <h2>Create policy</h2>
+    <form method="POST" action="/policies">
+        <div class="form-row">
+            <div class="form-group"><label for="policy-name">Policy name</label><input type="text" id="policy-name" name="name" required maxlength="128"></div>
+            <div class="form-group"><label for="policy-path">Path</label><input type="text" id="policy-path" name="path" placeholder="/"></div>
+        </div>
+        <div class="form-group"><label for="policy-desc">Description</label><input type="text" id="policy-desc" name="description"></div>
+        <div class="form-group">
+            <label for="policy-doc">Policy document (JSON)</label>
+            <textarea id="policy-doc" name="document" class="doc-input" required>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": ["sqs:SendMessage", "sqs:ReceiveMessage"], "Resource": "arn:aws:sqs:*:*:orders-*"}
+  ]
+}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Create policy</button>
+    </form>
+</div>
+{{end}}

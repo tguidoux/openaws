@@ -18,6 +18,17 @@ helm install openaws deploy/helm/openaws \
   --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32)
 ```
 
+To enforce OpenIAM on every service, install it with the umbrella chart. Services then call
+`http://openaws-iam:9380` with the shared token:
+
+```bash
+helm install openaws deploy/helm/openaws \
+  --set global.openaws.token.value=$(openssl rand -hex 32) \
+  --set iam.enabled=true --set iam.secret.serverSecret=$(openssl rand -hex 32) \
+  --set global.openaws.iamEnabled=true \
+  --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32)
+```
+
 ## Uniform values
 
 Every service chart has the same values layout:
@@ -33,6 +44,7 @@ Every service chart has the same values layout:
 | `autoscaling`, `podDisruptionBudget`, `networkPolicy`, `serviceMonitor` | Optional resources |
 | `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, probes, `podSecurityContext`, `securityContext` | Pod settings |
 | `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` | Escape hatches. Any config value can also be overridden with a `SECTION__KEY` env var |
+| `openaws.{token,console,iam}` | openaws integration: shared token Secret, console URL, OpenIAM URL (`openaws.iam.url` → `OPENAWS__IAM__URL`). The umbrella chart fills them from `global.openaws` |
 | `extraPorts` | Additional container + Service ports (`name`, `port`, `protocol`, optional `containerPort`, `service: false` for pod-only), e.g. cloudwatch's OTLP/gRPC 4317/TCP and DogStatsD 8125/UDP |
 
 Container ports come from `config.server.port`, `config.ui.port`, `config.metrics.port` and `config.health.port`.

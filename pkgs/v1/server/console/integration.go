@@ -8,6 +8,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/admin"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 )
 
 // Integration is the `openaws` config section shared by every service. It
@@ -20,14 +21,20 @@ import (
 //	    apiUrl: "http://sqs:9324"    # how the console reaches this service
 //	    uiUrl:  "http://sqs:9325"
 //	    publicUrl: "https://sqs.example.com"  # endpoint shown to users
+//	  iam:
+//	    url: "http://iam:9380"   # enforce OpenIAM on this service (OPENAWS__IAM__URL)
 //
 // With no token, the admin API is off and the service does not register.
+// With iam.url (and the token), every request is authenticated and authorized
+// by OpenIAM (see pkgs/v1/server/iamauth).
 type Integration struct {
 	// Token enables the admin API (/openaws/admin/v1/) and authenticates
 	// console registration. Use the same value on the console and every service.
 	Token string `yaml:"token"`
 	// Console configures registration with the openaws console.
 	Console Config `yaml:"console"`
+	// IAM enforces OpenIAM users, roles and policies on the service.
+	IAM iamauth.Config `yaml:"iam"`
 }
 
 // Service is what a service passes to Setup.

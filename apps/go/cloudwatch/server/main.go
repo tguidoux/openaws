@@ -25,6 +25,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
@@ -105,16 +106,28 @@ func main() {
 
 	// CloudWatch API (SigV4).
 	var cwHandler http.Handler = handlers.NewHandler(engine, cfg.Cloudwatch.AccountID, log)
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		cwHandler = newAuthMiddleware(credStore, cfg.Cloudwatch.Region, log)(cwHandler)
-		log.Info("SigV4 authentication enabled for the CloudWatch API")
+		iam = iamauth.Setup(iamauth.Options{
+			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "cloudwatch", Account: cfg.Cloudwatch.AccountID,
+			Map: cloudwatchResourceMapper(),
+		})
+		cwHandler = newAuthMiddleware(credStore, cfg.Cloudwatch.Region, iam, log)(cwHandler)
+		if iam.Enabled() {
+			log.Infof("OpenIAM authentication and authorization enabled for the CloudWatch API (%s)", cfg.OpenAWS.IAM.URL)
+		} else {
+			log.Info("SigV4 authentication enabled for the CloudWatch API")
+		}
 	} else {
 		log.Info("authentication disabled for the CloudWatch API")
 	}
 
 	// Intakes (API keys).
 	auth := &intake.Authenticator{DefaultAccount: cfg.Cloudwatch.AccountID, AcceptAccessKeyID: cfg.Intake.AcceptAccessKeyID}
-	if cfg.IntakeAuthRequired() {
+	if cfg.IntakeAuthRequired() && iam.Enabled() {
+		auth.IAM = intakeIAM(iam, cfg.Cloudwatch.AccountID)
+		log.Info("OpenIAM API key authentication enabled for the intakes (keys are \"<accessKeyId>:<secretAccessKey>\")")
+	} else if cfg.IntakeAuthRequired() {
 		auth.Credentials = credStore
 		log.Info("API key authentication enabled for the intakes")
 	} else {

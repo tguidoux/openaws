@@ -79,6 +79,11 @@ type Authenticator struct {
 	DefaultAccount string
 	// AcceptAccessKeyID also accepts the (non-secret) access key ID as a key.
 	AcceptAccessKeyID bool
+	// IAM, when set, authenticates keys with OpenIAM instead of Credentials:
+	// keys must be "<accessKeyId>:<secretAccessKey>" (or remote_write basic
+	// auth), and the caller must be allowed the cloudwatch:PutMetricData
+	// action (or the action of the endpoint). It returns the account.
+	IAM func(ctx context.Context, keyID, secret string) (string, error)
 
 	mu        sync.Mutex
 	bySecret  map[string]string // secret -> credential ID
@@ -92,14 +97,26 @@ const secretIndexTTL = 10 * time.Second
 var ErrUnauthorized = errors.New("invalid or missing API key")
 
 // Enabled reports whether keys are checked.
-func (a *Authenticator) Enabled() bool { return a.Credentials != nil }
+func (a *Authenticator) Enabled() bool { return a.Credentials != nil || a.IAM != nil }
 
 // Account validates an API key and returns its account.
 func (a *Authenticator) Account(key string) (string, error) {
+	return a.AccountContext(context.Background(), key)
+}
+
+// AccountContext is Account with a request context (OpenIAM calls).
+func (a *Authenticator) AccountContext(ctx context.Context, key string) (string, error) {
+	key = strings.TrimSpace(key)
+	if a.IAM != nil {
+		id, secret, ok := strings.Cut(key, ":")
+		if !ok || id == "" || secret == "" {
+			return "", ErrUnauthorized
+		}
+		return a.iamAccount(ctx, id, secret)
+	}
 	if a.Credentials == nil {
 		return a.DefaultAccount, nil
 	}
-	key = strings.TrimSpace(key)
 	if key == "" {
 		return "", ErrUnauthorized
 	}
@@ -114,8 +131,22 @@ func (a *Authenticator) Account(key string) (string, error) {
 	return a.accountBySecret(key)
 }
 
+func (a *Authenticator) iamAccount(ctx context.Context, keyID, secret string) (string, error) {
+	account, err := a.IAM(ctx, strings.TrimSpace(keyID), secret)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrUnauthorized, err)
+	}
+	if account == "" {
+		account = a.DefaultAccount
+	}
+	return account, nil
+}
+
 // AccountWithSecret validates an access key ID and its secret.
 func (a *Authenticator) AccountWithSecret(keyID, secret string) (string, error) {
+	if a.IAM != nil {
+		return a.iamAccount(context.Background(), keyID, secret)
+	}
 	if a.Credentials == nil {
 		return a.DefaultAccount, nil
 	}
