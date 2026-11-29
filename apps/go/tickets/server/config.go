@@ -26,6 +26,12 @@ type ServerConfig struct {
 	Environment environment.Environment `yaml:"environment"`
 	// Auth controls SigV4 request authentication.
 	Auth AuthConfig `yaml:"auth"`
+	// Events configures webhook event delivery.
+	Events EventsConfig `yaml:"events"`
+	// RequestLogging controls structured HTTP request logging.
+	RequestLogging RequestLoggingConfig `yaml:"requestLogging"`
+	// RateLimit controls per-action and global API rate limiting.
+	RateLimit RateLimitConfig `yaml:"rateLimit"`
 	// OpenAWS configures the optional admin API and console registration
 	// (pkgs/v1/server/console).
 	OpenAWS console.Integration `yaml:"openaws"`
@@ -50,14 +56,92 @@ type TicketsConfig struct {
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
 	AccountID string `yaml:"accountId"`
-	// StorageType selects the credential store backend: "memory" or "sqlite".
+	// StorageType selects the storage backend for tickets data and
+	// credentials: "memory", "sqlite", "badger" or "postgres".
 	StorageType string `yaml:"storageType"`
 	// SQLitePath is the database file used when StorageType is "sqlite".
 	SQLitePath string `yaml:"sqlitePath"`
+	// BadgerPath is the database directory used when StorageType is "badger".
+	BadgerPath string `yaml:"badgerPath"`
+	// PostgresDSN is the connection string used when StorageType is "postgres".
+	PostgresDSN string `yaml:"postgresDsn"`
+	// Startup seeds a workspace (with members and teams) at boot; skipped
+	// when a workspace with the same URL key exists.
+	Startup []StartupWorkspace `yaml:"startup"`
 	// ServerSecret is the per-instance secret. Every Helm deployment injects
 	// it as the TICKETS__SERVERSECRET environment variable; use it for
 	// signing tokens or other derived secrets as the service grows.
 	ServerSecret string `yaml:"serverSecret"`
+}
+
+// StartupWorkspace is a workspace created at boot.
+type StartupWorkspace struct {
+	// Name is the workspace name.
+	Name string `yaml:"name"`
+	// UrlKey is the workspace URL key (derived from Name when empty).
+	UrlKey string `yaml:"urlKey"`
+	// Members are created in the workspace.
+	Members []StartupMember `yaml:"members"`
+	// Teams are created in the workspace with every member.
+	Teams []StartupTeam `yaml:"teams"`
+}
+
+// StartupMember is a workspace member created at boot.
+type StartupMember struct {
+	Email       string `yaml:"email"`
+	DisplayName string `yaml:"displayName"`
+	// Role is ADMIN, MEMBER or GUEST (default MEMBER).
+	Role string `yaml:"role"`
+	// Principal is the access key ID whose API calls act as this member.
+	Principal string `yaml:"principal"`
+}
+
+// StartupTeam is a team created at boot.
+type StartupTeam struct {
+	Key  string `yaml:"key"`
+	Name string `yaml:"name"`
+}
+
+// EventsConfig configures webhook event delivery (pkgs/v1/tickets/dispatcher).
+type EventsConfig struct {
+	// Enabled controls whether queued webhook events are delivered
+	// (default true). Events are always recorded in the outbox.
+	Enabled *bool `yaml:"enabled"`
+	// MaxAttempts is the number of attempts per delivery (default 8).
+	MaxAttempts int `yaml:"maxAttempts"`
+	// TimeoutSeconds bounds each delivery attempt (default 10).
+	TimeoutSeconds int `yaml:"timeoutSeconds"`
+	// AllowPrivateTargets permits webhook URLs on loopback/private networks.
+	// Keep it false in production (SSRF protection).
+	AllowPrivateTargets bool `yaml:"allowPrivateTargets"`
+}
+
+// IsEnabled returns true unless explicitly set to false.
+func (c EventsConfig) IsEnabled() bool {
+	return c.Enabled == nil || *c.Enabled
+}
+
+// RequestLoggingConfig controls structured HTTP request logging.
+type RequestLoggingConfig struct {
+	// Enabled controls whether API requests are logged (default true).
+	Enabled *bool `yaml:"enabled"`
+}
+
+// IsEnabled returns true unless explicitly set to false.
+func (c RequestLoggingConfig) IsEnabled() bool {
+	return c.Enabled == nil || *c.Enabled
+}
+
+// RateLimitConfig controls API rate limiting (pkgs/v1/server/middleware).
+type RateLimitConfig struct {
+	// Enabled controls whether rate limiting middleware is active.
+	Enabled bool `yaml:"enabled"`
+	// RequestsPerSecond is the maximum number of requests per second.
+	RequestsPerSecond float64 `yaml:"requestsPerSecond"`
+	// Burst is the maximum number of requests allowed in a burst.
+	Burst int `yaml:"burst"`
+	// PerAction controls whether the limit applies per action (true) or globally (false).
+	PerAction bool `yaml:"perAction"`
 }
 
 // LogConfig holds logging settings.
@@ -138,8 +222,24 @@ func (c ServerConfig) Validate() error {
 		if c.Tickets.SQLitePath == "" {
 			return fmt.Errorf("tickets.sqlitePath is required when storageType is sqlite")
 		}
+	case "badger":
+		if c.Tickets.BadgerPath == "" {
+			return fmt.Errorf("tickets.badgerPath is required when storageType is badger")
+		}
+	case "postgres":
+		if c.Tickets.PostgresDSN == "" {
+			return fmt.Errorf("tickets.postgresDsn is required when storageType is postgres")
+		}
 	default:
-		return fmt.Errorf("tickets.storageType must be memory or sqlite, got %q", c.Tickets.StorageType)
+		return fmt.Errorf("tickets.storageType must be one of: memory, sqlite, badger, postgres (got %q)", c.Tickets.StorageType)
+	}
+	for _, ws := range c.Tickets.Startup {
+		if ws.Name == "" {
+			return fmt.Errorf("tickets.startup entries need a name")
+		}
+	}
+	if c.Events.MaxAttempts < 0 || c.Events.TimeoutSeconds < 0 {
+		return fmt.Errorf("events.maxAttempts and events.timeoutSeconds must not be negative")
 	}
 	for _, ic := range c.Auth.InitialCredentials {
 		if ic.AccessKeyID == "" || ic.SecretAccessKey == "" {

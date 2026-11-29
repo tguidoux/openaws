@@ -1,30 +1,64 @@
 package main
 
 import (
-	"database/sql"
+	"fmt"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
+	kvbadger "github.com/tguidoux/openaws/pkgs/v1/common/kv/badger"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
+	kvpostgres "github.com/tguidoux/openaws/pkgs/v1/common/kv/postgres"
+	kvsqlite "github.com/tguidoux/openaws/pkgs/v1/common/kv/sqlite"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
-
 	_ "modernc.org/sqlite"
 )
 
-// newCredentialStore opens the credential store selected by
-// tickets.storageType ("memory" or "sqlite") and returns a close function.
-func newCredentialStore(cfg TicketsConfig, log logger.LoggerInterface) (credentials.CredentialStore, func()) {
-	if cfg.StorageType != "sqlite" {
-		return credentials.NewMemoryCredentialStore(), func() {}
+// storage bundles the kv store (tickets data) and the credential store for
+// the configured backend. close releases the underlying database.
+type storage struct {
+	kv          kv.Store
+	credentials credentials.CredentialStore
+	close       func() error
+}
+
+// openStorage opens the backend selected by tickets.storageType. Tickets
+// data and credentials live in the same database.
+func openStorage(cfg TicketsConfig) (*storage, error) {
+	switch cfg.StorageType {
+	case "sqlite":
+		store, db, err := kvsqlite.Open(cfg.SQLitePath)
+		if err != nil {
+			return nil, err
+		}
+		creds, err := credentials.NewSQLiteCredentialStore(db)
+		if err != nil {
+			db.Close()
+			return nil, fmt.Errorf("creating SQLite credential store: %w", err)
+		}
+		return &storage{kv: store, credentials: creds, close: db.Close}, nil
+
+	case "badger":
+		store, err := kvbadger.Open(cfg.BadgerPath)
+		if err != nil {
+			return nil, err
+		}
+		return &storage{kv: store, credentials: credentials.NewBadgerCredentialStore(store.DB()), close: store.Close}, nil
+
+	case "postgres":
+		store, db, err := kvpostgres.Open(cfg.PostgresDSN)
+		if err != nil {
+			return nil, err
+		}
+		creds, err := credentials.NewPostgresCredentialStore(db)
+		if err != nil {
+			db.Close()
+			return nil, fmt.Errorf("creating Postgres credential store: %w", err)
+		}
+		return &storage{kv: store, credentials: creds, close: db.Close}, nil
+
+	default:
+		return &storage{kv: memory.New(), credentials: credentials.NewMemoryCredentialStore(), close: func() error { return nil }}, nil
 	}
-	db, err := sql.Open("sqlite", cfg.SQLitePath)
-	if err != nil {
-		log.Fatalf("failed to open SQLite database: %v", err)
-	}
-	store, err := credentials.NewSQLiteCredentialStore(db)
-	if err != nil {
-		db.Close()
-		log.Fatalf("failed to create SQLite credential store: %v", err)
-	}
-	return store, func() { db.Close() }
 }
 
 // seedInitialCredentials imports auth.initialCredentials, skipping access keys

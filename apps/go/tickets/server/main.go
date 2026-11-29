@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,6 +23,8 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets"
+	"github.com/tguidoux/openaws/pkgs/v1/tickets/dispatcher"
+	"github.com/tguidoux/openaws/pkgs/v1/tickets/types"
 )
 
 // defaultConfigPath resolves the config file: $CONFIG_PATH, then ./config.yaml,
@@ -79,27 +79,58 @@ func main() {
 		"environment": cfg.Environment,
 	})
 
-	credStore, closeStore := newCredentialStore(cfg.Tickets, log)
-	defer closeStore()
+	store, err := openStorage(cfg.Tickets)
+	if err != nil {
+		log.Fatalf("failed to open %s storage: %v", cfg.Tickets.StorageType, err)
+	}
+	defer store.close()
+	credStore := store.credentials
 	seedInitialCredentials(credStore, cfg.Auth, cfg.Tickets.Region, cfg.Tickets.AccountID, log)
 
-	// Domain engine: the scaffold ships a minimal stub; replace it with the
-	// real domain logic in pkgs/v1/tickets.
-	engine := tickets.New()
+	engine := tickets.New(store.kv, tickets.Options{
+		Account: types.Account{Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID},
+	})
+	if err := seedStartupWorkspaces(engine, cfg.Tickets.Startup, log); err != nil {
+		log.Fatalf("failed to seed startup workspaces: %v", err)
+	}
+
+	// Webhook events: the engine records deliveries in an outbox in the same
+	// transaction as each change; the dispatcher sends them.
+	var events *dispatcher.Dispatcher
+	if cfg.Events.IsEnabled() {
+		events = dispatcher.New(engine, dispatcher.Options{
+			MaxAttempts:         cfg.Events.MaxAttempts,
+			Timeout:             time.Duration(cfg.Events.TimeoutSeconds) * time.Second,
+			AllowPrivateTargets: cfg.Events.AllowPrivateTargets,
+		}, log)
+		engine.SetOnEvent(events.Notify)
+		events.Start()
+		log.Info("webhook event delivery enabled")
+	}
 	handler := handlers.NewHandler(engine, log)
 
 	// API middleware chain from the shared components (outermost first).
-	middlewares := []middleware.Middleware{middleware.RequestLogger(log)}
+	var middlewares []middleware.Middleware
+	if cfg.RequestLogging.IsEnabled() {
+		middlewares = append(middlewares, middleware.RequestLogger(log))
+	}
 	if cfg.Auth.IsEnabled() {
 		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Tickets.Region, log))
 		log.Info("SigV4 authentication enabled")
 	} else {
 		log.Info("authentication disabled")
 	}
+	if cfg.RateLimit.Enabled {
+		if cfg.RateLimit.PerAction {
+			mw, cleanup := middleware.PerActionRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst)
+			middlewares = append(middlewares, mw)
+			defer cleanup()
+		} else {
+			middlewares = append(middlewares, middleware.GlobalRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst))
+		}
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		handleAPIRequest(w, r, handler)
-	})
+	mux.Handle("/", handler)
 
 	// Optional admin API (/openaws/admin/v1/) and openaws console registration.
 	uiURL := ""
@@ -135,8 +166,10 @@ func main() {
 	}
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Tickets.NodeAddress)
-		servers["UI"] = ui.NewServer(cfg.UI.Port, credStore, endpoint, cfg.Tickets.Region,
-			cfg.Tickets.AccountID, cfg.Metrics.Enabled, log)
+		servers["UI"] = ui.NewServer(cfg.UI.Port, ui.Deps{
+			Engine: engine, Credentials: credStore, EndpointURL: endpoint,
+			Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID, MetricsEnabled: cfg.Metrics.Enabled,
+		}, log)
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)
@@ -168,56 +201,10 @@ func main() {
 			log.Errorf("failed to shut down %s server: %v", name, err)
 		}
 	}
+	if events != nil {
+		if err := events.Stop(ctx); err != nil {
+			log.Errorf("failed to stop webhook dispatcher: %v", err)
+		}
+	}
 	log.Info("server stopped")
-}
-
-// handleAPIRequest processes an incoming OpenTickets API request using the AWS
-// JSON 1.1 protocol: the action is taken from the X-Amz-Target header and the
-// parameters from a JSON body. Every action the handler does not implement
-// returns a valid AWS error response.
-func handleAPIRequest(w http.ResponseWriter, r *http.Request, handler *handlers.Handler) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "InvalidAction",
-			"Unsupported method %s: use POST", r.Method)
-		return
-	}
-
-	action := handlers.ExtractAction(r.Header.Get(handlers.TargetHeader))
-	if action == "" {
-		writeJSONError(w, http.StatusBadRequest, "UnknownOperationException",
-			"Missing or invalid %s header", handlers.TargetHeader)
-		return
-	}
-
-	// Read the body (bounded) so it is available to action handlers.
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
-		return
-	}
-
-	resp, apiErr := handler.Handle(r.Context(), action, body)
-	if apiErr != nil {
-		writeJSONError(w, apiErr.Status, apiErr.Code, "%s", apiErr.Message)
-		return
-	}
-
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-RequestId", resp.RequestID)
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(resp.Body)
-}
-
-// maxRequestBodySize limits the request body to 1 MiB to prevent DoS via large bodies.
-const maxRequestBodySize = 1 << 20 // 1 MiB
-
-// writeJSONError writes an AWS JSON 1.1 error response.
-func writeJSONError(w http.ResponseWriter, status int, code, format string, args ...any) {
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-ErrorType", code)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(handlers.ErrorBody{
-		Type:    code,
-		Message: fmt.Sprintf(format, args...),
-	})
 }

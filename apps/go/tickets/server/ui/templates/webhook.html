@@ -1,0 +1,44 @@
+{{define "content"}}{{template "appStart" .}}
+{{$app := .App}}{{$h := .Data.Webhook}}{{$base := printf "%s/webhook/%s" $app.Base $h.WebhookId}}
+<header class="ot-header">
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#webhooks">Webhooks</a> › <span>{{if $h.Label}}{{$h.Label}}{{else}}{{$h.Url}}{{end}}</span></nav>
+    <div class="ot-header-actions">
+        <form method="POST" action="{{$base}}/test" class="inline"><button class="btn btn-sm btn-secondary">Send test event</button></form>
+        <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete this webhook and its delivery history?"><button class="btn btn-sm btn-danger">Delete</button></form>
+    </div>
+</header>
+<div class="ot-settings">
+    <section class="card">
+        <form method="POST" action="{{$base}}/update">
+            <div class="ot-form-grid">
+                <div class="form-group ot-span-2"><label for="wh-url">URL</label><input id="wh-url" name="Url" type="url" value="{{$h.Url}}" required></div>
+                <div class="form-group"><label for="wh-label">Label</label><input id="wh-label" name="Label" value="{{$h.Label}}"></div>
+                <div class="form-group"><label for="wh-enabled">Status</label><select id="wh-enabled" name="Enabled"><option value="true"{{if $h.Enabled}} selected{{end}}>Enabled</option><option value="false"{{if not $h.Enabled}} selected{{end}}>Disabled</option></select></div>
+            </div>
+            <input type="hidden" name="TypesSubmitted" value="1">
+            <div class="ot-check-grid">{{range eventTypes}}<label class="ot-check"><input type="checkbox" name="ResourceTypes" value="{{.}}"{{if has $h.ResourceTypes .}} checked{{end}}> {{.}}</label>{{end}}<span class="muted small">(none = all)</span></div>
+            <button class="btn btn-primary">Save</button>
+        </form>
+        <p class="hint">ARN <code class="ot-arn">{{$h.Arn}}</code></p>
+    </section>
+    <section class="card">
+        <h2>Recent deliveries</h2>
+        {{if .Data.Deliveries}}
+        <table class="table table-compact">
+            <thead><tr><th>Event</th><th>Status</th><th>Attempts</th><th>Last response</th><th>Created</th></tr></thead>
+            <tbody>
+            {{range .Data.Deliveries}}
+            <tr>
+                <td data-label="Event">{{.DetailType}}<br><span class="muted small mono">{{.EventId}}</span></td>
+                <td data-label="Status">{{if eq .Status "SUCCEEDED"}}<span class="badge badge-success">Succeeded</span>{{else if eq .Status "FAILED"}}<span class="badge badge-danger">Failed</span>{{else}}<span class="badge badge-warning">Pending</span>{{end}}</td>
+                <td data-label="Attempts" class="num">{{.Attempts}}</td>
+                <td data-label="Last response">{{if .LastStatusCode}}HTTP {{.LastStatusCode}}{{end}} <span class="muted small">{{.LastError}}</span>{{if .NextAttemptAt}}<br><span class="muted small">next attempt {{fmtDay .NextAttemptAt}}</span>{{end}}</td>
+                <td data-label="Created">{{ago .CreatedAt}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{else}}<p class="muted">No deliveries yet. Send a test event.</p>{{end}}
+    </section>
+</div>
+{{template "appEnd" .}}{{end}}

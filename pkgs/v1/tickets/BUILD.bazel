@@ -2,7 +2,30 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 
 openaws_go_library(
     name = "go_default_library",
-    srcs = ["engine.go"],
+    srcs = [
+        "comments.go",
+        "cycles.go",
+        "engine.go",
+        "events.go",
+        "issues.go",
+        "labels.go",
+        "members.go",
+        "model.go",
+        "projects.go",
+        "relations.go",
+        "states.go",
+        "store.go",
+        "tags.go",
+        "teams.go",
+        "validate.go",
+        "webhooks.go",
+        "workspaces.go",
+    ],
     importpath = "github.com/tguidoux/openaws/pkgs/v1/tickets",
     visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/kv:go_default_library",
+        "//pkgs/v1/tickets/types:go_default_library",
+    ],
 )

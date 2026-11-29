@@ -1,25 +1,120 @@
 package tests
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tguidoux/openaws/apps/go/tickets/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/tickets"
 )
 
-func TestPagesRender(t *testing.T) {
+type fixture struct {
+	srv    http.Handler
+	engine *tickets.Engine
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
-	srv := ui.NewServer(0, credentials.NewMemoryCredentialStore(), "http://localhost:9340", "us-east-1", "123456789012", true, log)
-	for path, want := range map[string]string{"/": "OpenTickets", "/credentials": "Credentials", "/metrics": "Metrics"} {
-		rec := httptest.NewRecorder()
-		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	engine := tickets.New(memory.New(), tickets.Options{})
+	srv := ui.NewServer(0, ui.Deps{
+		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9340",
+		Region: "us-east-1", AccountID: "123456789012", MetricsEnabled: true,
+	}, log)
+	return &fixture{srv: srv.Handler(), engine: engine}
+}
+
+func (f *fixture) get(t *testing.T, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	f.srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+func (f *fixture) post(t *testing.T, path string, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://example.com")
+	req.Host = "example.com"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	f.srv.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSharedPagesRender(t *testing.T) {
+	f := newFixture(t)
+	for path, want := range map[string]string{"/": "Workspaces", "/credentials": "Credentials", "/metrics": "Metrics", "/assets/tickets.css": ".ot-app"} {
+		rec := f.get(t, path)
 		assert.Equal(t, http.StatusOK, rec.Code, path)
 		assert.Contains(t, rec.Body.String(), want, path)
 	}
+}
+
+func TestWorkspaceFlow(t *testing.T) {
+	f := newFixture(t)
+	rec := f.post(t, "/workspaces", url.Values{"name": {"Acme"}, "urlKey": {"acme"}, "teamKey": {"eng"}, "teamName": {"Engineering"}}, nil)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "/w/acme/issues")
+
+	team, err := f.engine.ListTeams(context.Background(), &tickets.ListTeamsInput{WorkspaceId: wsID(t, f)})
+	require.NoError(t, err)
+	require.Len(t, team.Teams, 1)
+	assert.Equal(t, "ENG", team.Teams[0].Key)
+
+	rec = f.post(t, "/w/acme/issues", url.Values{"TeamId": {team.Teams[0].TeamId}, "Title": {"Hello <b>world</b>"}, "Priority": {"HIGH"}, "StateType": {"STARTED"}}, nil)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "ENG-1+created")
+
+	for _, path := range []string{"/w/acme/issues?team=ENG", "/w/acme/issues?team=ENG&view=board&group=priority", "/w/acme/issues?q=world"} {
+		page := f.get(t, path)
+		require.Equal(t, http.StatusOK, page.Code, path)
+		assert.Contains(t, page.Body.String(), "Hello &lt;b&gt;world&lt;/b&gt;", "titles are escaped (%s)", path)
+	}
+	detail := f.get(t, "/w/acme/issue/ENG-1")
+	require.Equal(t, http.StatusOK, detail.Code)
+	assert.Contains(t, detail.Body.String(), "arn:aws:tickets:us-east-1:123456789012:issue/")
+
+	// Board drag & drop endpoint (JSON).
+	rec = f.post(t, "/w/acme/issue/ENG-1/move", url.Values{"Field": {"StateType"}, "Value": {"COMPLETED"}}, map[string]string{"Accept": "application/json"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	is, err := f.engine.GetIssue(context.Background(), &tickets.GetIssueInput{IssueId: "ENG-1"})
+	require.NoError(t, err)
+	assert.Equal(t, tickets.StateCompleted, is.Issue.StateType)
+
+	rec = f.post(t, "/w/acme/issue/ENG-1/move", url.Values{"Field": {"Priority"}, "Value": {"BOGUS"}}, map[string]string{"Accept": "application/json"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "error")
+
+	for _, path := range []string{"/w/acme/projects", "/w/acme/team/ENG/cycles", "/w/acme/settings", "/w/acme/team/ENG/settings"} {
+		assert.Equal(t, http.StatusOK, f.get(t, path).Code, path)
+	}
+	assert.Equal(t, http.StatusSeeOther, f.get(t, "/w/missing/issues").Code)
+}
+
+func TestCrossOriginPostRejected(t *testing.T) {
+	f := newFixture(t)
+	rec := f.post(t, "/workspaces", url.Values{"name": {"Evil"}}, map[string]string{"Origin": "http://evil.example"})
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+func wsID(t *testing.T, f *fixture) string {
+	t.Helper()
+	ws, err := f.engine.GetWorkspace(context.Background(), &tickets.GetWorkspaceInput{WorkspaceId: "acme"})
+	require.NoError(t, err)
+	return ws.Workspace.WorkspaceId
 }

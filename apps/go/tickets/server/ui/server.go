@@ -1,10 +1,14 @@
-// Package ui is the OpenTickets web dashboard, built on the shared openaws UI
-// base (pkgs/v1/server/ui): layout, styles, credentials and metrics pages.
-// Add service pages to `pages` and routes to NewServer.
+// Package ui is the OpenTickets web app: a Linear-style issue tracker built
+// on the shared openaws UI base (pkgs/v1/server/ui: layout, styles, CSRF,
+// credentials and metrics pages). Pages call the domain engine directly
+// (not the API); the acting member is chosen in the sidebar and kept in a
+// cookie, so activity and comments are attributed to them.
 package ui
 
 import (
-	_ "embed"
+	"embed"
+	"html/template"
+	"io/fs"
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -12,54 +16,74 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+	"github.com/tguidoux/openaws/pkgs/v1/tickets"
 )
 
-//go:embed templates/index.html
-var indexHTML string
+//go:embed templates/*.html
+var templateFS embed.FS
 
-// base is the service identity rendered by the shared layout. Add a NavLink
-// for every page you add.
-var base = sharedui.Base{
-	ServiceName: "OpenTickets",
-	NavLinks:    []sharedui.NavLink{{Key: "home", Href: "/", Text: "Home"}},
+//go:embed assets/*
+var assetFS embed.FS
+
+// Deps are the UI server dependencies.
+type Deps struct {
+	Engine         *tickets.Engine
+	Credentials    credentials.CredentialStore
+	EndpointURL    string
+	Region         string
+	AccountID      string
+	MetricsEnabled bool
 }
 
-var templates = sharedui.ParsePages(map[string]string{
-	"index.html":       indexHTML,
-	"credentials.html": sharedui.CredentialsTemplate(),
-	"metrics.html":     sharedui.MetricsTemplate(),
-}, nil)
+// base is the service identity rendered by the shared layout.
+var base = sharedui.Base{
+	ServiceName: "OpenTickets",
+	NavLinks:    []sharedui.NavLink{{Key: "home", Href: "/", Text: "Workspaces"}},
+}
 
-// page is the data passed to every template (see the ssm and sqs UIs for
-// richer examples).
-type page struct {
-	*sharedui.Page
-	*sharedui.CredentialsPage
-	*sharedui.MetricPage
+// pageNames lists the service templates; each is parsed with the shared
+// layout and the partials.
+var pageNames = []string{
+	"index.html", "issues.html", "issue.html", "projects.html", "project.html",
+	"cycles.html", "cycle.html", "settings.html", "team_settings.html", "webhook.html",
+}
+
+func parseTemplates() map[string]*template.Template {
+	read := func(name string) string {
+		b, err := fs.ReadFile(templateFS, "templates/"+name)
+		if err != nil {
+			panic(err)
+		}
+		return string(b)
+	}
+	partials := read("partials.html")
+	pages := map[string]string{
+		"credentials.html": sharedui.CredentialsTemplate(),
+		"metrics.html":     sharedui.MetricsTemplate(),
+	}
+	for _, n := range pageNames {
+		pages[n] = partials + read(n)
+	}
+	return sharedui.ParsePages(pages, funcs())
 }
 
 // NewServer creates the UI server on the given port.
-func NewServer(port int, store credentials.CredentialStore, endpointURL, region, accountID string, metricsEnabled bool, log logger.LoggerInterface) *sharedui.Server {
-	render := func(w http.ResponseWriter, name string, p *page) {
-		p.Page.Base = base
-		p.Page.MetricsEnabled = metricsEnabled
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := templates[name].ExecuteTemplate(w, "layout", p); err != nil {
-			log.Errorf("template execution failed for %s: %v", name, err)
-		}
-	}
-
+func NewServer(port int, deps Deps, log logger.LoggerInterface) *sharedui.Server {
+	h := &handler{deps: deps, engine: deps.Engine, log: log, templates: parseTemplates()}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		render(w, "index.html", &page{Page: &sharedui.Page{Title: "Home", Nav: "home", Data: endpointURL}})
-	})
-	sharedui.NewCredentialHandler(store, log, endpointURL, region, accountID,
+	h.routes(mux)
+	assets, err := fs.Sub(assetFS, "assets")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
+	sharedui.NewCredentialHandler(deps.Credentials, log, deps.EndpointURL, deps.Region, deps.AccountID,
 		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
-			render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})
+			h.render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})
 		}).RegisterRoutes(mux)
-	sharedui.MetricRoutes(mux, metricsEnabled, prometheus.DefaultGatherer, "opentickets_",
+	sharedui.MetricRoutes(mux, deps.MetricsEnabled, prometheus.DefaultGatherer, "opentickets_",
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
-			render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
+			h.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
 		})
 	return sharedui.NewServer(port, mux, nil)
 }
