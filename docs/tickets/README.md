@@ -36,9 +36,9 @@ any AWS SDK, SigV4 signer or tool that speaks AWS JSON 1.1 can call it.
 bazel run //apps/go/tickets/server:tickets-server
 ```
 
-- API: `http://localhost:9340`
-- Web UI: `http://localhost:9341` (the local config seeds an `Acme` workspace with an `ENG` team)
-- Metrics: `http://localhost:9342/metrics`
+- API: `http://localhost:9350`
+- Web UI: `http://localhost:9351` (the local config seeds an `Acme` workspace with an `ENG` team)
+- Metrics: `http://localhost:9352/metrics`
 - Health: `http://localhost:8001/health` (non-local environments)
 
 Call the API with any SigV4 client. With curl (7.75+):
@@ -46,7 +46,7 @@ Call the API with any SigV4 client. With curl (7.75+):
 ```bash
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=dev-only-not-for-production AWS_DEFAULT_REGION=us-east-1
 ot() {
-  curl -s http://localhost:9340/ --aws-sigv4 "aws:amz:$AWS_DEFAULT_REGION:tickets" \
+  curl -s http://localhost:9350/ --aws-sigv4 "aws:amz:$AWS_DEFAULT_REGION:tickets" \
     --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
     -H 'Content-Type: application/x-amz-json-1.1' -H "X-Amz-Target: OpenTickets.$1" -d "${2:-{\}}"
 }
@@ -84,7 +84,7 @@ Set `openaws.console.uiUrl` when the console reaches the UI at another address t
 
 | How | Command |
 |-----|---------|
-| Docker | `docker run -p 9340:9340 -p 9341:9341 -e TICKETS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/tickets-server:latest` |
+| Docker | `docker run -p 9350:9350 -p 9351:9351 -e TICKETS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/tickets-server:latest` |
 | Helm | `helm install tickets deploy/helm/tickets --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Umbrella | `helm install openaws deploy/helm/openaws --set tickets.enabled=true --set tickets.secret.serverSecret=...` |
 | Local stack | `bazel run //apps/docker_compose/openaws:stack.up` (console + sqs + ssm + tickets) |

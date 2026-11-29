@@ -1,4 +1,4 @@
-# Docker Compose — openaws console + SQS + SSM, wired together
+# Docker Compose — openaws console + SQS + SSM + CloudWatch, wired together
 #
 # Every service registers itself with the console (OPENAWS__CONSOLE__URL) using
 # the shared token (OPENAWS__TOKEN). Comment out a service and it disappears
@@ -17,6 +17,8 @@
 #   Console:  http://localhost:9320
 #   SQS API:  http://localhost:9324
 #   SSM API:  http://localhost:9330
+#   CloudWatch API + Datadog/OTLP/remote_write/PromQL: http://localhost:9340
+#   OTLP/gRPC: localhost:4317, DogStatsD: udp://localhost:8125
 
 x-openaws: &openaws
   OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
@@ -61,5 +63,23 @@ services:
       OPENAWS__CONSOLE__UIURL: http://ssm:9331
     restart: unless-stopped
 
+  cloudwatch:
+    image: ghcr.io/tguidoux/openaws/cloudwatch-server:latest
+    ports:
+      - "9340:9340"
+      - "4317:4317"
+      - "8125:8125/udp"
+    environment:
+      <<: *openaws
+      CLOUDWATCH__NODEADDRESS: localhost:9340
+      CLOUDWATCH__SERVERSECRET: ${CLOUDWATCH_SERVER_SECRET:-change-me-cloudwatch-secret}
+      CLOUDWATCH__SQLITEPATH: /data/cloudwatch.db
+      OPENAWS__CONSOLE__APIURL: http://cloudwatch:9340
+      OPENAWS__CONSOLE__UIURL: http://cloudwatch:9341
+    volumes:
+      - cloudwatch-data:/data
+    restart: unless-stopped
+
 volumes:
   console-data:
+  cloudwatch-data:

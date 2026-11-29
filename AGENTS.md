@@ -9,6 +9,7 @@ Service-specific guides:
 |---------|-------|------|
 | ssm (Parameter Store, KMS, Documents, Run Command, Session Manager) | [docs/ssm/AGENTS.md](docs/ssm/AGENTS.md) | `apps/go/ssm`, `pkgs/v1/ssm` |
 | sqs (Standard + FIFO queues, DLQ, redrive) | [docs/sqs/AGENTS.md](docs/sqs/AGENTS.md) | `apps/go/sqs`, `pkgs/v1/sqs` |
+| cloudwatch (CloudWatch Metrics + Datadog, OTLP, Prometheus, StatsD intake) | [docs/cloudwatch/AGENTS.md](docs/cloudwatch/AGENTS.md) | `apps/go/cloudwatch`, `pkgs/v1/cloudwatch` |
 | tickets (OpenTickets: Linear-style issue tracker with an AWS-style API) | [docs/tickets/AGENTS.md](docs/tickets/AGENTS.md) | `apps/go/tickets`, `pkgs/v1/tickets` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
@@ -36,7 +37,7 @@ apps/go/cli/                 # openaws CLI: credentials + onboarding without a U
 pkgs/v1/common/              # shared libraries: config, credentials, environment, id, kv, logger
 pkgs/v1/server/              # shared server components: health, metrics, middleware (SigV4, rate limit), tls, serverbase, ui,
                              #   admin (token-protected credentials API), console (registration + console.Setup)
-pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*); shared kv+credentials live in common
+pkgs/v1/<svc>/               # service domain packages (ssm/*, sqs/queue/*, cloudwatch/*); shared kv+credentials live in common
 services.yaml                # service registry (name, ports, images) — source of truth for CI and releases
 tools/                       # openaws_go_* Bazel macros, release tool, services check, CI helpers
 deploy/helm/openaws-common/  # Helm library chart shared by all services

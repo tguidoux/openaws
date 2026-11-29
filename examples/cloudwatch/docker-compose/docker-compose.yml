@@ -1,0 +1,84 @@
+# Docker Compose — OpenCloudWatch with every intake wired:
+#   * an OpenTelemetry Collector (host metrics -> OTLP/gRPC and OTLP/HTTP),
+#   * Prometheus (scrapes itself and remote_writes to OpenCloudWatch),
+#   * a Datadog agent (DogStatsD + agent checks -> Datadog intake),
+#   * Grafana with a Prometheus data source pointed at OpenCloudWatch.
+#
+# Usage:
+#   docker compose -f examples/cloudwatch/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   OpenCloudWatch API (CloudWatch, Datadog, OTLP/HTTP, remote_write, PromQL): http://localhost:9340
+#   OpenCloudWatch UI:  http://localhost:9341
+#   OTLP/gRPC:          localhost:4317      DogStatsD: udp://localhost:8125
+#   Grafana:            http://localhost:3000 (admin/admin)
+#
+# Credentials (seeded below, dev only):
+#   AccessKeyId:     AKIAIOSFODNN7EXAMPLE
+#   SecretAccessKey: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY   (also the intake API key)
+#
+# AWS CLI:
+#   export AWS_ENDPOINT_URL_CLOUDWATCH=http://localhost:9340 AWS_REGION=us-east-1
+#   export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+#   aws cloudwatch list-metrics
+
+x-key: &key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+
+services:
+  cloudwatch:
+    image: ghcr.io/tguidoux/openaws/cloudwatch-server:latest
+    ports:
+      - "9340:9340"
+      - "9341:9341"
+      - "4317:4317"
+      - "8125:8125/udp"
+    environment:
+      CLOUDWATCH__NODEADDRESS: localhost:9340
+      CLOUDWATCH__SERVERSECRET: dev-only-cloudwatch-secret
+      CLOUDWATCH__STORAGETYPE: sqlite
+      CLOUDWATCH__SQLITEPATH: /data/cloudwatch.db
+    volumes:
+      - ./config.yaml:/apps/go/cloudwatch/server/config.yaml:ro
+      - cloudwatch-data:/data
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      OPENCLOUDWATCH_KEY: *key
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on: [cloudwatch]
+
+  prometheus:
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on: [cloudwatch]
+
+  datadog-agent:
+    image: gcr.io/datadoghq/agent:7
+    environment:
+      DD_API_KEY: *key
+      DD_DD_URL: http://cloudwatch:9340
+      DD_HOSTNAME: compose-demo
+      DD_DOGSTATSD_NON_LOCAL_TRAFFIC: "true"
+      DD_LOGS_ENABLED: "false"
+      DD_APM_ENABLED: "false"
+      DD_PROCESS_AGENT_ENABLED: "false"
+      DD_INVENTORIES_ENABLED: "false"
+      DD_USE_V2_API_SERIES: "true"
+    depends_on: [cloudwatch]
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana-datasource.yaml:/etc/grafana/provisioning/datasources/opencloudwatch.yaml:ro
+    depends_on: [cloudwatch]
+
+volumes:
+  cloudwatch-data:

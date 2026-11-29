@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **cloudwatch** (OpenCloudWatch): new service. CloudWatch Metrics API (`PutMetricData`, `ListMetrics`,
+  `GetMetricData` with metric math, `GetMetricStatistics` with percentile/trimmed statistics) over the Smithy RPC v2
+  CBOR, JSON 1.0 and Query protocols; metric intakes for Datadog (`/api/v1/series`, `/api/v2/series` JSON/protobuf,
+  distribution points, agent sketches), OpenTelemetry (OTLP/HTTP and OTLP/gRPC), Prometheus remote_write and
+  DogStatsD/StatsD (UDP); a Prometheus query API (PromQL subset) for Grafana; per-account storage on the shared kv
+  backends with 1-second / 1-minute / 1-hour tiers and mergeable percentile sketches; web UI with metric browser,
+  charts and intake setup; Helm chart, compose stack and examples (see [docs/cloudwatch](docs/cloudwatch/README.md)).
+- `openaws-common` Helm library: `extraPorts` value for additional container and Service ports (TCP or UDP).
 - **tickets** (OpenTickets): new service, a Linear-style issue tracker with an AWS-style API (AWS JSON 1.1
   `OpenTickets.<Action>`, SigV4 signing name `tickets`, ARNs, `MaxResults`/`NextToken`, `ClientToken`
   idempotency, AWS error codes, resource tags). Workspaces, members with roles (linked to access keys),

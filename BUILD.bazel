@@ -19,6 +19,7 @@ filegroup(
         "docs/*/README.md",
         "docs/*/configuration.md",
     ]) + [
+        "//apps/go/cloudwatch/server:service_files",
         "//apps/go/sqs/server:service_files",
         "//apps/go/ssm/server:service_files",
         "//apps/go/tickets/server:service_files",

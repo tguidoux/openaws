@@ -15,7 +15,7 @@ overrides `tickets.serverSecret`).
 ```yaml
 server:
   host: "0.0.0.0"   # HTTP listen address
-  port: 9340      # HTTP listen port
+  port: 9350      # HTTP listen port
   tls:                # optional HTTPS (pkgs/v1/server/tls)
     enabled: false
     certFile: ""
@@ -28,7 +28,7 @@ server:
 tickets:
   region: "us-east-1"       # AWS region used in ARNs and SigV4 scope
   accountId: "123456789012" # AWS account ID used in ARNs
-  nodeAddress: "localhost:9340" # external address shown in the UI export commands
+  nodeAddress: "localhost:9350" # external address shown in the UI export commands
   storageType: "memory"     # tickets data + credentials: memory | sqlite | badger | postgres
   sqlitePath: "/tmp/tickets.db"     # storageType: sqlite
   badgerPath: "/tmp/tickets-badger" # storageType: badger
@@ -94,7 +94,7 @@ health:
 ```yaml
 ui:
   enabled: true
-  port: 9341
+  port: 9351
 ```
 
 ### Metrics (`metrics`)
@@ -102,7 +102,7 @@ ui:
 ```yaml
 metrics:
   enabled: true
-  port: 9342
+  port: 9352
 ```
 
 ### Environment

@@ -1,0 +1,29 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "datadog.go",
+        "intake.go",
+        "otlp.go",
+        "promrw.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/intake",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/cloudwatch/server/metrics:go_default_library",
+        "//pkgs/v1/cloudwatch:go_default_library",
+        "//pkgs/v1/cloudwatch/ingest/cumulative:go_default_library",
+        "//pkgs/v1/cloudwatch/ingest/datadog:go_default_library",
+        "//pkgs/v1/cloudwatch/ingest/otlp:go_default_library",
+        "//pkgs/v1/cloudwatch/ingest/promrw:go_default_library",
+        "//pkgs/v1/cloudwatch/model:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "@com_github_klauspost_compress//zstd:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//collector/metrics/v1:go_default_library",
+        "@org_golang_google_genproto_googleapis_rpc//status:go_default_library",
+        "@org_golang_google_protobuf//encoding/protojson:go_default_library",
+        "@org_golang_google_protobuf//proto:go_default_library",
+    ],
+)

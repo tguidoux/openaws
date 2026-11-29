@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # OpenTickets quick start: a full workflow over the AWS JSON 1.1 API with curl's SigV4 signer.
 #
-#   export AWS_ENDPOINT_URL=http://localhost:9340 AWS_DEFAULT_REGION=us-east-1
+#   export AWS_ENDPOINT_URL=http://localhost:9350 AWS_DEFAULT_REGION=us-east-1
 #   export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
 #   examples/tickets/commands/quick-start.sh
 #
 # Requires curl 7.75+ and jq.
 set -euo pipefail
 
-: "${AWS_ENDPOINT_URL:=http://localhost:9340}"
+: "${AWS_ENDPOINT_URL:=http://localhost:9350}"
 : "${AWS_DEFAULT_REGION:=us-east-1}"
 : "${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}"
 : "${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}"
@@ -52,4 +52,4 @@ ot ListIssueEvents '{"IssueId":"DEMO-1"}' | jq -r '.Events[] | "  \(.Type) \(.Fi
 
 ot TagResource "{\"ResourceArn\":$(ot GetIssue '{"IssueId":"DEMO-1"}' | jq .Issue.Arn),\"Tags\":[{\"Key\":\"customer\",\"Value\":\"acme\"}]}" >/dev/null
 ot GetProject "{\"ProjectId\":\"$project\"}" | jq -r '.Project | "project \(.Name): \(.Progress.Completed)/\(.Progress.Total) done"'
-echo "open the UI at http://localhost:9341/w/demo-$suffix"
+echo "open the UI at http://localhost:9351/w/demo-$suffix"

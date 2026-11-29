@@ -1,0 +1,18 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "api.go",
+        "storage.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/promapi",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apps/go/cloudwatch/server/metrics:go_default_library",
+        "//pkgs/v1/cloudwatch:go_default_library",
+        "//pkgs/v1/cloudwatch/model:go_default_library",
+        "//pkgs/v1/cloudwatch/promql:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+    ],
+)

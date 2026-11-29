@@ -5,8 +5,8 @@ flowchart LR
     SDK[AWS SDK / CLI / curl --aws-sigv4] -->|AWS JSON 1.1 + SigV4| API
     Browser -->|HTML forms + fetch| UI
     subgraph tickets-server
-        API[API :9340<br>RequestLogger → SigV4 Auth → RateLimit → handlers] --> Engine
-        UI[Web UI :9341<br>pkgs/v1/server/ui] --> Engine
+        API[API :9350<br>RequestLogger → SigV4 Auth → RateLimit → handlers] --> Engine
+        UI[Web UI :9351<br>pkgs/v1/server/ui] --> Engine
         Engine[pkgs/v1/tickets Engine] --> KV[(kv.Store<br>memory · sqlite · badger · postgres)]
         Engine -->|outbox, same transaction| KV
         Dispatcher[dispatcher] -->|due deliveries| KV

@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "engine.go",
+        "functions.go",
+        "labels.go",
+        "parser.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/cloudwatch/promql",
+    visibility = ["//visibility:public"],
+)

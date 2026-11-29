@@ -1,0 +1,39 @@
+# OpenTelemetry Collector: host metrics exported to OpenCloudWatch over
+# OTLP/gRPC and OTLP/HTTP (both shown; keep the one you need).
+receivers:
+  hostmetrics:
+    collection_interval: 15s
+    scrapers:
+      cpu: {}
+      memory: {}
+      load: {}
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  batch: {}
+  resource:
+    attributes:
+      - { key: service.name, value: otel-collector, action: upsert }
+
+exporters:
+  otlp/opencloudwatch:
+    endpoint: cloudwatch:4317
+    tls: { insecure: true }
+    headers: { Authorization: "Bearer ${env:OPENCLOUDWATCH_KEY}" }
+  otlphttp/opencloudwatch:
+    metrics_endpoint: http://cloudwatch:9340/v1/metrics
+    headers: { Authorization: "Bearer ${env:OPENCLOUDWATCH_KEY}" }
+
+service:
+  pipelines:
+    metrics/grpc:
+      receivers: [hostmetrics]
+      processors: [resource, batch]
+      exporters: [otlp/opencloudwatch]
+    metrics/http:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/opencloudwatch]

@@ -29,7 +29,7 @@ func newFixture(t *testing.T) *fixture {
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
 	engine := tickets.New(memory.New(), tickets.Options{})
 	srv := ui.NewServer(0, ui.Deps{
-		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9340",
+		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9350",
 		Region: "us-east-1", AccountID: "123456789012", MetricsEnabled: true,
 	}, log)
 	return &fixture{srv: srv.Handler(), engine: engine}

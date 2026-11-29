@@ -11,8 +11,11 @@ dependencies:
 - name: sqs
   repository: file://../sqs
   version: 0.2.1
+- name: cloudwatch
+  repository: file://../cloudwatch
+  version: 0.1.0
 - name: tickets
   repository: file://../tickets
   version: 0.1.0
-digest: sha256:c87793314d947014e0a266bdd36fda26e4fa553a3e5c123ac2009e11948832b1
-generated: "2026-11-29T01:51:52.61743+01:00"
+digest: sha256:19d83623f397a88bbea3857dbbeffa24fae50e39c6a0dcaaf7acff4ada9a12b3
+generated: "2026-11-29T10:34:30.799701+01:00"
