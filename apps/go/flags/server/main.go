@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -79,14 +77,35 @@ func main() {
 		"environment": cfg.Environment,
 	})
 
-	credStore, closeStore := newCredentialStore(cfg.Flags, log)
-	defer closeStore()
+	store, err := openStorage(cfg.Flags)
+	if err != nil {
+		log.Fatalf("failed to open %s storage: %v", cfg.Flags.StorageType, err)
+	}
+	defer func() {
+		if err := store.close(); err != nil {
+			log.Errorf("failed to close storage: %v", err)
+		}
+	}()
+	credStore := store.credentials
 	seedInitialCredentials(credStore, cfg.Auth, cfg.Flags.Region, cfg.Flags.AccountID, log)
 
-	// Domain engine: the scaffold ships a minimal stub; replace it with the
-	// real domain logic in pkgs/v1/flags.
-	engine := flags.New()
-	handler := handlers.NewHandler(engine, log)
+	engine, err := flags.New(store.kv, flags.Options{
+		Region:              cfg.Flags.Region,
+		AccountID:           cfg.Flags.AccountID,
+		Secret:              []byte(cfg.Flags.ServerSecret),
+		PollIntervalSeconds: cfg.Flags.PollIntervalSeconds,
+		AuditRetention:      cfg.Flags.AuditRetention,
+	})
+	if err != nil {
+		log.Fatalf("failed to create flags engine: %v", err)
+	}
+	if err := seedStartupApplications(engine, cfg.Startup.Applications, log); err != nil {
+		log.Fatalf("failed to seed startup applications: %v", err)
+	}
+	stopDeployments := runDeploymentTicker(engine, cfg.Flags.DeploymentTickSeconds, log)
+	defer stopDeployments()
+
+	handler := handlers.NewHandler(engine, log, handlers.Options{CORSAllowedOrigins: cfg.Flags.CORSAllowedOrigins})
 
 	// API middleware chain from the shared components (outermost first).
 	middlewares := []middleware.Middleware{middleware.RequestLogger(log)}
@@ -97,9 +116,7 @@ func main() {
 		log.Info("authentication disabled")
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		handleAPIRequest(w, r, handler)
-	})
+	mux.Handle("/", handler)
 
 	// Optional admin API (/openaws/admin/v1/) and openaws console registration.
 	uiURL := ""
@@ -135,7 +152,7 @@ func main() {
 	}
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Flags.NodeAddress)
-		servers["UI"] = ui.NewServer(cfg.UI.Port, credStore, endpoint, cfg.Flags.Region,
+		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Flags.Region,
 			cfg.Flags.AccountID, cfg.Metrics.Enabled, log)
 	}
 	if cfg.Metrics.Enabled {
@@ -171,53 +188,28 @@ func main() {
 	log.Info("server stopped")
 }
 
-// handleAPIRequest processes an incoming OpenFlags API request using the AWS
-// JSON 1.1 protocol: the action is taken from the X-Amz-Target header and the
-// parameters from a JSON body. Every action the handler does not implement
-// returns a valid AWS error response.
-func handleAPIRequest(w http.ResponseWriter, r *http.Request, handler *handlers.Handler) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "InvalidAction",
-			"Unsupported method %s: use POST", r.Method)
-		return
+// runDeploymentTicker advances gradual deployments every interval seconds
+// (default 5) and returns a function that stops it.
+func runDeploymentTicker(engine *flags.Engine, intervalSeconds int, log logger.LoggerInterface) func() {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 5
 	}
-
-	action := handlers.ExtractAction(r.Header.Get(handlers.TargetHeader))
-	if action == "" {
-		writeJSONError(w, http.StatusBadRequest, "UnknownOperationException",
-			"Missing or invalid %s header", handlers.TargetHeader)
-		return
+	ticker := time.NewTicker(time.Duration(intervalSeconds) * time.Second)
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-ticker.C:
+				if err := engine.Tick(); err != nil {
+					log.Errorf("failed to advance deployments: %v", err)
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() {
+		ticker.Stop()
+		close(done)
 	}
-
-	// Read the body (bounded) so it is available to action handlers.
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
-		return
-	}
-
-	resp, apiErr := handler.Handle(r.Context(), action, body)
-	if apiErr != nil {
-		writeJSONError(w, apiErr.Status, apiErr.Code, "%s", apiErr.Message)
-		return
-	}
-
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-RequestId", resp.RequestID)
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(resp.Body)
-}
-
-// maxRequestBodySize limits the request body to 1 MiB to prevent DoS via large bodies.
-const maxRequestBodySize = 1 << 20 // 1 MiB
-
-// writeJSONError writes an AWS JSON 1.1 error response.
-func writeJSONError(w http.ResponseWriter, status int, code, format string, args ...any) {
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-ErrorType", code)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(handlers.ErrorBody{
-		Type:    code,
-		Message: fmt.Sprintf(format, args...),
-	})
 }

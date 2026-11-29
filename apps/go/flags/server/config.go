@@ -29,6 +29,47 @@ type ServerConfig struct {
 	// OpenAWS configures the optional admin API and console registration
 	// (pkgs/v1/server/console).
 	OpenAWS console.Integration `yaml:"openaws"`
+	// Startup seeds applications, environments and flags at startup.
+	Startup StartupConfig `yaml:"startup"`
+}
+
+// StartupConfig lists resources created at startup when missing.
+type StartupConfig struct {
+	// Applications to create (matched by name; existing ones are kept).
+	Applications []StartupApplication `yaml:"applications"`
+}
+
+// StartupApplication is an application seeded at startup.
+type StartupApplication struct {
+	// Name of the application.
+	Name string `yaml:"name"`
+	// Description of the application.
+	Description string `yaml:"description"`
+	// Environments to create (by name).
+	Environments []string `yaml:"environments"`
+	// Profiles are feature flag profiles to create and deploy to every
+	// environment.
+	Profiles []StartupProfile `yaml:"profiles"`
+}
+
+// StartupProfile is a feature flag profile seeded at startup.
+type StartupProfile struct {
+	// Name of the configuration profile.
+	Name string `yaml:"name"`
+	// Flags keyed by flag key.
+	Flags map[string]StartupFlag `yaml:"flags"`
+}
+
+// StartupFlag is a flag seeded at startup.
+type StartupFlag struct {
+	// Name is the human-readable name.
+	Name string `yaml:"name"`
+	// Description of the flag.
+	Description string `yaml:"description"`
+	// Enabled is the initial state.
+	Enabled bool `yaml:"enabled"`
+	// Attributes are optional typed values (string, number, boolean, lists).
+	Attributes map[string]any `yaml:"attributes"`
 }
 
 // ServerHTTPConfig holds HTTP server settings.
@@ -50,14 +91,30 @@ type FlagsConfig struct {
 	Region string `yaml:"region"`
 	// AccountID is the AWS account ID used in ARNs.
 	AccountID string `yaml:"accountId"`
-	// StorageType selects the credential store backend: "memory" or "sqlite".
+	// StorageType is the storage backend for flags and credentials:
+	// "memory", "sqlite", "badger" or "postgres".
 	StorageType string `yaml:"storageType"`
 	// SQLitePath is the database file used when StorageType is "sqlite".
 	SQLitePath string `yaml:"sqlitePath"`
+	// BadgerPath is the directory used when StorageType is "badger".
+	BadgerPath string `yaml:"badgerPath"`
+	// PostgresDSN is the connection string used when StorageType is "postgres".
+	PostgresDSN string `yaml:"postgresDsn"`
 	// ServerSecret is the per-instance secret. Every Helm deployment injects
-	// it as the FLAGS__SERVERSECRET environment variable; use it for
-	// signing tokens or other derived secrets as the service grows.
+	// it as the FLAGS__SERVERSECRET environment variable; it signs
+	// AppConfigData configuration tokens.
 	ServerSecret string `yaml:"serverSecret"`
+	// PollIntervalSeconds is the AppConfigData poll interval returned to
+	// clients (NextPollIntervalInSeconds). Defaults to 60.
+	PollIntervalSeconds int `yaml:"pollIntervalSeconds"`
+	// DeploymentTickSeconds is how often gradual deployments advance.
+	// Defaults to 5.
+	DeploymentTickSeconds int `yaml:"deploymentTickSeconds"`
+	// AuditRetention is the number of audit events kept. Defaults to 10000.
+	AuditRetention int `yaml:"auditRetention"`
+	// CORSAllowedOrigins are the browser origins allowed to fetch SDK
+	// payloads (/openflags/v1/sdk/...). Empty allows any origin.
+	CORSAllowedOrigins []string `yaml:"corsAllowedOrigins"`
 }
 
 // LogConfig holds logging settings.
@@ -138,8 +195,29 @@ func (c ServerConfig) Validate() error {
 		if c.Flags.SQLitePath == "" {
 			return fmt.Errorf("flags.sqlitePath is required when storageType is sqlite")
 		}
+	case "badger":
+		if c.Flags.BadgerPath == "" {
+			return fmt.Errorf("flags.badgerPath is required when storageType is badger")
+		}
+	case "postgres":
+		if c.Flags.PostgresDSN == "" {
+			return fmt.Errorf("flags.postgresDsn is required when storageType is postgres")
+		}
 	default:
-		return fmt.Errorf("flags.storageType must be memory or sqlite, got %q", c.Flags.StorageType)
+		return fmt.Errorf("flags.storageType must be one of: memory, sqlite, badger, postgres (got %q)", c.Flags.StorageType)
+	}
+	if c.Flags.PollIntervalSeconds < 0 || c.Flags.DeploymentTickSeconds < 0 || c.Flags.AuditRetention < 0 {
+		return fmt.Errorf("flags.pollIntervalSeconds, flags.deploymentTickSeconds and flags.auditRetention must be >= 0")
+	}
+	for _, a := range c.Startup.Applications {
+		if a.Name == "" {
+			return fmt.Errorf("startup.applications entries need a name")
+		}
+		for _, p := range a.Profiles {
+			if p.Name == "" {
+				return fmt.Errorf("startup application %q: profiles need a name", a.Name)
+			}
+		}
 	}
 	for _, ic := range c.Auth.InitialCredentials {
 		if ic.AccessKeyID == "" || ic.SecretAccessKey == "" {

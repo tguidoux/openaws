@@ -5,6 +5,7 @@ openaws_go_test(
     srcs = ["handlers_test.go"],
     deps = [
         "//apps/go/flags/server/handlers:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/flags:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",

@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "condition.go",
+        "doc.go",
+        "feature.go",
+        "hash.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/flags/eval",
+    visibility = ["//visibility:public"],
+)

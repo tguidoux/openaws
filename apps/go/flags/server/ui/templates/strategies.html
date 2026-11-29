@@ -1,0 +1,45 @@
+{{define "content"}}
+<h1>Deployment strategies</h1>
+<p class="muted">How fast a deployment reaches all clients. During a gradual deployment, AppConfig clients are split between the old and new version by client; the final bake time lets you roll back before completion.</p>
+<table class="table">
+    <thead><tr><th>Name</th><th>Growth</th><th>Duration</th><th>Bake time</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    {{range .V.Strategies}}
+    <tr>
+        <td data-label="Name" class="mono">{{.Name}}{{if ne .Id .Name}}<div class="small muted">{{.Id}}</div>{{end}}</td>
+        <td data-label="Growth">{{.GrowthType}} {{.GrowthFactor}}%</td>
+        <td data-label="Duration" class="num">{{.DeploymentDurationInMinutes}} min</td>
+        <td data-label="Bake time" class="num">{{.FinalBakeTimeInMinutes}} min</td>
+        <td data-label="Description" class="small">{{.Description}}</td>
+        <td class="action-cell">
+            {{if ne .Id .Name}}
+            <form method="POST" action="/strategies/{{.Id}}/delete" class="inline" data-confirm="Delete strategy {{.Name}}?">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<div class="card">
+    <h2>Create strategy</h2>
+    <form method="POST" action="/strategies">
+        <div class="form-row">
+            <div class="form-group"><label for="st-name">Name</label><input type="text" id="st-name" name="name" required maxlength="128"></div>
+            <div class="form-group"><label for="st-desc">Description</label><input type="text" id="st-desc" name="description"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="st-type">Growth type</label>
+                <select id="st-type" name="growthType"><option value="LINEAR">Linear</option><option value="EXPONENTIAL">Exponential</option></select>
+            </div>
+            <div class="form-group"><label for="st-growth">Growth factor (%)</label><input type="number" id="st-growth" name="growth" value="20" min="1" max="100" step="0.1" required></div>
+            <div class="form-group"><label for="st-dur">Duration (min)</label><input type="number" id="st-dur" name="duration" value="10" min="0" max="1440" required></div>
+            <div class="form-group"><label for="st-bake">Bake time (min)</label><input type="number" id="st-bake" name="bake" value="0" min="0" max="1440" required></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create strategy</button>
+    </form>
+</div>
+{{end}}

@@ -7,12 +7,23 @@ flags:
   nodeAddress: "localhost:9340"
   region: "us-east-1"
   accountId: "123456789012"
-  # Credential store: "memory" or "sqlite" (sqlite needs persistence in Kubernetes).
+  # Storage for flags and credentials: "memory", "sqlite", "badger" or "postgres".
   storageType: "memory"
   sqlitePath: "/tmp/flags.db"
-  # Server secret, injected as the FLAGS__SERVERSECRET environment
-  # variable by the Helm chart. Never commit real secrets to source control.
+  badgerPath: "/tmp/flags-badger"
+  postgresDsn: ""
+  # Server secret (signs AppConfigData configuration tokens), injected as the
+  # FLAGS__SERVERSECRET environment variable by the Helm chart. Never commit
+  # real secrets to source control.
   serverSecret: "dev-only-not-for-production"
+  # AppConfigData poll interval returned to clients (seconds).
+  pollIntervalSeconds: 60
+  # How often gradual deployments advance (seconds).
+  deploymentTickSeconds: 5
+  # Number of audit events kept.
+  auditRetention: 10000
+  # Browser origins allowed to fetch SDK payloads (empty = any origin).
+  corsAllowedOrigins: []
 
 log:
   level: "info"
@@ -39,3 +50,20 @@ auth:
     - label: "local"
       accessKeyId: "AKIAIOSFODNN7EXAMPLE"
       secretAccessKey: "dev-only-not-for-production"
+
+# Resources created at startup when missing (matched by name).
+startup:
+  applications:
+    - name: "demo"
+      description: "Demo application seeded at startup"
+      environments: ["dev", "prod"]
+      profiles:
+        - name: "flags"
+          flags:
+            new_checkout:
+              name: "New checkout"
+              description: "Redesigned checkout flow"
+              enabled: false
+            dark_mode:
+              name: "Dark mode"
+              enabled: true

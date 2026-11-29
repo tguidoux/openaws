@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Audit log</h1>
+<p class="muted">Every change made through the API or this UI, newest first. API changes record the access key ID.</p>
+<form method="GET" class="form-row inline-form">
+    <div class="form-group">
+        <label for="audit-app">Application</label>
+        <select id="audit-app" name="application">
+            <option value="">All</option>
+            {{range .V.Apps}}<option value="{{.Id}}" {{if eq $.V.Filter .Id}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+    </div>
+    <div class="form-group"><button type="submit" class="btn btn-secondary">Filter</button></div>
+</form>
+{{if .V.Events}}
+<table class="table">
+    <thead><tr><th>Time</th><th>Actor</th><th>Application</th><th>Action</th><th>Summary</th></tr></thead>
+    <tbody>
+    {{range .V.Events}}
+    <tr>
+        <td data-label="Time" class="small">{{fmtTime .Time}}</td>
+        <td data-label="Actor" class="mono small">{{.Actor}}</td>
+        <td data-label="Application">{{with .ApplicationId}}<a href="/apps/{{.}}">{{or (index $.V.AppNames .) .}}</a>{{end}}</td>
+        <td data-label="Action" class="mono small">{{.Action}}</td>
+        <td data-label="Summary">{{.Summary}}{{if .Details}}<div class="small muted">{{.Details}}</div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No events.</p>
+{{end}}
+{{end}}
