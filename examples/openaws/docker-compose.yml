@@ -1,4 +1,4 @@
-# Docker Compose — openaws console + SQS + SSM + CloudWatch + OpenFlags, wired together
+# Docker Compose — openaws console + SQS + SSM + CloudWatch + OpenTickets + OpenFlags, wired together
 #
 # Every service registers itself with the console (OPENAWS__CONSOLE__URL) using
 # the shared token (OPENAWS__TOKEN). Comment out a service and it disappears
@@ -19,6 +19,7 @@
 #   SSM API:  http://localhost:9330
 #   CloudWatch API + Datadog/OTLP/remote_write/PromQL: http://localhost:9340
 #   OTLP/gRPC: localhost:4317, DogStatsD: udp://localhost:8125
+#   Tickets API: http://localhost:9350 (OpenTickets, AWS JSON 1.1)
 #   Flags API: http://localhost:9370 (AppConfig + AppConfigData)
 
 x-openaws: &openaws
@@ -80,6 +81,22 @@ services:
     volumes:
       - cloudwatch-data:/data
 
+  tickets:
+    image: ghcr.io/tguidoux/openaws/tickets-server:latest
+    ports:
+      - "9350:9350"
+    environment:
+      <<: *openaws
+      TICKETS__NODEADDRESS: localhost:9350
+      TICKETS__SERVERSECRET: ${TICKETS_SERVER_SECRET:-change-me-tickets-secret}
+      TICKETS__STORAGETYPE: sqlite
+      TICKETS__SQLITEPATH: /data/tickets.db
+      OPENAWS__CONSOLE__APIURL: http://tickets:9350
+      OPENAWS__CONSOLE__UIURL: http://tickets:9351
+    volumes:
+      - tickets-data:/data
+    restart: unless-stopped
+
   flags:
     image: ghcr.io/tguidoux/openaws/flags-server:latest
     ports:
@@ -95,3 +112,4 @@ services:
 volumes:
   console-data:
   cloudwatch-data:
+  tickets-data:

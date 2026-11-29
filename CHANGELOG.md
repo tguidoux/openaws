@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
+
+Charts: `ssm` 0.2.1, `sqs` 0.2.2, `console` 0.2.1, `cloudwatch` 0.1.0, `tickets` 0.1.0, `flags` 0.1.0,
+umbrella `openaws` 0.3.0.
+
 ### Added
 - **cloudwatch** (OpenCloudWatch): new service. CloudWatch Metrics API (`PutMetricData`, `ListMetrics`,
   `GetMetricData` with metric math, `GetMetricStatistics` with percentile/trimmed statistics) over the Smithy RPC v2
@@ -37,16 +42,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   editor and a test-evaluation panel (see [docs/flags](docs/flags/README.md)).
 - `pkgs/v1/server/middleware`: `AuthOptions.EscapedPathSigning` verifies SigV4 signatures of restJson1
   requests whose paths contain encoded reserved characters (such as ARNs).
-### Fixed
-- console: cookies set by proxied service UIs are now kept, scoped to `/services/<name>/` and sent back to that
-  service only (they were dropped, so per-user UI state such as the OpenTickets acting member was lost). The
-  console session cookie is still never forwarded to services.
 - `tools/scaffold`: new-service generator (`bazel run //tools/scaffold -- new <name> --title ... --aws ...`)
   that creates a complete, convention-conforming service skeleton (server with AWS JSON 1.1 dispatch, SigV4 auth,
   health, metrics and UI servers; `pkgs/v1/<name>` domain stub; Helm thin chart; docs; examples) and registers the
   service in `services.yaml`, the root `BUILD.bazel`, the openaws umbrella chart, `deploy/helm/test.sh` and the
   README services table. Includes unit tests and `tools/scaffold/e2e.sh` (see
   [docs/adding-a-service.md](docs/adding-a-service.md)).
+- cloudwatch, flags: `requestLogging` and `rateLimit` config sections (and Helm values), like the other
+  services; the scaffold now generates them too.
+- cloudwatch, tickets, flags Helm charts: post-install `NOTES.txt` (endpoint, CLI usage, UI, metrics), like ssm
+  and sqs; the scaffold now generates it too.
+- `examples/tickets/kubernetes` raw manifests; OpenTickets added to `examples/openaws/docker-compose.yml`.
+
+### Fixed
+- console: cookies set by proxied service UIs are now kept, scoped to `/services/<name>/` and sent back to that
+  service only (they were dropped, so per-user UI state such as the OpenTickets acting member was lost). The
+  console session cookie is still never forwarded to services.
 
 ### Changed
 - Imported [tguidoux/openssm](https://github.com/tguidoux/openssm) and [tguidoux/opensqs](https://github.com/tguidoux/opensqs)

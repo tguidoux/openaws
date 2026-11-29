@@ -41,6 +41,16 @@ metrics:
 
 environment: "local"
 
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# Global API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+
 # AWS Signature Version 4 request authentication. When enabled (default), API
 # requests must be signed with a credential created in the web UI
 # (/credentials) or seeded below. Never commit real secrets to source control.

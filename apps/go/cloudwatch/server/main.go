@@ -156,7 +156,14 @@ func main() {
 	if cfg.UI.Enabled {
 		uiURL = console.HTTPURL(fmt.Sprintf("localhost:%d", cfg.UI.Port), false)
 	}
-	var apiHandler http.Handler = middleware.Chain(middleware.RequestLogger(log))(rt)
+	var middlewares []middleware.Middleware
+	if cfg.RequestLogging.IsEnabled() {
+		middlewares = append(middlewares, middleware.RequestLogger(log))
+	}
+	if cfg.RateLimit.Enabled {
+		middlewares = append(middlewares, middleware.GlobalRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst))
+	}
+	var apiHandler http.Handler = middleware.Chain(middlewares...)(rt)
 	apiHandler, stopConsole := console.Setup(cfg.OpenAWS, console.Service{
 		Name:          "cloudwatch",
 		Title:         "OpenCloudWatch",

@@ -4,13 +4,13 @@ dependencies:
   version: 0.1.0
 - name: console
   repository: file://../console
-  version: 0.2.0
+  version: 0.2.1
 - name: ssm
   repository: file://../ssm
-  version: 0.2.0
+  version: 0.2.1
 - name: sqs
   repository: file://../sqs
-  version: 0.2.1
+  version: 0.2.2
 - name: cloudwatch
   repository: file://../cloudwatch
   version: 0.1.0
@@ -20,5 +20,5 @@ dependencies:
 - name: flags
   repository: file://../flags
   version: 0.1.0
-digest: sha256:8b01c2363bd173e039b054c20d0d7b059d137566e1a0f5fda7568290a9cdf936
-generated: "2026-11-29T10:45:58.732193+01:00"
+digest: sha256:56e9b33c100f15d46e44183ed3ee8efd9e838e75845bd77abb02585218f4e191
+generated: "2026-11-29T11:06:30.30291+01:00"

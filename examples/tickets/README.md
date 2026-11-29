@@ -10,6 +10,7 @@ Ready-to-use examples for running and calling OpenTickets.
 | Docker | `docker run -p 9350:9350 -p 9351:9351 -e TICKETS__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/tickets-server:latest` |
 | Docker Compose | `docker compose -f examples/tickets/docker-compose/docker-compose.yml up` |
 | Local openaws stack | `bazel run //apps/docker_compose/openaws:stack.up` |
+| Kubernetes (raw manifests) | `kubectl apply -f examples/tickets/kubernetes/k8s.yaml` |
 | Helm | `helm install tickets deploy/helm/tickets --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set tickets.enabled=true --set tickets.secret.serverSecret=...` |
 

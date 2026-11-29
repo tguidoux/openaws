@@ -1,0 +1,126 @@
+# Kubernetes — OpenTickets with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/tickets) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace opentickets
+#   kubectl -n opentickets create secret generic opentickets --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/tickets/kubernetes/k8s.yaml
+#   kubectl -n opentickets port-forward svc/opentickets 9350:9350 9351:9351
+#
+# Then create access keys in the web UI (http://localhost:9351/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opentickets-config
+  namespace: opentickets
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9350
+    tickets:
+      nodeAddress: "opentickets.opentickets.svc.cluster.local:9350"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/tickets.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9351
+    metrics:
+      enabled: true
+      port: 9352
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opentickets-data
+  namespace: opentickets
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opentickets
+  namespace: opentickets
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opentickets
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opentickets
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: tickets-server
+          image: ghcr.io/tguidoux/openaws/tickets-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/opentickets/config.yaml
+            - name: TICKETS__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: opentickets
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: 9350}
+            - {name: ui, containerPort: 9351}
+            - {name: metrics, containerPort: 9352}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/opentickets}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: opentickets-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: opentickets-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opentickets
+  namespace: opentickets
+spec:
+  selector:
+    app.kubernetes.io/name: opentickets
+  ports:
+    - {name: api, port: 9350, targetPort: api}
+    - {name: ui, port: 9351, targetPort: ui}
+    - {name: metrics, port: 9352, targetPort: metrics}
