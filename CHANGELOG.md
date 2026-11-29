@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signatures, retries and SSRF protection. Storage on the shared kv store (memory, SQLite, Badger, Postgres).
   Linear-style web UI (list and board views with drag and drop, issue page, projects, cycles, settings).
   Helm chart `deploy/helm/tickets`, added to the umbrella chart and to the local compose stack
-  (see [docs/tickets](docs/tickets/README.md)).
+  (see [docs/tickets](docs/tickets/README.md)). It registers with the openaws console, which proxies its UI.
+
+### Fixed
+- console: cookies set by proxied service UIs are now kept, scoped to `/services/<name>/` and sent back to that
+  service only (they were dropped, so per-user UI state such as the OpenTickets acting member was lost). The
+  console session cookie is still never forwarded to services.
 - `tools/scaffold`: new-service generator (`bazel run //tools/scaffold -- new <name> --title ... --aws ...`)
   that creates a complete, convention-conforming service skeleton (server with AWS JSON 1.1 dispatch, SigV4 auth,
   health, metrics and UI servers; `pkgs/v1/<name>` domain stub; Helm thin chart; docs; examples) and registers the

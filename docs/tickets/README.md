@@ -72,6 +72,14 @@ The UI acts as the member selected at the bottom of the sidebar, so changes and 
 attributed to them. Like every openaws UI, it has no login of its own: protect it at the network
 level or through the openaws console.
 
+### openaws console
+
+With `openaws.token` and `openaws.console.url` set (`OPENAWS__TOKEN`, `OPENAWS__CONSOLE__URL`; set by the
+umbrella Helm chart and the local compose stack), tickets-server registers with the console. The console then
+shows **OpenTickets** in its navigation, proxies the whole UI under `/services/tickets/`, and manages
+OpenTickets access keys through the admin API (onboarding creates the first key on every service).
+Set `openaws.console.uiUrl` when the console reaches the UI at another address than `localhost:<ui.port>`.
+
 ## Deploy
 
 | How | Command |
