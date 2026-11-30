@@ -131,18 +131,34 @@ services:
   ecr:
     image: ghcr.io/tguidoux/openaws/ecr-server:latest
     ports:
+      - "9400:9400"
+      - "9401:9401"
+    environment:
+      <<: *openaws
+      ECR__NODEADDRESS: localhost:9400
+      ECR__SERVERSECRET: ${ECR_SERVER_SECRET:-change-me-ecr-secret}
+      ECR__STORAGETYPE: sqlite
+      ECR__SQLITEPATH: /data/ecr.db
+      OPENAWS__CONSOLE__APIURL: http://ecr:9400
+      OPENAWS__CONSOLE__UIURL: http://ecr:9401
+    volumes:
+      - ecr-data:/data
+
+  codedeploy:
+    image: ghcr.io/tguidoux/openaws/codedeploy-server:latest
+    ports:
       - "9390:9390"
       - "9391:9391"
     environment:
       <<: *openaws
-      ECR__NODEADDRESS: localhost:9390
-      ECR__SERVERSECRET: ${ECR_SERVER_SECRET:-change-me-ecr-secret}
-      ECR__STORAGETYPE: sqlite
-      ECR__SQLITEPATH: /data/ecr.db
-      OPENAWS__CONSOLE__APIURL: http://ecr:9390
-      OPENAWS__CONSOLE__UIURL: http://ecr:9391
+      CODEDEPLOY__NODEADDRESS: localhost:9390
+      CODEDEPLOY__SERVERSECRET: ${CODEDEPLOY_SERVER_SECRET:-change-me-codedeploy-secret}
+      CODEDEPLOY__STORAGETYPE: sqlite
+      CODEDEPLOY__SQLITEPATH: /data/codedeploy.db
+      OPENAWS__CONSOLE__APIURL: http://codedeploy:9390
+      OPENAWS__CONSOLE__UIURL: http://codedeploy:9391
     volumes:
-      - ecr-data:/data
+      - codedeploy-data:/data
 
 volumes:
   console-data:
@@ -150,3 +166,4 @@ volumes:
   tickets-data:
   iam-data:
   ecr-data:
+  codedeploy-data:

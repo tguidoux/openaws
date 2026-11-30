@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Deployment configurations</h1>
+<p class="muted">The CodeDeploy built-ins plus custom configurations created through the API.</p>
+
+<table class="table">
+    <thead><tr><th>Name</th><th>Minimum healthy hosts</th><th>Compute platform</th><th>Description</th></tr></thead>
+    <tbody>
+    {{range .V.Configs}}
+    <tr>
+        <td data-label="Name"><code>{{.DeploymentConfigName}}</code>{{if .IsDefault}} <span class="badge badge-standard">default</span>{{end}}</td>
+        <td data-label="Minimum healthy hosts">{{if .MinimumHealthyHosts}}{{.MinimumHealthyHosts.Type}} = {{.MinimumHealthyHosts.Value}}{{else}}—{{end}}</td>
+        <td data-label="Compute platform">{{.ComputePlatform}}</td>
+        <td data-label="Description">{{.Description}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+{{template "cli" .}}
+{{end}}

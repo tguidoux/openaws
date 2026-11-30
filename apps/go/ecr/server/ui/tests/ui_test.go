@@ -29,10 +29,10 @@ func newFixture(t *testing.T) *fixture {
 	log := logger.New("test", logger.UncontextualLoggerType)
 	engine, err := ecr.New(memory.New(), ecr.Options{
 		Region: "us-east-1", AccountID: "123456789012",
-		Secret: []byte("s"), NodeAddress: "localhost:9390", Blobs: blob.NewMemory(),
+		Secret: []byte("s"), NodeAddress: "localhost:9400", Blobs: blob.NewMemory(),
 	})
 	require.NoError(t, err)
-	srv := ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9390", "us-east-1", "123456789012", true, log)
+	srv := ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9400", "us-east-1", "123456789012", true, log)
 	return &fixture{srv: srv.Handler(), engine: engine}
 }
 
@@ -73,7 +73,7 @@ func TestCreateAndRepoPage(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 	assert.Contains(t, body, "my-app")
-	assert.Contains(t, body, "localhost:9390/my-app")
+	assert.Contains(t, body, "localhost:9400/my-app")
 	assert.Contains(t, body, "docker push")
 
 	// Duplicate creation shows the error.

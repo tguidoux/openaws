@@ -7,9 +7,9 @@
 #   kubectl create namespace openecr
 #   kubectl -n openecr create secret generic openecr --from-literal=serverSecret=$(openssl rand -hex 32)
 #   kubectl apply -f examples/ecr/kubernetes/k8s.yaml
-#   kubectl -n openecr port-forward svc/openecr 9390:9390 9391:9391
+#   kubectl -n openecr port-forward svc/openecr 9400:9400 9401:9401
 #
-# Then create access keys in the web UI (http://localhost:9391/credentials).
+# Then create access keys in the web UI (http://localhost:9401/credentials).
 
 ---
 apiVersion: v1
@@ -21,9 +21,9 @@ data:
   config.yaml: |
     server:
       host: "0.0.0.0"
-      port: 9390
+      port: 9400
     ecr:
-      nodeAddress: "openecr.openecr.svc.cluster.local:9390"
+      nodeAddress: "openecr.openecr.svc.cluster.local:9400"
       region: "us-east-1"
       accountId: "123456789012"
       storageType: "sqlite"
@@ -37,10 +37,10 @@ data:
       port: 8001
     ui:
       enabled: true
-      port: 9391
+      port: 9401
     metrics:
       enabled: true
-      port: 9392
+      port: 9402
     environment: "prod"
     auth:
       enabled: true
@@ -91,9 +91,9 @@ spec:
                   name: openecr
                   key: serverSecret
           ports:
-            - {name: api, containerPort: 9390}
-            - {name: ui, containerPort: 9391}
-            - {name: metrics, containerPort: 9392}
+            - {name: api, containerPort: 9400}
+            - {name: ui, containerPort: 9401}
+            - {name: metrics, containerPort: 9402}
             - {name: health, containerPort: 8001}
           readinessProbe:
             httpGet: {path: /health, port: health}
@@ -124,6 +124,6 @@ spec:
   selector:
     app.kubernetes.io/name: openecr
   ports:
-    - {name: api, port: 9390, targetPort: api}
-    - {name: ui, port: 9391, targetPort: ui}
-    - {name: metrics, port: 9392, targetPort: metrics}
+    - {name: api, port: 9400, targetPort: api}
+    - {name: ui, port: 9401, targetPort: ui}
+    - {name: metrics, port: 9402, targetPort: metrics}

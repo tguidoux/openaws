@@ -44,7 +44,7 @@ func NewServer(t *testing.T) *Server {
 	log := logger.New("integration-test", logger.UncontextualLoggerType)
 	engine, err := ecr.New(memory.New(), ecr.Options{
 		Region: Region, AccountID: "123456789012",
-		Secret: []byte("integration-secret"), NodeAddress: "localhost:9390",
+		Secret: []byte("integration-secret"), NodeAddress: "localhost:9400",
 		Blobs: blob.NewMemory(),
 	})
 	require.NoError(t, err)

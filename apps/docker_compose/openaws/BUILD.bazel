@@ -6,6 +6,7 @@ docker_compose(
     compose_files = ["docker-compose.yml"],
     images = [
         "//apps/go/cloudwatch/server:cloudwatch_server_image_platform_transition_load_docker",
+        "//apps/go/codedeploy/server:codedeploy_server_image_platform_transition_load_docker",
         "//apps/go/console/server:console_image_platform_transition_load_docker",
         "//apps/go/ecr/server:ecr_server_image_platform_transition_load_docker",
         "//apps/go/flags/server:flags_server_image_platform_transition_load_docker",

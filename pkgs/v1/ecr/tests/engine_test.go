@@ -19,7 +19,7 @@ func newEngine(t *testing.T) *ecr.Engine {
 	t.Helper()
 	engine, err := ecr.New(memory.New(), ecr.Options{
 		Region: "us-east-1", AccountID: "123456789012",
-		Secret: []byte("test-secret"), NodeAddress: "localhost:9390",
+		Secret: []byte("test-secret"), NodeAddress: "localhost:9400",
 		Blobs: blob.NewMemory(),
 	})
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestRepositoryLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "my-app", repo.RepositoryName)
 	assert.Equal(t, "arn:aws:ecr:us-east-1:123456789012:repository/my-app", repo.RepositoryArn)
-	assert.Equal(t, "localhost:9390/my-app", repo.RepositoryURI)
+	assert.Equal(t, "localhost:9400/my-app", repo.RepositoryURI)
 	assert.Equal(t, ecr.TagMutable, repo.ImageTagMutability)
 
 	// Duplicate name.
@@ -216,7 +216,7 @@ func TestAuthorizationToken(t *testing.T) {
 	e := newEngine(t)
 	token, err := e.NewAuthorizationToken("AKIAEXAMPLE")
 	require.NoError(t, err)
-	assert.Equal(t, "localhost:9390", token.ProxyURL)
+	assert.Equal(t, "localhost:9400", token.ProxyURL)
 	assert.WithinDuration(t, time.Now().Add(12*time.Hour), token.ExpiresAt, 2*time.Minute)
 
 	accessKey, err := e.VerifyAuthorizationToken(token.Token)

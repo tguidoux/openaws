@@ -30,7 +30,7 @@ func newAPI(t *testing.T) *api {
 	t.Helper()
 	engine, err := ecr.New(memory.New(), ecr.Options{
 		Region: "us-east-1", AccountID: "123456789012",
-		Secret: []byte("test-secret"), NodeAddress: "localhost:9390",
+		Secret: []byte("test-secret"), NodeAddress: "localhost:9400",
 		Blobs: blob.NewMemory(),
 	})
 	require.NoError(t, err)
@@ -105,7 +105,7 @@ func TestCreateAndDescribeRepositories(t *testing.T) {
 	repo := body["repository"].(map[string]any)
 	assert.Equal(t, "my-app", repo["repositoryName"])
 	assert.Equal(t, "arn:aws:ecr:us-east-1:123456789012:repository/my-app", repo["repositoryArn"])
-	assert.Equal(t, "localhost:9390/my-app", repo["repositoryUri"])
+	assert.Equal(t, "localhost:9400/my-app", repo["repositoryUri"])
 	assert.Equal(t, true, repo["imageScanningConfiguration"].(map[string]any)["scanOnPush"])
 
 	// Duplicate.

@@ -45,3 +45,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../ecr"
     condition: ecr.enabled
+  - name: codedeploy
+    version: ">=0.0.0-0"
+    repository: "file://../codedeploy"
+    condition: codedeploy.enabled

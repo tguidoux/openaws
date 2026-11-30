@@ -18,22 +18,22 @@ work unchanged against a custom endpoint.
 bazel run //apps/go/ecr/server:ecr-server
 ```
 
-- API + registry: `http://localhost:9390` (AWS JSON 1.1 + `/v2/`)
-- Web UI: `http://localhost:9391` (repositories, images, policies, pull-through rules)
-- Metrics: `http://localhost:9392/metrics`
+- API + registry: `http://localhost:9400` (AWS JSON 1.1 + `/v2/`)
+- Web UI: `http://localhost:9401` (repositories, images, policies, pull-through rules)
+- Metrics: `http://localhost:9402/metrics`
 - Health: `http://localhost:8001/health` (non-local environments)
 
 Push and pull with docker:
 
 ```bash
-export AWS_ENDPOINT_URL=http://localhost:9390
+export AWS_ENDPOINT_URL=http://localhost:9400
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE          # seeded by the local config
 export AWS_SECRET_ACCESS_KEY=dev-only-not-for-production
 
 aws ecr create-repository --repository-name demo
-aws ecr get-login-password | docker login --username AWS --password-stdin localhost:9390
-docker tag busybox localhost:9390/demo:latest
-docker push localhost:9390/demo:latest
+aws ecr get-login-password | docker login --username AWS --password-stdin localhost:9400
+docker tag busybox localhost:9400/demo:latest
+docker push localhost:9400/demo:latest
 ```
 
 > Docker requires HTTPS for non-localhost registries: configure `server.tls` or add the registry

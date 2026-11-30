@@ -1,0 +1,41 @@
+{{define "content"}}
+<h1>Applications</h1>
+<p class="muted">Deployment orchestration, compatible with AWS CodeDeploy. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{if .V.Apps}}
+<table class="table">
+    <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Deployment groups</th></tr></thead>
+    <tbody>
+    {{range .V.Apps}}
+    <tr>
+        <td data-label="Name"><a href="/apps/{{pathEscape .App.ApplicationName}}">{{.App.ApplicationName}}</a></td>
+        <td data-label="ID" class="mono">{{.App.ApplicationId}}</td>
+        <td data-label="Description">{{.App.Description}}</td>
+        <td data-label="Deployment groups" class="num">{{.Groups}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No applications yet. Create one below.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create application</h2>
+    <form method="POST" action="/apps">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="app-name">Name</label>
+                <input type="text" id="app-name" name="name" required maxlength="100" placeholder="my-web-app">
+            </div>
+            <div class="form-group">
+                <label for="app-desc">Description</label>
+                <input type="text" id="app-desc" name="description" maxlength="1024">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create application</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}

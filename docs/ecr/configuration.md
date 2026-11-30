@@ -15,7 +15,7 @@ overrides `ecr.serverSecret`).
 ```yaml
 server:
   host: "0.0.0.0"   # HTTP listen address
-  port: 9390      # HTTP listen port
+  port: 9400      # HTTP listen port
   tls:                # optional HTTPS (pkgs/v1/server/tls)
     enabled: false
     certFile: ""
@@ -28,7 +28,7 @@ server:
 ecr:
   region: "us-east-1"       # AWS region used in ARNs and SigV4 scope
   accountId: "123456789012" # AWS account ID used in ARNs
-  nodeAddress: "localhost:9390" # external registry address: repositoryUri = <nodeAddress>/<repo>
+  nodeAddress: "localhost:9400" # external registry address: repositoryUri = <nodeAddress>/<repo>
   storageType: "memory"     # memory | sqlite | badger | postgres (domain data + credentials)
   sqlitePath: "/tmp/ecr.db"
   badgerPath: "/tmp/ecr-badger"
@@ -100,7 +100,7 @@ health:
 ```yaml
 ui:
   enabled: true
-  port: 9391
+  port: 9401
 ```
 
 ### Metrics (`metrics`)
@@ -108,7 +108,7 @@ ui:
 ```yaml
 metrics:
   enabled: true
-  port: 9392
+  port: 9402
 ```
 
 ### Environment

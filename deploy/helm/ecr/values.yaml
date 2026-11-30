@@ -53,9 +53,9 @@ service:
   annotations: {}
   # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
   ports:
-    api: 9390
-    ui: 9391
-    metrics: 9392
+    api: 9400
+    ui: 9401
+    metrics: 9402
 
 # Server secret, injected as the ECR__SERVERSECRET environment variable (REQUIRED).
 secret:
@@ -196,7 +196,7 @@ openaws:
 config:
   server:
     host: "0.0.0.0"
-    port: 9390
+    port: 9400
     tls:
       enabled: false
       certFile: ""
@@ -236,10 +236,10 @@ config:
     port: 8001
   ui:
     enabled: true
-    port: 9391
+    port: 9401
   metrics:
     enabled: true
-    port: 9392
+    port: 9402
   environment: "prod"
   requestLogging:
     enabled: true

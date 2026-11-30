@@ -1,11 +1,11 @@
 server:
   host: "0.0.0.0"
-  port: 9390
+  port: 9400
 
 ecr:
   # External address clients use to reach the server (host:port). It builds
   # repositoryUri (<nodeAddress>/<repo>) and the registry proxy endpoint.
-  nodeAddress: "localhost:9390"
+  nodeAddress: "localhost:9400"
   region: "us-east-1"
   accountId: "123456789012"
   # Storage for domain data and credentials: "memory", "sqlite", "badger" or
@@ -65,11 +65,11 @@ health:
 
 ui:
   enabled: true
-  port: 9391
+  port: 9401
 
 metrics:
   enabled: true
-  port: 9392
+  port: 9402
 
 environment: "local"
 

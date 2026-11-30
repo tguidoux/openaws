@@ -8,7 +8,7 @@
 #   ./examples/ecr/commands/quick-start.sh
 #
 # Docker requires HTTPS for non-localhost registries; this script uses
-# http://localhost:9390, which Docker accepts. For remote servers configure
+# http://localhost:9400, which Docker accepts. For remote servers configure
 # TLS (server.tls) or add the registry to Docker's insecure-registries.
 
 set -euo pipefail
@@ -17,7 +17,7 @@ set -euo pipefail
 export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-AKIAIOSFODNN7EXAMPLE}"
 export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-dev-only-not-for-production}"
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
-export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:9390}"
+export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:9400}"
 
 REGISTRY="${AWS_ENDPOINT_URL#http://}"
 REGISTRY="${REGISTRY#https://}"
@@ -41,4 +41,4 @@ docker pull "$REGISTRY/$REPO:latest"
 echo "── List the images"
 aws ecr describe-images --repository-name "$REPO"
 
-echo "── Web UI: http://localhost:9391"
+echo "── Web UI: http://localhost:9401"
