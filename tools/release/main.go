@@ -536,16 +536,10 @@ func main() {
 		}
 	}
 
-	// Push the version bump commit. The tag already points at it, so when the
-	// branch is protected (changes must go through a pull request) the release
-	// continues and the bump is left for a follow-up PR.
+	// Publish the version bump commit (through a pull request when the branch
+	// is protected). The tag already points at it.
 	if !f.dryRun {
-		if err := runCommandInteractive("git", "push", remoteName, currentBranch); err != nil {
-			warn("Could not push the version bump to %s/%s (protected branch?): %v", remoteName, currentBranch, err)
-			warn("The tag %s contains the bump; open a PR to update %s on %s.", tag, rel.chartFile, currentBranch)
-		} else {
-			ok("Pushed commits to %s/%s", remoteName, currentBranch)
-		}
+		pushVersionBump(currentBranch, tag, commitMsg)
 	}
 
 	// ─── Step 4: Build and Push OCI Image ────────────────────────────────────
@@ -604,4 +598,41 @@ func releaseNotesBody(r release, version, changes string) string {
 	fmt.Fprintf(&b, "```\n\n## Helm\n\n```bash\nhelm dependency build %s\nhelm install %s %s \\\n  --set image.tag=%s \\\n  --set secret.serverSecret=$(openssl rand -hex 32)\n```\n",
 		r.chartDir, r.service, r.chartDir, version)
 	return b.String()
+}
+
+// pushVersionBump publishes the version bump commit on branch. When the branch
+// is protected (changes must go through a pull request), it pushes the commit to
+// a release branch, opens a pull request and merges it. The tags already point
+// at the commit, so a failure here only leaves the charts on branch behind.
+func pushVersionBump(branch, tag, commitMsg string) {
+	ahead, err := runCommand("git", "rev-list", "--count", remoteName+"/"+branch+"..HEAD")
+	if err == nil && ahead == "0" {
+		info("%s/%s already has the version bump", remoteName, branch)
+		return
+	}
+	if err := runCommandInteractive("git", "push", remoteName, "HEAD:refs/heads/"+branch); err == nil {
+		ok("Pushed commits to %s/%s", remoteName, branch)
+		return
+	}
+	warn("Could not push to %s/%s directly (protected branch?), opening a pull request", remoteName, branch)
+
+	if _, err := exec.LookPath("gh"); err != nil {
+		warn("gh not found: open a PR to update the charts on %s from tag %s.", branch, tag)
+		return
+	}
+	prBranch := "release/" + tag
+	if err := runCommandInteractive("git", "push", "--force", remoteName, "HEAD:refs/heads/"+prBranch); err != nil {
+		warn("Could not push %s: %v; open a PR to update the charts on %s from tag %s.", prBranch, err, branch, tag)
+		return
+	}
+	body := fmt.Sprintf("Version bump of the Helm charts for release `%s`, opened by the release tool because `%s` is protected.", tag, branch)
+	if err := runCommandInteractive("gh", "pr", "create", "--base", branch, "--head", prBranch, "--title", commitMsg, "--body", body); err != nil {
+		warn("Could not open the pull request for %s: %v", prBranch, err)
+		return
+	}
+	if err := runCommandInteractive("gh", "pr", "merge", prBranch, "--rebase", "--delete-branch"); err != nil {
+		warn("Could not merge the pull request for %s: %v; merge it by hand.", prBranch, err)
+		return
+	}
+	ok("Merged the version bump into %s/%s", remoteName, branch)
 }

@@ -38,6 +38,7 @@ on:
 permissions:
   contents: write
   packages: write
+  pull-requests: write  # the release tool merges the chart bump through a PR (main is protected)
 
 # Never run two releases at once.
 concurrency:

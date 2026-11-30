@@ -156,12 +156,7 @@ func releaseAll(reg *services.Registry, f flags) {
 		ok("Pushed tags to %s", remoteName)
 	}
 	if !f.dryRun {
-		if err := runCommandInteractive("git", "push", remoteName, currentBranch); err != nil {
-			warn("Could not push the version bump to %s/%s (protected branch?): %v", remoteName, currentBranch, err)
-			warn("The tags contain the bump; open a PR to update the charts on %s.", currentBranch)
-		} else {
-			ok("Pushed commits to %s/%s", remoteName, currentBranch)
-		}
+		pushVersionBump(currentBranch, f.version, commitMsg)
 	}
 
 	// ─── Step 4: Images ──────────────────────────────────────────────────────
