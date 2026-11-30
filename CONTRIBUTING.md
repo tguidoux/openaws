@@ -251,9 +251,20 @@ There are two ways to release:
 - **Everything at once** (recommended): every service and component at the same version, `vX.Y.Z`.
 - **One service**: a single service at its own version, `<service>/vX.Y.Z`.
 
+### Who can release
+
+Only the repository owner (`tguidoux`) can release:
+
+- both release workflows run only when `tguidoux` starts them, on `main`, in the `tguidoux/openaws` repository;
+  for anyone else, or on any other branch, every job is skipped;
+- the jobs that publish run in the `release` GitHub environment. It only accepts `main`, requires `tguidoux` to
+  approve each run, and admins cannot bypass it. Pushing tags and images also needs write access to the
+  repository, which only the owner has.
+
 ### Releasing everything
 
-Run the **Release all** GitHub Actions workflow (Actions → Release all → Run workflow) with a version such as `v0.4.0`.
+Run the **Release all** GitHub Actions workflow (Actions → Release all → Run workflow, on `main`) with a version such as
+`v0.4.0`, then approve the `release` environment when the run asks for it.
 The workflow first verifies the repository: version format, the services check, `bazel test //...` and the Helm tests.
 It then runs `bazel run //tools/release -- --all v0.4.0`, which:
 

@@ -56,8 +56,12 @@ jobs:
     name: Release ${{ inputs.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Only the repository owner can trigger releases
-    if: github.actor == 'tguidoux'
+    # Only the repository owner can release, from main. github.triggering_actor is
+    # whoever started this run (also on re-runs); the "release" environment adds an
+    # approval by the owner before anything is published.
+    if: github.repository_owner == 'tguidoux' && github.actor == 'tguidoux' && github.triggering_actor == 'tguidoux' && github.ref == 'refs/heads/main'
+    environment:
+      name: release
 
     steps:
       - name: Checkout repository
