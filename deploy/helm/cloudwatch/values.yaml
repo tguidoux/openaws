@@ -197,6 +197,10 @@ openaws:
   console:
     # -- Console URL to register with (empty = do not register)
     url: ""
+  iam:
+    # -- OpenIAM URL (e.g. http://openaws-iam:9380). When set (with the token), access keys are
+    # authenticated by OpenIAM and every request is authorized against IAM policies.
+    url: ""
 
 # -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/cloudwatch/server/config.yaml).
 # cloudwatch.serverSecret is never rendered here: the chart injects it as the

@@ -12,5 +12,6 @@ openaws_go_library(
         "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/server/admin:go_default_library",
+        "//pkgs/v1/server/iamauth:go_default_library",
     ],
 )

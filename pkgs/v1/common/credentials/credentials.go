@@ -6,7 +6,9 @@ package credentials
 // BadgerDB, and Postgres backends, matching the server's storageType config.
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"time"
@@ -95,4 +97,27 @@ func GenerateID() string {
 		panic(fmt.Sprintf("crypto/rand failed: %v", err))
 	}
 	return hex.EncodeToString(b)
+}
+
+// DeriveSigningKey computes the AWS Signature Version 4 signing key of a
+// secret access key for one date (YYYYMMDD), region and service:
+//
+//	kDate    = HMAC("AWS4" + secret, date)
+//	kRegion  = HMAC(kDate, region)
+//	kService = HMAC(kRegion, service)
+//	kSigning = HMAC(kService, "aws4_request")
+//
+// The derived key only signs requests for that scope, so OpenIAM hands it to
+// services instead of the secret.
+func DeriveSigningKey(secret, date, region, service string) []byte {
+	kDate := hmacSHA256([]byte("AWS4"+secret), []byte(date))
+	kRegion := hmacSHA256(kDate, []byte(region))
+	kService := hmacSHA256(kRegion, []byte(service))
+	return hmacSHA256(kService, []byte("aws4_request"))
+}
+
+func hmacSHA256(key, data []byte) []byte {
+	h := hmac.New(sha256.New, key)
+	h.Write(data)
+	return h.Sum(nil)
 }

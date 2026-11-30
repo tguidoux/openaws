@@ -14,6 +14,7 @@ pkgs/v1/common/
 ├── config/        # Configuration loading from YAML, env overrides, validation
 ├── credentials/   # SigV4 access-key store (memory, SQLite, Badger, Postgres)
 ├── environment/   # Environment enum (PROD, STAGING, LOCAL)
+├── iampolicy/     # IAM policy language, condition operators and evaluator (OpenIAM + every service)
 ├── id/            # UUID / hex ID generation
 ├── kv/            # Transactional key-value store + memory/sqlite/badger/postgres backends
 │   └── kvtest/    # Conformance suite every kv.Store backend must pass
@@ -173,6 +174,27 @@ type CredentialStore interface {
 | `GenerateAccessKeyID()` | `"AKIA"` + 16 random uppercase alphanumeric characters (20 chars) |
 | `GenerateSecretAccessKey()` | 40-char hex string (matches AWS secret key length) |
 | `GenerateID()` | 16-char hex identifier for the credential row |
+| `DeriveSigningKey(secret, date, region, service)` | SigV4 signing key (`kSigning`); OpenIAM hands it out instead of secrets |
+
+---
+
+## iampolicy
+
+**Import:** `github.com/tguidoux/openaws/pkgs/v1/common/iampolicy`
+
+The AWS IAM policy language, used by OpenIAM and by every service that enforces it:
+
+- `Parse(text, IdentityPolicy|ResourcePolicy)` validates a document and returns `*Document`
+  (`*MalformedError` explains the problem).
+- `Evaluate(Request, Policies) Result` applies the AWS evaluation logic: explicit deny, root,
+  identity policies limited by the permissions boundary and session policies, resource policies
+  (same account vs cross account), and `RequireResourcePolicy` for trust policies.
+  `Result.DenyMessage` builds the AWS `AccessDenied` message.
+- `Context` holds the condition keys (case-insensitive). Every operator is implemented, including the
+  `IfExists`, `ForAnyValue:` and `ForAllValues:` variants.
+- `Identity` is the authenticated caller as OpenIAM returns it (ARN, account, policies, boundary,
+  session policies, tags). `Compile()` parses and caches its documents, `GlobalContext()` returns the
+  `aws:Principal*` keys, and `WithIdentity` / `IdentityFromContext` carry it on a request.
 
 ---
 

@@ -1,0 +1,74 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<a href="/users" class="back-link">← Users</a>
+<h1>{{.V.User.UserName}}</h1>
+<dl class="details">
+    <dt>ARN</dt><dd class="mono">{{.V.User.Arn}}</dd>
+    <dt>User ID</dt><dd class="mono">{{.V.User.UserID}}</dd>
+    <dt>Created</dt><dd>{{fmtTime .V.User.CreateDate}}</dd>
+    {{if .V.User.Tags}}<dt>Tags</dt><dd>{{range .V.User.Tags}}<span class="badge badge-standard">{{.Key}}={{.Value}}</span> {{end}}</dd>{{end}}
+</dl>
+<div class="actions-bar">
+    <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/delete" class="inline" data-confirm="Delete user {{.V.User.UserName}}? Access keys, policies and group memberships must be removed first.">
+        <button type="submit" class="btn btn-danger">Delete user</button>
+    </form>
+</div>
+
+{{with .V.Created}}
+<div class="card credential-created-card">
+    <h2>New access key</h2>
+    <p class="warning-text">Copy the secret access key now: it is never shown again.</p>
+    <pre class="code-block">export AWS_ACCESS_KEY_ID={{.AccessKeyID}}
+export AWS_SECRET_ACCESS_KEY={{.SecretAccessKey}}
+export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
+</div>
+{{end}}
+
+<div class="card">
+    <h2>Access keys</h2>
+    {{if .V.Keys}}
+    <table class="table table-compact">
+        <thead><tr><th>Access key ID</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+        <tbody>
+        {{range .V.Keys}}
+        <tr>
+            <td data-label="Access key" class="mono">{{.AccessKeyID}}</td>
+            <td data-label="Status">{{if eq .Status "Active"}}<span class="badge badge-success">Active</span>{{else}}<span class="badge badge-warning">Inactive</span>{{end}}</td>
+            <td data-label="Created">{{fmtTime .CreateDate}}</td>
+            <td data-label="Last used">{{if .LastUsedDate}}{{fmtTime .LastUsedDate}} ({{.LastUsedService}}){{else}}<span class="muted">Never</span>{{end}}</td>
+            <td class="action-cell">
+                {{if eq .Status "Active"}}
+                <form method="POST" action="/users/{{pathEsc $.V.User.UserName}}/keys/{{.AccessKeyID}}/deactivate" class="inline"><button class="btn btn-sm btn-secondary">Deactivate</button></form>
+                {{else}}
+                <form method="POST" action="/users/{{pathEsc $.V.User.UserName}}/keys/{{.AccessKeyID}}/activate" class="inline"><button class="btn btn-sm btn-secondary">Activate</button></form>
+                {{end}}
+                <form method="POST" action="/users/{{pathEsc $.V.User.UserName}}/keys/{{.AccessKeyID}}/delete" class="inline" data-confirm="Delete access key {{.AccessKeyID}}?"><button class="btn btn-sm btn-danger">Delete</button></form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}<p class="empty-state">No access keys.</p>{{end}}
+    <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/keys"><button type="submit" class="btn btn-primary">Create access key</button></form>
+</div>
+
+<div class="card">
+    <h2>Groups</h2>
+    {{if .V.User.Groups}}
+    <ul>
+    {{range .V.User.Groups}}
+        <li><a href="/groups/{{pathEsc .}}">{{.}}</a>
+            <form method="POST" action="/users/{{pathEsc $.V.User.UserName}}/groups/{{pathEsc .}}/remove" class="inline"><button class="btn btn-sm btn-secondary">Remove</button></form></li>
+    {{end}}
+    </ul>
+    {{else}}<p class="empty-state">Not a member of any group.</p>{{end}}
+    {{if .V.Groups}}
+    <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/groups" class="inline-form">
+        <select name="group" aria-label="Group">{{range .V.Groups}}<option value="{{.GroupName}}">{{.GroupName}}</option>{{end}}</select>
+        <button type="submit" class="btn btn-primary btn-sm">Add to group</button>
+    </form>
+    {{end}}
+</div>
+
+{{template "policies" .V.Policies}}
+{{end}}

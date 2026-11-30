@@ -1,0 +1,30 @@
+{{define "content"}}
+<h1>Groups</h1>
+<div class="card">
+    {{if .V}}
+    <table class="table">
+        <thead><tr><th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
+        <tbody>
+        {{range .V}}
+        <tr>
+            <td data-label="Name"><a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></td>
+            <td data-label="Path" class="mono">{{.Path}}</td>
+            <td data-label="ARN" class="mono small">{{.Arn}}</td>
+            <td data-label="Created">{{fmtTime .CreateDate}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}<p class="empty-state">No groups yet.</p>{{end}}
+</div>
+<div class="card">
+    <h2>Create group</h2>
+    <form method="POST" action="/groups">
+        <div class="form-row">
+            <div class="form-group"><label for="group-name">Group name</label><input type="text" id="group-name" name="name" required maxlength="128"></div>
+            <div class="form-group"><label for="group-path">Path</label><input type="text" id="group-path" name="path" placeholder="/"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create group</button>
+    </form>
+</div>
+{{end}}

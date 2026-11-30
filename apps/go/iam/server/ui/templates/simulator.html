@@ -1,0 +1,44 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<h1>Policy simulator</h1>
+<p class="muted">Check what a user, group or role may do, with the same evaluation every openaws service applies.</p>
+<div class="card">
+    <form method="POST" action="/simulator">
+        <div class="form-group">
+            <label for="sim-principal">Principal</label>
+            <select id="sim-principal" name="principal" required>
+                {{range .V.Principals}}<option value="{{.}}" {{if eq . $.V.Principal}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="sim-actions">Actions (comma or newline separated)</label>
+                <textarea id="sim-actions" name="actions" class="doc-input" required placeholder="sqs:SendMessage&#10;ssm:GetParameter">{{.V.Actions}}</textarea>
+            </div>
+            <div class="form-group">
+                <label for="sim-resources">Resource ARNs</label>
+                <textarea id="sim-resources" name="resources" class="doc-input">{{.V.Resources}}</textarea>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Simulate</button>
+    </form>
+</div>
+{{if .V.Results}}
+<div class="card">
+    <h2>Results</h2>
+    <table class="table table-compact">
+        <thead><tr><th>Action</th><th>Resource</th><th>Decision</th><th>Matched statements</th></tr></thead>
+        <tbody>
+        {{range .V.Results}}
+        <tr>
+            <td data-label="Action" class="mono">{{.Action}}</td>
+            <td data-label="Resource" class="mono small">{{.Resource}}</td>
+            <td data-label="Decision" class="decision-{{.Decision}}">{{.Decision}}</td>
+            <td data-label="Matched" class="small">{{range .Matched}}{{.}}<br>{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+{{end}}

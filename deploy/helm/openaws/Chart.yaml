@@ -37,3 +37,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../flags"
     condition: flags.enabled
+  - name: iam
+    version: ">=0.0.0-0"
+    repository: "file://../iam"
+    condition: iam.enabled

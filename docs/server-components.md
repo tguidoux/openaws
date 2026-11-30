@@ -11,6 +11,7 @@ specific to it: its AWS actions and wire protocol, its own metrics, and its own 
 | [`tls`](../pkgs/v1/server/tls) | `tls.Config{Enabled, CertFile, KeyFile}` and `LoadFromConfig` / `LoadTLSConfig` | Optional TLS on every listener |
 | [`middleware`](../pkgs/v1/server/middleware) | `Middleware`, `Chain`, `RequestLogger`, `GlobalRateLimiter`, `PerKeyRateLimiter` (`PerActionRateLimiter`, `PerQueueRateLimiter`), `Auth(AuthOptions)` | API request pipeline |
 | [`admin`](../pkgs/v1/server/admin) | Token-protected credentials API at `/openaws/admin/v1/`, plus a Go `Client` | Manage access keys without any UI (CLI, console) |
+| [`iamauth`](../pkgs/v1/server/iamauth) | `iamauth.Setup(Options)` builds the OpenIAM `Enforcement` (caching client + `Authorizer`); `Apply(&authOpts)` plugs it into `middleware.Auth`; `ParseParams` / `RequestTags` help service `Mapper`s; `NewHandler` serves the internal API in OpenIAM | Optional OpenIAM authentication and authorization (see [iam/README.md](iam/README.md)) |
 | [`console`](../pkgs/v1/server/console) | `console.Setup(cfg.OpenAWS, svc, apiHandler, log)`: mounts the admin API and registers with the console (heartbeat) | Optional console integration (see [console.md](console.md)) |
 | [`ui`](../pkgs/v1/server/ui) | Shared layout, CSS/JS (`StaticFS`), credentials page (`NewCredentialHandler`), metrics page (`MetricRoutes`), `ParsePages`, `NewServer` (with security headers and CSRF protection) | Web UI |
 
@@ -49,6 +50,38 @@ contain reserved characters.
 The wiring lives in [`apps/go/ssm/server/auth_middleware.go`](../apps/go/ssm/server/auth_middleware.go),
 [`apps/go/sqs/server/auth_middleware.go`](../apps/go/sqs/server/auth_middleware.go) and
 [`apps/go/flags/server/auth_middleware.go`](../apps/go/flags/server/auth_middleware.go).
+
+## OpenIAM enforcement
+
+With `openaws.iam.url` set, `middleware.Auth` authenticates access keys with OpenIAM instead of the local
+credential store and authorizes every request. Services wire it the same way:
+
+```go
+iam := iamauth.Setup(iamauth.Options{               // nil (no-op) when openaws.iam.url is empty
+    Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM,
+    Service: "sqs", Account: cfg.SQS.AccountID,     // IAM action prefix + resource owner
+    Map: sqsResourceMapper(manager, region, account), // iam_authorizer.go
+})
+opts := middleware.AuthOptions{ /* as above */ }
+iam.Apply(&opts)                                    // sets opts.IAM (KeyResolver) and opts.Authorize
+```
+
+| `AuthOptions` field | Purpose |
+|---------------------|---------|
+| `IAM` | `KeyResolver`: returns the SigV4 signing key (or checks a legacy secret) and the caller `iampolicy.Identity`. The secret never reaches the service |
+| `Authorize` | Called after authentication with the request body (≤ 1 MiB, restored for the handler); a `*middleware.AuthError` becomes `WriteError(code, message)` |
+| `AdditionalServices` | Extra SigV4 scope services accepted on the same endpoint (OpenIAM: `sts`) |
+| `AccessDeniedCode` | Overrides the `AccessDenied` code for authorization failures (default `AccessDenied`) |
+
+`WithCredential` still runs: it receives a synthetic credential (access key, account, principal name as
+`Label`), and the identity is available with `iampolicy.IdentityFromContext`. When OpenIAM is
+unreachable, requests fail with `ServiceUnavailable`, never open.
+
+Each service's `iam_authorizer.go` holds a `iamauth.Mapper` that turns a request into an action
+(without the prefix) and the resources it touches: ARNs, an optional resource-based policy (SQS queue
+policy) and tags. Extra condition keys such as `cloudwatch:namespace` and `aws:RequestTag/*` go in
+`Target.Context`. Returning `nil` skips authorization, which is right for requests the handler will
+reject anyway (unknown routes).
 
 ## Rate limiting
 

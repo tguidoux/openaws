@@ -8,6 +8,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
@@ -24,11 +25,13 @@ func writeAuthError(w http.ResponseWriter, r *http.Request, code, message string
 // newAuthMiddleware wires the shared SigV4 middleware (pkgs/v1/server/middleware)
 // for the CloudWatch API: credential scope service "monitoring" (the CloudWatch
 // signing name), errors in the request's wire protocol, and the caller's account
-// stored in the request context (metrics are partitioned by account).
-func newAuthMiddleware(credStore credentials.CredentialStore, region string, log logger.LoggerInterface) middleware.Middleware {
+// stored in the request context (metrics are partitioned by account). With
+// OpenIAM (iam enabled), access keys are authenticated by OpenIAM and every
+// request is authorized as cloudwatch:<Action>.
+func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			middleware.Auth(middleware.AuthOptions{
+			opts := middleware.AuthOptions{
 				CredStore:      credStore,
 				Service:        "monitoring",
 				ExpectedRegion: region,
@@ -38,7 +41,9 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, log
 				StrictSigV4Checks: true,
 				WithCredential:    handlers.WithAccount,
 				Log:               log,
-			})(next).ServeHTTP(w, r)
+			}
+			iam.Apply(&opts)
+			middleware.Auth(opts)(next).ServeHTTP(w, r)
 		})
 	}
 }

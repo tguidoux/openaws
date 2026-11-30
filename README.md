@@ -16,6 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+| **iam** | OpenIAM: Identity and Access Management (users, groups, roles, managed/inline policies, permissions boundaries, access keys) + STS (AssumeRole, session tokens); when enabled, enforces IAM policies on every other service | `iam-server` · `ghcr.io/tguidoux/openaws/iam-server` | 9380 / 9381 / 9382 | [docs/iam](docs/iam/README.md) |
 | **cloudwatch** | CloudWatch Metrics (PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics) plus Datadog, OpenTelemetry (OTLP HTTP/gRPC), Prometheus remote_write and StatsD intakes and a Prometheus query API for Grafana | `cloudwatch-server` · `ghcr.io/tguidoux/openaws/cloudwatch-server` | 9340 / 9341 / 9342 (+ OTLP/gRPC 4317, StatsD 8125/udp) | [docs/cloudwatch](docs/cloudwatch/README.md) |
 | **tickets** | OpenTickets: Linear-style issue tracking (workspaces, teams, issues, projects, cycles, webhooks) with an AWS-style API | `tickets-server` · `ghcr.io/tguidoux/openaws/tickets-server` | 9350 / 9351 / 9352 | [docs/tickets](docs/tickets/README.md) |
 | **flags** | AppConfig + AppConfigData feature flags, with GrowthBook-style targeting rules, rollouts and experiments (OpenFlags) | `flags-server` · `ghcr.io/tguidoux/openaws/flags-server` | 9370 / 9371 / 9372 | [docs/flags](docs/flags/README.md) |
@@ -29,8 +30,9 @@ All servers expose a health endpoint on port `8001` in non-local environments.
 | **openaws console** (`ghcr.io/tguidoux/openaws/console`, port 9320) | One web UI for every service that registers with it: the same look for each service, onboarding (console password, first access key, display name, default region and account), and access keys that work on every service. Services register themselves, and services that are not running are not shown. |
 | **Admin API** (`/openaws/admin/v1/` on each service) | Manage access keys over HTTP, no UI needed. Enabled by the shared `openaws.token`. |
 | **`openaws` CLI** (`apps/go/cli`) | `openaws credentials create/list/delete`, `openaws onboard`. |
+| **OpenIAM enforcement** (`openaws.iam.url`) | Every service authenticates access keys with [OpenIAM](docs/iam/README.md) and authorizes each request (`sqs:SendMessage` on a queue ARN, `ssm:GetParameter` on a parameter, ...) against IAM policies, permissions boundaries, session policies and resource policies. |
 
-All three are optional, and so is each service's own UI. See [docs/console.md](docs/console.md).
+All of these are optional, and so is each service's own UI. See [docs/console.md](docs/console.md).
 
 ## Quickstart
 
@@ -42,6 +44,7 @@ bazel run //apps/go/sqs/server:sqs-server   # SQS on :9324
 bazel run //apps/go/cloudwatch/server:cloudwatch-server   # CloudWatch + Datadog/OTLP/Prometheus/StatsD on :9340
 bazel run //apps/go/tickets/server:tickets-server   # OpenTickets on :9350, UI on :9351
 bazel run //apps/go/flags/server:flags-server   # OpenFlags (AppConfig) on :9370, UI on :9371
+bazel run //apps/go/iam/server:iam-server   # OpenIAM (IAM + STS) on :9380, UI on :9381
 ```
 
 ```bash

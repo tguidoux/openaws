@@ -165,3 +165,20 @@ prometheus:
 Every key can be set with `SECTION__KEY` (upper case, nested sections joined with `__`), for example
 `CLOUDWATCH__STORAGETYPE=postgres`, `CLOUDWATCH__POSTGRESDSN=...`, `INTAKE__STATSD__PORT=9125`,
 `RETENTION__RAWHOURS=6`.
+
+### OpenIAM (`openaws.iam`)
+
+```yaml
+openaws:
+  iam:
+    url: ""          # OPENAWS__IAM__URL: enforce OpenIAM (authentication + cloudwatch:<Action> authorization)
+    cacheSeconds: 30 # OPENAWS__IAM__CACHESECONDS
+```
+
+With `openaws.iam.url` set, access keys are authenticated by [OpenIAM](../iam/README.md) instead of the local
+credential store, and every request is authorized against IAM policies. See the
+[actions and resources](../iam/api-reference.md#service-actions-and-resources) of this service.
+
+With OpenIAM, the intakes (Datadog, OTLP, remote_write) and the Prometheus query API accept keys as
+`<accessKeyId>:<secretAccessKey>` (remote_write and Prometheus also accept basic auth with the key ID
+and secret). The caller needs `cloudwatch:PutMetricData`. StatsD over UDP stays unauthenticated.

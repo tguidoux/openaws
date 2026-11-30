@@ -21,6 +21,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
@@ -159,8 +160,16 @@ func main() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
 	if cfg.Auth.IsEnabled() {
-		middlewares = append(middlewares, newAuthMiddleware(store.credentials, cfg.SSM.Region, log))
-		log.Info("credential authentication enabled")
+		iam := iamauth.Setup(iamauth.Options{
+			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ssm", Account: cfg.SSM.AccountID,
+			Map: ssmResourceMapper(account, tagSvc),
+		})
+		middlewares = append(middlewares, newAuthMiddleware(store.credentials, cfg.SSM.Region, iam, log))
+		if iam.Enabled() {
+			log.Infof("OpenIAM authentication and authorization enabled (%s)", cfg.OpenAWS.IAM.URL)
+		} else {
+			log.Info("credential authentication enabled")
+		}
 	} else {
 		log.Info("credential authentication disabled")
 	}

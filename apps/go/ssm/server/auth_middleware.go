@@ -11,6 +11,7 @@ import (
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
 )
@@ -43,8 +44,10 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 
 // newAuthMiddleware builds the OpenSSM SigV4 auth middleware from the shared
 // package. If credStore is nil, auth is disabled (the middleware is a no-op).
-func newAuthMiddleware(credStore credentials.CredentialStore, region string, log logger.LoggerInterface) middleware.Middleware {
-	return middleware.Auth(middleware.AuthOptions{
+// With OpenIAM (iam non-nil), access keys are authenticated by OpenIAM and
+// every request is authorized against the caller's policies.
+func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
+	opts := middleware.AuthOptions{
 		CredStore:         credStore,
 		Service:           "ssm",
 		ExpectedRegion:    region,
@@ -59,5 +62,7 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, log
 			return types.WithCaller(ctx, caller)
 		},
 		Log: log,
-	})
+	}
+	iam.Apply(&opts)
+	return middleware.Auth(opts)
 }

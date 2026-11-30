@@ -25,6 +25,9 @@
 x-openaws: &openaws
   OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
   OPENAWS__CONSOLE__URL: http://console:9320
+  # OpenIAM enforcement (opt-in): OPENAWS_IAM_URL=http://iam:9380 makes every service
+  # authenticate access keys with OpenIAM and authorize requests against IAM policies.
+  OPENAWS__IAM__URL: ${OPENAWS_IAM_URL:-}
 
 services:
   console:
@@ -109,7 +112,24 @@ services:
       OPENAWS__CONSOLE__UIURL: http://flags:9371
     restart: unless-stopped
 
+  iam:
+    image: ghcr.io/tguidoux/openaws/iam-server:latest
+    ports:
+      - "9380:9380"
+      - "9381:9381"
+    environment:
+      <<: *openaws
+      IAM__NODEADDRESS: localhost:9380
+      IAM__SERVERSECRET: ${IAM_SERVER_SECRET:-change-me-iam-secret}
+      IAM__STORAGETYPE: sqlite
+      IAM__SQLITEPATH: /data/iam.db
+      OPENAWS__CONSOLE__APIURL: http://iam:9380
+      OPENAWS__CONSOLE__UIURL: http://iam:9381
+    volumes:
+      - iam-data:/data
+
 volumes:
   console-data:
   cloudwatch-data:
   tickets-data:
+  iam-data:

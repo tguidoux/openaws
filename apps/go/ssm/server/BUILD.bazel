@@ -6,6 +6,7 @@ openaws_go_library(
     srcs = [
         "auth_middleware.go",
         "config.go",
+        "iam_authorizer.go",
         "main.go",
         "startup_credentials.go",
         "startup_parameters.go",
@@ -30,6 +31,7 @@ openaws_go_library(
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/server/console:go_default_library",
         "//pkgs/v1/server/health:go_default_library",
+        "//pkgs/v1/server/iamauth:go_default_library",
         "//pkgs/v1/server/metrics:go_default_library",
         "//pkgs/v1/server/middleware:go_default_library",
         "//pkgs/v1/server/tls:go_default_library",
@@ -68,6 +70,7 @@ filegroup(
     srcs = [
         "BUILD.bazel",
         "config.yaml",
+        "iam_authorizer.go",
         "main.go",
     ],
     visibility = ["//:__pkg__"],

@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,8 +17,29 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 )
+
+// KeyResolver authenticates access keys with OpenIAM instead of a local
+// credential store (see pkgs/v1/server/iamauth). Errors of type *AuthError are
+// written as is; other errors fail closed with ServiceUnavailable.
+type KeyResolver interface {
+	// SigningKey returns the SigV4 signing key of an access key for one
+	// credential scope, and the identity it belongs to.
+	SigningKey(ctx context.Context, accessKeyID, sessionToken, date, region, service string) ([]byte, *iampolicy.Identity, error)
+	// AuthenticateSecret checks an access key's secret (legacy query auth).
+	AuthenticateSecret(ctx context.Context, accessKeyID, secret, sessionToken string) (*iampolicy.Identity, error)
+}
+
+// AuthError is an authentication or authorization failure with its AWS
+// error code.
+type AuthError struct {
+	Code    string
+	Message string
+}
+
+func (e *AuthError) Error() string { return e.Code + ": " + e.Message }
 
 // AuthOptions configures the shared SigV4 authentication middleware. Each
 // openaws service injects its wire format and policy so the AWS-visible
@@ -64,6 +87,25 @@ type AuthOptions struct {
 	// to "/" and can leave it off.
 	EscapedPathSigning bool
 
+	// AdditionalServices are other SigV4 service names accepted in the
+	// credential scope (OpenIAM serves both "iam" and "sts").
+	AdditionalServices []string
+
+	// IAM, when non-nil, authenticates access keys with OpenIAM (users,
+	// roles and temporary credentials) instead of CredStore, and stores the
+	// identity in the request context (iampolicy.IdentityFromContext).
+	IAM KeyResolver
+
+	// Authorize, when non-nil, authorizes every authenticated request. It
+	// receives the request (body already read) and the IAM identity (nil
+	// when authenticated by CredStore). A non-nil error denies the request:
+	// *AuthError codes are written as is, other errors as AccessDeniedCode.
+	Authorize func(r *http.Request, body []byte, id *iampolicy.Identity) error
+
+	// AccessDeniedCode is the error code of denied requests (default
+	// "AccessDenied"; JSON services use "AccessDeniedException").
+	AccessDeniedCode string
+
 	// WithCredential, when non-nil, decorates the request context with the
 	// authenticated credential (e.g. SSM stores the caller identity for
 	// LastModifiedUser and session ownership).
@@ -106,7 +148,7 @@ func IsExemptPath(path string, prefixes []string) bool {
 func Auth(opts AuthOptions) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if opts.CredStore == nil || IsExemptPath(r.URL.Path, opts.ExemptPrefixes) {
+			if (opts.CredStore == nil && opts.IAM == nil) || IsExemptPath(r.URL.Path, opts.ExemptPrefixes) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -145,6 +187,16 @@ func (o AuthOptions) verifyLegacyQuery(w http.ResponseWriter, r *http.Request, n
 		return
 	}
 
+	if o.IAM != nil {
+		id, err := o.IAM.AuthenticateSecret(r.Context(), accessKeyID, secretAccessKey, sessionToken(r))
+		if err != nil {
+			o.writeResolverError(w, r, accessKeyID, err)
+			return
+		}
+		o.serveAuthenticated(w, r, next, nil, id)
+		return
+	}
+
 	cred, err := o.CredStore.GetByAccessKeyID(accessKeyID)
 	if err != nil {
 		o.WriteError(w, "InvalidClientTokenId",
@@ -153,13 +205,75 @@ func (o AuthOptions) verifyLegacyQuery(w http.ResponseWriter, r *http.Request, n
 		return
 	}
 
-	if cred.SecretAccessKey != secretAccessKey {
+	if subtle.ConstantTimeCompare([]byte(cred.SecretAccessKey), []byte(secretAccessKey)) != 1 {
 		o.WriteError(w, "SignatureDoesNotMatch",
 			"The request signature we calculated does not match the signature you provided.")
 		o.Log.Warningf("secret mismatch for access key ID %q for request %s %s", accessKeyID, r.Method, r.URL.Path)
 		return
 	}
 
+	o.serveAuthenticated(w, r, next, cred, nil)
+}
+
+// sessionToken returns the STS session token of a request (header or
+// presigned query parameter).
+func sessionToken(r *http.Request) string {
+	if t := r.Header.Get("X-Amz-Security-Token"); t != "" {
+		return t
+	}
+	return r.URL.Query().Get("X-Amz-Security-Token")
+}
+
+// writeResolverError writes an OpenIAM authentication failure.
+func (o AuthOptions) writeResolverError(w http.ResponseWriter, r *http.Request, accessKeyID string, err error) {
+	var ae *AuthError
+	if errors.As(err, &ae) {
+		o.WriteError(w, ae.Code, ae.Message)
+		o.Log.Warningf("OpenIAM rejected access key ID %q for request %s %s: %s", accessKeyID, r.Method, r.URL.Path, ae.Code)
+		return
+	}
+	o.WriteError(w, "ServiceUnavailable", "The request could not be authenticated: OpenIAM is unavailable.")
+	o.Log.Errorf("OpenIAM authentication failed for request %s %s: %v", r.Method, r.URL.Path, err)
+}
+
+// serveAuthenticated decorates the context of an authenticated request,
+// authorizes it and calls next.
+func (o AuthOptions) serveAuthenticated(w http.ResponseWriter, r *http.Request, next http.Handler, cred *credentials.Credential, id *iampolicy.Identity) {
+	ctx := r.Context()
+	if id != nil {
+		ctx = iampolicy.WithIdentity(ctx, id)
+		if cred == nil {
+			cred = &credentials.Credential{AccessKeyID: id.AccessKeyID, Label: id.DisplayName(), AccountID: id.Account}
+		}
+	}
+	if o.WithCredential != nil && cred != nil {
+		ctx = o.WithCredential(ctx, cred)
+	}
+	r = r.WithContext(ctx)
+
+	if o.Authorize != nil {
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
+		if err != nil {
+			o.WriteError(w, "InternalError", "Failed to read request body.")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if err := o.Authorize(r, body, id); err != nil {
+			code := o.AccessDeniedCode
+			if code == "" {
+				code = "AccessDenied"
+			}
+			msg := err.Error()
+			var ae *AuthError
+			if errors.As(err, &ae) {
+				code, msg = ae.Code, ae.Message
+			}
+			o.WriteError(w, code, msg)
+			o.Log.Warningf("access denied for request %s %s: %s", r.Method, r.URL.Path, msg)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	next.ServeHTTP(w, r)
 }
 
@@ -252,7 +366,7 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 	}
 
 	// Validate the service name in the credential scope
-	if parts.Service != o.Service {
+	if parts.Service != o.Service && !containsString(o.AdditionalServices, parts.Service) {
 		o.WriteError(w, "InvalidSignatureException",
 			fmt.Sprintf("Credential should be scoped to service %q, but got %q", o.Service, parts.Service))
 		o.Log.Warningf("SigV4 service mismatch: expected %q, got %q for request %s %s",
@@ -269,13 +383,25 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 		return
 	}
 
-	// Look up the credential by Access Key ID
-	cred, err := o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
-	if err != nil {
-		o.WriteError(w, "InvalidClientTokenId",
-			"The AWS Access Key Id you provided does not exist in our records.")
-		o.Log.Warningf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
-		return
+	// Look up the credential (or its OpenIAM signing key) by Access Key ID.
+	var cred *credentials.Credential
+	var identity *iampolicy.Identity
+	var signingKey []byte
+	if o.IAM != nil {
+		signingKey, identity, err = o.IAM.SigningKey(r.Context(), parts.AccessKeyID, sessionToken(r), parts.Date, parts.Region, parts.Service)
+		if err != nil {
+			o.writeResolverError(w, r, parts.AccessKeyID, err)
+			return
+		}
+	} else {
+		cred, err = o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
+		if err != nil {
+			o.WriteError(w, "InvalidClientTokenId",
+				"The AWS Access Key Id you provided does not exist in our records.")
+			o.Log.Warningf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
+			return
+		}
+		signingKey = deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service)
 	}
 
 	// Read the request body for the payload hash, then restore it.
@@ -349,9 +475,6 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 		hashSHA256([]byte(canonicalReq)),
 	)
 
-	// Derive the signing key
-	signingKey := deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service)
-
 	// Compute the signature
 	computedSignature := hex.EncodeToString(hmacSHA256(signingKey, []byte(stringToSign)))
 
@@ -365,10 +488,16 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 		return
 	}
 
-	if o.WithCredential != nil {
-		r = r.WithContext(o.WithCredential(r.Context(), cred))
+	o.serveAuthenticated(w, r, next, cred, identity)
+}
+
+func containsString(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
 	}
-	next.ServeHTTP(w, r)
+	return false
 }
 
 // parseSigV4AuthHeader parses an AWS SigV4 Authorization header.
@@ -549,18 +678,10 @@ func canonicalHeaders(r *http.Request, signedHeaders string) (canonical string, 
 	return b.String(), headerNames
 }
 
-// deriveSigningKey computes the AWS SigV4 signing key.
-// Key derivation chain:
-//
-//	kDate    = HMAC("AWS4" + secret, date)
-//	kRegion  = HMAC(kDate, region)
-//	kService = HMAC(kRegion, service)
-//	kSigning = HMAC(kService, "aws4_request")
+// deriveSigningKey computes the AWS SigV4 signing key (see
+// credentials.DeriveSigningKey).
 func deriveSigningKey(secret, date, region, service string) []byte {
-	kDate := hmacSHA256([]byte("AWS4"+secret), []byte(date))
-	kRegion := hmacSHA256(kDate, []byte(region))
-	kService := hmacSHA256(kRegion, []byte(service))
-	return hmacSHA256(kService, []byte("aws4_request"))
+	return credentials.DeriveSigningKey(secret, date, region, service)
 }
 
 // ---------------------------------------------------------------------------

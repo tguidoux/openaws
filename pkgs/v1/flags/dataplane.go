@@ -204,3 +204,14 @@ func rolloutBucket(seed, clientID string) float64 {
 	n, _ := eval.Hash(seed, clientID, 2)
 	return n
 }
+
+// ConfigurationTokenTarget returns the application, environment and profile
+// IDs of a valid configuration token (used to authorize
+// GetLatestConfiguration).
+func (e *Engine) ConfigurationTokenTarget(token string) (appID, envID, profileID string, err error) {
+	t, err := e.parseToken(token)
+	if err != nil {
+		return "", "", "", err
+	}
+	return t.ApplicationId, t.EnvironmentId, t.ProfileId, nil
+}

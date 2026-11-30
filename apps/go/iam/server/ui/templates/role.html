@@ -1,0 +1,26 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<a href="/roles" class="back-link">← Roles</a>
+<h1>{{.V.Role.RoleName}}</h1>
+<p class="muted">{{.V.Role.Description}}</p>
+<dl class="details">
+    <dt>ARN</dt><dd class="mono">{{.V.Role.Arn}}</dd>
+    <dt>Role ID</dt><dd class="mono">{{.V.Role.RoleID}}</dd>
+    <dt>Max session</dt><dd>{{.V.Role.MaxSessionDuration}} s</dd>
+    <dt>Created</dt><dd>{{fmtTime .V.Role.CreateDate}}</dd>
+</dl>
+<div class="actions-bar">
+    <form method="POST" action="/roles/{{pathEsc .V.Role.RoleName}}/delete" class="inline" data-confirm="Delete role {{.V.Role.RoleName}}? Policies must be removed first.">
+        <button type="submit" class="btn btn-danger">Delete role</button>
+    </form>
+</div>
+<div class="card">
+    <h2>Trust policy</h2>
+    <form method="POST" action="/roles/{{pathEsc .V.Role.RoleName}}/trust">
+        <textarea name="document" class="doc-input" aria-label="Trust policy">{{.V.Role.AssumeRolePolicyDocument}}</textarea>
+        <button type="submit" class="btn btn-primary btn-sm">Update trust policy</button>
+    </form>
+    <pre class="code-block">aws sts assume-role --endpoint-url {{.V.Endpoint}} --role-arn {{.V.Role.Arn}} --role-session-name my-session</pre>
+</div>
+{{template "policies" .V.Policies}}
+{{end}}

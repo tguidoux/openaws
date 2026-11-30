@@ -107,6 +107,7 @@ func TestCheck_ReportsMissingSharedPattern(t *testing.T) {
 		"missing examples/sqs/README.md",
 		"server config.yaml has no rateLimit section",
 		"apps/docker_compose/openaws/docker-compose.yml must run the sqs service",
+		"missing apps/go/sqs/server/iam_authorizer.go",
 	} {
 		assert.Contains(t, problems, want)
 	}

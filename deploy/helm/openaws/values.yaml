@@ -12,6 +12,9 @@
 #     --set global.openaws.token.value=$(openssl rand -hex 32) \
 #     --set console.enabled=true --set global.openaws.consoleEnabled=true \
 #     --set sqs.enabled=true --set sqs.secret.serverSecret=$(openssl rand -hex 32)
+#
+#   - iam.enabled + global.openaws.iamEnabled install OpenIAM and make every service
+#     authenticate access keys with it and authorize each request against IAM policies.
 
 # Shared with every subchart (service charts and console read global.openaws).
 global:
@@ -29,6 +32,13 @@ global:
     consoleEnabled: false
     console:
       # -- Register with an external console instead (overrides the above)
+      url: ""
+    # -- Requires iam.enabled: when true, every service authenticates access keys
+    # with the OpenIAM installed by this chart (http://openaws-iam:9380) and authorizes
+    # every request against IAM policies. Requires the token.
+    iamEnabled: false
+    iam:
+      # -- Use an external OpenIAM instead (overrides the above)
       url: ""
 
 console:
@@ -63,5 +73,12 @@ tickets:
 flags:
   # -- Install the flags service
   enabled: false
+  secret:
+    serverSecret: ""
+
+iam:
+  # -- Install the iam service (OpenIAM; set global.openaws.iamEnabled too to enforce it on every service)
+  enabled: false
+  fullnameOverride: openaws-iam
   secret:
     serverSecret: ""

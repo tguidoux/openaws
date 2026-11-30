@@ -1,0 +1,126 @@
+# Kubernetes — OpenIAM with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/iam) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace openiam
+#   kubectl -n openiam create secret generic openiam --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/iam/kubernetes/k8s.yaml
+#   kubectl -n openiam port-forward svc/openiam 9380:9380 9381:9381
+#
+# Then create access keys in the web UI (http://localhost:9381/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openiam-config
+  namespace: openiam
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9380
+    iam:
+      nodeAddress: "openiam.openiam.svc.cluster.local:9380"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/iam.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9381
+    metrics:
+      enabled: true
+      port: 9382
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openiam-data
+  namespace: openiam
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openiam
+  namespace: openiam
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openiam
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openiam
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: iam-server
+          image: ghcr.io/tguidoux/openaws/iam-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/openiam/config.yaml
+            - name: IAM__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: openiam
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: 9380}
+            - {name: ui, containerPort: 9381}
+            - {name: metrics, containerPort: 9382}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/openiam}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: openiam-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: openiam-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openiam
+  namespace: openiam
+spec:
+  selector:
+    app.kubernetes.io/name: openiam
+  ports:
+    - {name: api, port: 9380, targetPort: api}
+    - {name: ui, port: 9381, targetPort: ui}
+    - {name: metrics, port: 9382, targetPort: metrics}

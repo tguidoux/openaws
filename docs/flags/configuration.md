@@ -134,3 +134,16 @@ startup:
 Creates missing applications, environments and feature flag profiles at startup (matched by name;
 existing resources are never modified). A newly created profile gets its flags as version 1, deployed to
 every listed environment with `OpenFlags.Instant`. Useful for local development, demos and tests.
+
+### OpenIAM (`openaws.iam`)
+
+```yaml
+openaws:
+  iam:
+    url: ""          # OPENAWS__IAM__URL: enforce OpenIAM (authentication + appconfig:<Action> authorization)
+    cacheSeconds: 30 # OPENAWS__IAM__CACHESECONDS
+```
+
+With `openaws.iam.url` set, access keys are authenticated by [OpenIAM](../iam/README.md) instead of the local
+credential store, and every request is authorized against IAM policies. See the
+[actions and resources](../iam/api-reference.md#service-actions-and-resources) of this service.

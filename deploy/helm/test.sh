@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICES=(ssm sqs cloudwatch tickets flags)
+SERVICES=(ssm sqs cloudwatch tickets flags iam)
 fail() { echo "❌ $*" >&2; exit 1; }
 expect_kinds() { # <rendered> <kind>...
   local out=$1; shift
@@ -76,6 +76,17 @@ out=$(helm template t openaws --set console.enabled=true --set global.openaws.co
 grep -q "name: openaws-token$" <<<"$out" && fail "umbrella: must not create a token Secret when an existing one is used"
 if helm template t openaws --set console.enabled=true --set global.openaws.consoleEnabled=true >/dev/null 2>&1; then fail "umbrella: console without token must fail"; fi
 if helm template t openaws --set console.enabled=true --set global.openaws.token.value=x >/dev/null 2>&1; then fail "umbrella: console.enabled without global.openaws.consoleEnabled must fail"; fi
+
+echo "▶ openaws umbrella: OpenIAM enforcement"
+iam=(--set global.openaws.token.value=tok --set iam.enabled=true --set global.openaws.iamEnabled=true)
+for s in "${SERVICES[@]}"; do iam+=(--set "$s.enabled=true" --set "$s.secret.serverSecret=x"); done
+out=$(helm template t openaws "${iam[@]}")
+grep -q "name: openaws-iam$" <<<"$out" || fail "umbrella: OpenIAM not rendered as openaws-iam"
+[[ $(grep -c "value: \"http://openaws-iam:9380\"" <<<"$out") == "$(( ${#SERVICES[@]} - 1 ))" ]] || fail "umbrella: every service but iam must enforce OpenIAM"
+out=$(helm template t openaws --set global.openaws.token.value=tok --set sqs.enabled=true --set sqs.secret.serverSecret=x)
+grep -q "OPENAWS__IAM__URL" <<<"$out" && fail "umbrella: services must not use OpenIAM when it is disabled"
+if helm template t openaws --set global.openaws.token.value=x --set global.openaws.iamEnabled=true >/dev/null 2>&1; then fail "umbrella: global.openaws.iamEnabled without iam.enabled must fail"; fi
+if helm template t openaws --set iam.enabled=true --set global.openaws.iamEnabled=true --set iam.secret.serverSecret=x >/dev/null 2>&1; then fail "umbrella: OpenIAM without token must fail"; fi
 
 if [[ "${BOOT:-0}" == "1" ]]; then
   root=$(git rev-parse --show-toplevel)

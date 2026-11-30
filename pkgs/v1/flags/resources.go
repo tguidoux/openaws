@@ -695,3 +695,32 @@ func lessByName(a, b, idA, idB string) bool {
 	}
 	return idA < idB
 }
+
+// ResolveIDs resolves application, environment and profile identifiers (IDs
+// or names; empty values are skipped) to IDs, keeping identifiers that do not
+// resolve unchanged.
+func (e *Engine) ResolveIDs(app, env, profile string) (appID, envID, profileID string) {
+	appID, envID, profileID = app, env, profile
+	_ = e.store.View(func(r kv.Reader) error {
+		if app == "" {
+			return nil
+		}
+		a, err := e.ResolveApplication(r, app)
+		if err != nil {
+			return nil
+		}
+		appID = a.Id
+		if env != "" {
+			if v, err := e.ResolveEnvironment(r, a.Id, env); err == nil {
+				envID = v.Id
+			}
+		}
+		if profile != "" {
+			if p, err := e.ResolveProfile(r, a.Id, profile); err == nil {
+				profileID = p.Id
+			}
+		}
+		return nil
+	})
+	return appID, envID, profileID
+}

@@ -1,0 +1,63 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<a href="/policies" class="back-link">← Policies</a>
+<h1>{{.V.Policy.PolicyName}}</h1>
+<p class="muted">{{.V.Policy.Description}}</p>
+<dl class="details">
+    <dt>ARN</dt><dd class="mono">{{.V.Policy.Arn}}</dd>
+    <dt>Type</dt><dd>{{if .V.Policy.AWSManaged}}AWS managed{{else}}Customer managed{{end}}</dd>
+    <dt>Default version</dt><dd>{{.V.Policy.DefaultVersionID}}</dd>
+    <dt>Attachments</dt><dd>{{.V.Policy.AttachmentCount}} (used as boundary: {{.V.Policy.PermissionsBoundaryUsageCount}})</dd>
+</dl>
+{{if not .V.Policy.AWSManaged}}
+<div class="actions-bar">
+    <form method="POST" action="/policy/delete" class="inline" data-confirm="Delete policy {{.V.Policy.PolicyName}}? It must be detached from every entity first.">
+        <input type="hidden" name="arn" value="{{.V.Policy.Arn}}">
+        <button type="submit" class="btn btn-danger">Delete policy</button>
+    </form>
+</div>
+{{end}}
+<div class="card">
+    <h2>Policy document ({{.V.Policy.DefaultVersionID}})</h2>
+    <pre class="doc">{{.V.Document}}</pre>
+</div>
+{{if not .V.Policy.AWSManaged}}
+<div class="card">
+    <h2>Versions</h2>
+    <table class="table table-compact">
+        <thead><tr><th>Version</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+        {{range .V.Versions}}
+        <tr>
+            <td data-label="Version">{{.VersionID}}{{if .IsDefaultVersion}} <span class="badge badge-success">default</span>{{end}}</td>
+            <td data-label="Created">{{fmtTime .CreateDate}}</td>
+            <td class="action-cell">{{if not .IsDefaultVersion}}
+                <form method="POST" action="/policy/default" class="inline">
+                    <input type="hidden" name="arn" value="{{$.V.Policy.Arn}}"><input type="hidden" name="version" value="{{.VersionID}}">
+                    <button class="btn btn-sm btn-secondary">Set as default</button>
+                </form>{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    <details>
+        <summary>Create a new version</summary>
+        <form method="POST" action="/policy/versions">
+            <input type="hidden" name="arn" value="{{.V.Policy.Arn}}">
+            <textarea name="document" class="doc-input" aria-label="Policy document">{{.V.Document}}</textarea>
+            <button type="submit" class="btn btn-primary btn-sm">Save as new default version</button>
+        </form>
+    </details>
+</div>
+{{end}}
+<div class="card">
+    <h2>Attached to</h2>
+    {{if or .V.Entities.Users .V.Entities.Groups .V.Entities.Roles}}
+    <ul>
+        {{range .V.Entities.Users}}<li>User <a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></li>{{end}}
+        {{range .V.Entities.Groups}}<li>Group <a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></li>{{end}}
+        {{range .V.Entities.Roles}}<li>Role <a href="/roles/{{pathEsc .RoleName}}">{{.RoleName}}</a></li>{{end}}
+    </ul>
+    {{else}}<p class="empty-state">Not attached to any entity.</p>{{end}}
+</div>
+{{end}}

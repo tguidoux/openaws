@@ -117,6 +117,13 @@ openaws:
     apiUrl: ""       # how the console reaches this API (default http://<ssm.nodeAddress>)
     uiUrl: ""        # how the console reaches this UI (default http://localhost:<ui.port>)
     publicUrl: ""    # endpoint shown to users (default http://<ssm.nodeAddress>)
+  iam:
+    url: ""          # OPENAWS__IAM__URL: enforce OpenIAM (authentication + ssm:<Action> authorization)
+    cacheSeconds: 30 # OPENAWS__IAM__CACHESECONDS
 ```
+
+With `openaws.iam.url` set, access keys are authenticated by [OpenIAM](../iam/README.md) instead of the local
+credential store, and every request is authorized against IAM policies. See the
+[actions and resources](../iam/api-reference.md#service-actions-and-resources) of this service.
 
 See [docs/console.md](../console.md).
