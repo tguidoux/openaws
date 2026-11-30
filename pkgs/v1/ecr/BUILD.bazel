@@ -1,0 +1,27 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "engine.go",
+        "errors.go",
+        "gc.go",
+        "images.go",
+        "lifecycle.go",
+        "models.go",
+        "policies.go",
+        "pullthrough.go",
+        "repositories.go",
+        "time.go",
+        "token.go",
+        "uploads.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/ecr",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/iampolicy:go_default_library",
+        "//pkgs/v1/common/id:go_default_library",
+        "//pkgs/v1/common/kv:go_default_library",
+        "//pkgs/v1/ecr/blob:go_default_library",
+    ],
+)

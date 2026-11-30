@@ -1,0 +1,45 @@
+{{define "content"}}
+{{template "ecrstyles"}}
+<a href="/repos/{{.V.Repo}}" class="back-link">← {{.V.Repo}}</a>
+<h1>Lifecycle policy</h1>
+<p class="muted">Rules that expire images automatically (tagStatus, countType imageCountMoreThan / sinceImagePushed).</p>
+
+<div class="card">
+    <h2>Policy document</h2>
+    <form method="POST" action="/repos/{{.V.Repo}}/lifecycle">
+        <textarea name="policy" rows="14" class="mono" placeholder='{"rules":[{"rulePriority":1,"description":"Keep 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'>{{.V.Policy}}</textarea>
+        <div class="form-row">
+            <button type="submit" class="btn btn-primary">Save policy</button>
+            <button type="submit" class="btn" formaction="/repos/{{.V.Repo}}/lifecycle/preview">Preview</button>
+        </div>
+    </form>
+    <form method="POST" action="/repos/{{.V.Repo}}/lifecycle/delete" data-confirm="Delete the lifecycle policy?">
+        <button type="submit" class="btn btn-danger">Delete policy</button>
+    </form>
+</div>
+
+{{if .V.Preview}}
+<div class="card">
+    <h2>Preview ({{.V.Preview.Status}})</h2>
+    <p class="hint">The images this policy would expire. Nothing has been deleted.</p>
+    {{range .V.Preview.Rules}}
+        {{if .ImageReferences}}
+        <h3>Rule {{.RuleID}} ({{.Action.Type}})</h3>
+        <table class="table">
+            <thead><tr><th>Digest</th><th>Tags</th><th>Pushed at</th></tr></thead>
+            <tbody>
+            {{range .ImageReferences}}
+            <tr>
+                <td class="digest">{{.ImageDigest}}</td>
+                <td>{{range .ImageTags}}<span class="tag-pill">{{.}}</span>{{end}}</td>
+                <td>{{fmtTime .ImagePushedAt}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{end}}
+    {{end}}
+    {{if not .V.Preview.Rules}}<p class="empty-state">No image matches the policy.</p>{{end}}
+</div>
+{{end}}
+{{end}}

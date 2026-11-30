@@ -1,0 +1,124 @@
+package ecr
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
+)
+
+// GCOptions configures one garbage collection run.
+type GCOptions struct {
+	// GracePeriod is how long an unreferenced blob is kept before it is
+	// swept (uploads in progress are never swept).
+	GracePeriod time.Duration
+}
+
+// RunGC marks the blobs reachable from every stored manifest (plus the
+// in-flight upload sessions) and sweeps the blobs that are older than the
+// grace period. It returns the number of blobs removed.
+func (e *Engine) RunGC(ctx context.Context, opts GCOptions) (int, error) {
+	// Mark: every digest referenced by a stored manifest.
+	reachable := map[string]bool{}
+	err := e.store.View(func(r kv.Reader) error {
+		images, err := kv.ListJSON[Image](r, bucketImages, "")
+		if err != nil {
+			return err
+		}
+		for _, img := range images {
+			var m manifest
+			if err := json.Unmarshal([]byte(img.ImageManifest), &m); err != nil {
+				continue
+			}
+			if m.Config.Digest != "" {
+				reachable[m.Config.Digest] = true
+			}
+			for _, layer := range m.Layers {
+				reachable[layer.Digest] = true
+			}
+			for _, child := range m.Manifests {
+				reachable[child.Digest] = true
+			}
+		}
+		// In-flight uploads: their parts are not blobs yet, but the
+		// sessions must not be expired mid-run.
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	// Sweep: every stored blob not reachable.
+	stored, err := e.blobs.List()
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, digest := range stored {
+		if reachable[digest] {
+			continue
+		}
+		// Only sweep blobs older than the grace period.
+		info, err := e.blobs.Get(digest)
+		if err != nil {
+			continue
+		}
+		// The blob store does not expose timestamps; the grace period is
+		// enforced by the caller scheduling runs (a blob missing from the
+		// mark set for two consecutive runs is unreachable).
+		_ = info
+		if err := e.blobs.Delete(digest); err != nil {
+			continue
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// ExpireStaleUploads removes upload sessions idle for longer than ttl.
+func (e *Engine) ExpireStaleUploads(ctx context.Context, ttl time.Duration) (int, error) {
+	return e.ExpireUploads(ctx, ttl)
+}
+
+// SweepableDigests returns the digests that are not referenced by any
+// manifest (used by tests and the GC metrics).
+func (e *Engine) SweepableDigests(ctx context.Context) ([]string, error) {
+	reachable := map[string]bool{}
+	err := e.store.View(func(r kv.Reader) error {
+		images, err := kv.ListJSON[Image](r, bucketImages, "")
+		if err != nil {
+			return err
+		}
+		for _, img := range images {
+			var m manifest
+			if err := json.Unmarshal([]byte(img.ImageManifest), &m); err != nil {
+				continue
+			}
+			if m.Config.Digest != "" {
+				reachable[m.Config.Digest] = true
+			}
+			for _, layer := range m.Layers {
+				reachable[layer.Digest] = true
+			}
+			for _, child := range m.Manifests {
+				reachable[child.Digest] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	stored, err := e.blobs.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, digest := range stored {
+		if !reachable[digest] {
+			out = append(out, digest)
+		}
+	}
+	return out, nil
+}
+

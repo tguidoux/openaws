@@ -1,0 +1,45 @@
+{{define "content"}}
+{{template "ecrstyles"}}
+<a href="/repos/{{.V.Repo}}" class="back-link">← {{.V.Repo}}</a>
+<h1>Image <span class="digest">{{.V.Image.ImageDigest}}</span></h1>
+<p class="muted">
+    {{if .V.Image.ImageTags}}Tags: {{range .V.Image.ImageTags}}<span class="tag-pill">{{.}}</span>{{end}}{{end}}
+    · Size: {{bytes .V.Image.ImageSizeBytes}}
+    · Pushed: {{fmtTime .V.Image.ImagePushedAt}}
+    {{if not .V.Image.LastPulledAt.IsZero}} · Last pulled: {{fmtTime .V.Image.LastPulledAt}}{{end}}
+</p>
+
+{{if .V.Detail.Layers}}
+<div class="card">
+    <h2>Layers</h2>
+    <table class="table">
+        <thead><tr><th>Digest</th><th>Size</th></tr></thead>
+        <tbody>
+        {{range .V.Detail.Layers}}
+        <tr><td class="digest">{{.Digest}}</td><td>{{bytes .Size}}</td></tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+
+{{if .V.Detail.Children}}
+<div class="card">
+    <h2>Manifest list children</h2>
+    <table class="table">
+        <thead><tr><th>Digest</th><th>Size</th></tr></thead>
+        <tbody>
+        {{range .V.Detail.Children}}
+        <tr><td class="digest">{{.Digest}}</td><td>{{bytes .Size}}</td></tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+
+<div class="card">
+    <h2>Manifest</h2>
+    <p class="hint">Media type: <code>{{.V.Detail.MediaType}}</code></p>
+    <pre class="manifest">{{.V.Detail.Manifest}}</pre>
+</div>
+{{end}}

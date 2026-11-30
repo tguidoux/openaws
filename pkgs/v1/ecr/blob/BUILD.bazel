@@ -1,0 +1,17 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = [
+        "blob.go",
+        "filesystem.go",
+        "s3.go",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/ecr/blob",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_s3//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_s3//types:go_default_library",
+    ],
+)

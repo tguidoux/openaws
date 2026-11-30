@@ -1,0 +1,95 @@
+server:
+  host: "0.0.0.0"
+  port: 9400
+
+ecr:
+  # External address clients use to reach the server (host:port). It builds
+  # repositoryUri (<nodeAddress>/<repo>) and the registry proxy endpoint.
+  nodeAddress: "localhost:9400"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/ecr.db"
+  badgerPath: "/tmp/ecr-badger"
+  postgresDsn: ""
+  # Server secret, injected as the ECR__SERVERSECRET environment
+  # variable by the Helm chart. It signs the ECR authorization tokens
+  # (GetAuthorizationToken / docker login). Never commit real secrets to
+  # source control.
+  serverSecret: "dev-only-not-for-production"
+  # How long an ECR authorization token is valid (hours, like AWS).
+  authTokenTtlHours: 12
+  # Blob storage for image layers and configs: "memory" (default with
+  # storageType=memory), "filesystem" or "s3".
+  blobStorage:
+    type: "memory"
+    # path: "/data/ecr-blobs"       # filesystem backend
+    # s3:
+    #   endpoint: "http://minio:9000"
+    #   bucket: "ecr-blobs"
+    #   region: "us-east-1"
+    #   prefix: "ecr/"
+    #   accessKeyId: ""
+    #   secretAccessKey: ""
+    #   usePathStyle: true
+  # Background blob garbage collector (removes unreferenced blobs and
+  # expires stale upload sessions).
+  gc:
+    enabled: true
+    intervalSeconds: 3600
+    gracePeriodSeconds: 3600
+  # How often lifecycle policies are applied (0 disables the evaluator).
+  lifecycleIntervalSeconds: 300
+  # Maximum size of a single blob upload in bytes (0 = unlimited).
+  maxUploadSizeBytes: 0
+  # Pull-through cache upstream registries, keyed by the rule's ECR
+  # repository prefix (anonymous when missing).
+  pullThrough:
+    upstreams: {}
+    #   docker-hub:
+    #     url: "https://registry-1.docker.io"
+    #     username: ""
+    #     password: ""
+
+# Repositories created at startup when missing.
+startup:
+  repositories: []
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9401
+
+metrics:
+  enabled: true
+  port: 9402
+
+environment: "local"
+
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"

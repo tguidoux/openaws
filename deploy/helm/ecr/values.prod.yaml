@@ -1,0 +1,52 @@
+# Production values for the ecr chart. Overrides values.yaml.
+
+image:
+  tag: ""  # pin a specific version in production
+
+secret:
+  existingSecret: ""  # REQUIRED in production: Secret with a "serverSecret" key (or set secret.serverSecret)
+
+config:
+  ecr:
+    storageType: "sqlite"
+    sqlitePath: "/data/ecr.db"
+    blobStorage:
+      type: "filesystem"
+      path: "/data/ecr-blobs"
+      # Or S3 (any S3-compatible endpoint; credentials from a Secret via extraEnv):
+      # type: "s3"
+      # s3:
+      #   endpoint: "https://s3.amazonaws.com"
+      #   bucket: "openecr-blobs"
+      #   region: "us-east-1"
+      #   prefix: "ecr/"
+
+persistence:
+  enabled: true
+  storageClass: ""  # use a fast SSD-backed storage class
+  size: 50Gi
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"  # image layers can be large
+  hosts:
+    - host: ecr.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: null
+  maxUnavailable: 1

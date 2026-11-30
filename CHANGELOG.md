@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **ecr** (OpenECR): a new service that replicates Amazon ECR on the AWS JSON 1.1 protocol and
+  serves the OCI Distribution API (`/v2/`) on the same port, so `aws ecr` and
+  `docker login / push / pull` work unchanged. It covers repositories (tag immutability,
+  scan-on-push, encryption configuration, tags), images (`PutImage`, `ListImages`,
+  `DescribeImages`, `BatchGetImage`, `BatchDeleteImage`, `BatchCheckLayerAvailability`,
+  `GetDownloadUrlForLayer`), `GetAuthorizationToken` (HMAC-signed 12h tokens used as the
+  `docker login` password), repository and registry policies, lifecycle policies with preview and
+  a background evaluator, image scan state, pull-through cache rules (Docker Hub, GHCR, Quay,
+  any OCI registry), registry settings, and a background blob GC. Image blobs live in a
+  pluggable store (filesystem, S3-compatible, memory) while metadata uses the shared kv store.
+  It ships a web UI (repositories, images with push commands, policy and lifecycle editors,
+  pull-through rules, registry settings), a Helm chart, examples and IAM managed policies
+  (`AmazonEC2ContainerRegistryFullAccess`, `...ReadOnly`, `...PowerUser`).
 - **codedeploy** (OpenCodeDeploy): a new service that replicates AWS CodeDeploy on the AWS JSON 1.1
   protocol, compatible with the AWS CLI and SDKs. It covers applications, deployment groups (EC2 tag
   filters, Auto Scaling group names, alarm and trigger configurations), deployment configurations

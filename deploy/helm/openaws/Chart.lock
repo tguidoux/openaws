@@ -23,8 +23,11 @@ dependencies:
 - name: iam
   repository: file://../iam
   version: 0.1.0
+- name: ecr
+  repository: file://../ecr
+  version: 0.1.0
 - name: codedeploy
   repository: file://../codedeploy
   version: 0.1.0
-digest: sha256:3c475dac695cc5ffd47ee42483c6daef320c819db7f6c37b03db9a325cbdaab3
-generated: "2026-11-30T13:49:09.177218+01:00"
+digest: sha256:a3e79a5546fba5ad4c2671480fd77a2eb94e59953af5c9266d040f0f12704f60
+generated: "2026-11-30T20:45:00.120539+01:00"

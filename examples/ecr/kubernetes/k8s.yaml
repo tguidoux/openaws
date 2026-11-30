@@ -1,0 +1,129 @@
+# Kubernetes — OpenECR with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/ecr) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace openecr
+#   kubectl -n openecr create secret generic openecr --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/ecr/kubernetes/k8s.yaml
+#   kubectl -n openecr port-forward svc/openecr 9400:9400 9401:9401
+#
+# Then create access keys in the web UI (http://localhost:9401/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openecr-config
+  namespace: openecr
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9400
+    ecr:
+      nodeAddress: "openecr.openecr.svc.cluster.local:9400"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/ecr.db"
+      blobStorage:
+        type: "filesystem"
+        path: "/data/blobs"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9401
+    metrics:
+      enabled: true
+      port: 9402
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openecr-data
+  namespace: openecr
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openecr
+  namespace: openecr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openecr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openecr
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: ecr-server
+          image: ghcr.io/tguidoux/openaws/ecr-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/openecr/config.yaml
+            - name: ECR__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: openecr
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: 9400}
+            - {name: ui, containerPort: 9401}
+            - {name: metrics, containerPort: 9402}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/openecr}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: openecr-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: openecr-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openecr
+  namespace: openecr
+spec:
+  selector:
+    app.kubernetes.io/name: openecr
+  ports:
+    - {name: api, port: 9400, targetPort: api}
+    - {name: ui, port: 9401, targetPort: ui}
+    - {name: metrics, port: 9402, targetPort: metrics}

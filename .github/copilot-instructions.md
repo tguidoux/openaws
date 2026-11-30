@@ -37,6 +37,8 @@ openaws is a monorepo of lightweight, self-hostable AWS-compatible services.
 - `pkgs/v1/tickets/` - OpenTickets engine (workspaces, teams, issues, projects, cycles, webhooks on the shared kv store), `types/`, `dispatcher/`
 - `pkgs/v1/iam/` - OpenIAM engine (users, groups, roles, policies, access keys, STS sessions, simulator)
 - `pkgs/v1/flags/` - OpenFlags engine (AppConfig resources, deployments, data plane), `eval/` (GrowthBook-compatible evaluation), `schema/` (flag documents), `client/` (Go SDK)
+- `apps/go/ecr/server/` - ecr-server (OpenECR): ECR API (AWS JSON 1.1) + OCI Distribution `/v2/` endpoint, Web UI
+- `pkgs/v1/ecr/` - OpenECR engine (repositories, images, manifests, policies, lifecycle, pull-through, GC), `blob/` (memory, filesystem, s3 blob stores)
 - `tools/` - Custom Bazel rules, release tool, CI helpers
 - `deploy/helm/` - `openaws-common` library chart, thin per-service charts (`<svc>/`), `openaws` umbrella chart (see docs/helm.md)
 - `examples/<svc>/` - Deployment examples (Docker, Docker Compose, Kubernetes, CLI commands)

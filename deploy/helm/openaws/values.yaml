@@ -83,6 +83,12 @@ iam:
   secret:
     serverSecret: ""
 
+ecr:
+  # -- Install the ecr service
+  enabled: false
+  secret:
+    serverSecret: ""
+
 codedeploy:
   # -- Install the codedeploy service
   enabled: false

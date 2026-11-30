@@ -1,0 +1,17 @@
+{{define "content"}}
+{{template "ecrstyles"}}
+<a href="/repos/{{.V.Repo}}" class="back-link">← {{.V.Repo}}</a>
+<h1>Repository policy</h1>
+<p class="muted">The resource policy of <code class="mono">{{.V.Arn}}</code>. Evaluated by OpenIAM as a resource-based policy.</p>
+
+<div class="card">
+    <h2>Policy document</h2>
+    <form method="POST" action="/repos/{{.V.Repo}}/policy">
+        <textarea name="policy" rows="14" class="mono" placeholder='{"Version":"2012-10-17","Statement":[]}'>{{.V.Policy}}</textarea>
+        <button type="submit" class="btn btn-primary">Save policy</button>
+    </form>
+    <form method="POST" action="/repos/{{.V.Repo}}/policy/delete" data-confirm="Delete the repository policy?">
+        <button type="submit" class="btn btn-danger">Delete policy</button>
+    </form>
+</div>
+{{end}}

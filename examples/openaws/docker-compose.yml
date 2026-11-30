@@ -128,6 +128,22 @@ services:
     volumes:
       - iam-data:/data
 
+  ecr:
+    image: ghcr.io/tguidoux/openaws/ecr-server:latest
+    ports:
+      - "9400:9400"
+      - "9401:9401"
+    environment:
+      <<: *openaws
+      ECR__NODEADDRESS: localhost:9400
+      ECR__SERVERSECRET: ${ECR_SERVER_SECRET:-change-me-ecr-secret}
+      ECR__STORAGETYPE: sqlite
+      ECR__SQLITEPATH: /data/ecr.db
+      OPENAWS__CONSOLE__APIURL: http://ecr:9400
+      OPENAWS__CONSOLE__UIURL: http://ecr:9401
+    volumes:
+      - ecr-data:/data
+
   codedeploy:
     image: ghcr.io/tguidoux/openaws/codedeploy-server:latest
     ports:
@@ -149,4 +165,5 @@ volumes:
   cloudwatch-data:
   tickets-data:
   iam-data:
+  ecr-data:
   codedeploy-data:
