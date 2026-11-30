@@ -2,8 +2,8 @@ apiVersion: v2
 name: codedeploy
 description: OpenCodeDeploy - a self-hosted AWS-compatible AWS CodeDeploy server
 type: application
-version: "0.1.0"
-appVersion: "v0.1.0"
+version: "0.4.0"
+appVersion: "v0.4.0"
 keywords:
   - codedeploy
   - aws
