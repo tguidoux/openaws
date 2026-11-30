@@ -3,7 +3,7 @@ name: openaws
 description: Umbrella chart installing any combination of openaws services (lightweight self-hosted AWS-compatible services) and the optional console.
 type: application
 version: "0.3.0"
-appVersion: "0.3.0"
+appVersion: "v0.3.0"
 home: https://github.com/tguidoux/openaws
 sources:
   - https://github.com/tguidoux/openaws

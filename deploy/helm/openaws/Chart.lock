@@ -4,24 +4,24 @@ dependencies:
   version: 0.1.0
 - name: console
   repository: file://../console
-  version: 0.2.1
+  version: 0.3.0
 - name: ssm
   repository: file://../ssm
-  version: 0.2.1
+  version: 0.3.0
 - name: sqs
   repository: file://../sqs
-  version: 0.2.2
+  version: 0.3.0
 - name: cloudwatch
   repository: file://../cloudwatch
-  version: 0.1.0
+  version: 0.3.0
 - name: tickets
   repository: file://../tickets
-  version: 0.1.0
+  version: 0.3.0
 - name: flags
   repository: file://../flags
-  version: 0.1.0
+  version: 0.3.0
 - name: iam
   repository: file://../iam
-  version: 0.1.0
-digest: sha256:1ff8d9eb3de879600263d85b5c0e8b803f51fd580d7e847750931f06fff4edfc
-generated: "2026-11-29T19:48:47.113319+01:00"
+  version: 0.3.0
+digest: sha256:f15acb4c192806d5cae05cfbd023a8a8cdd049735543382214282b1104f51d84
+generated: "2026-11-30T09:09:01.908515059Z"
