@@ -110,7 +110,8 @@ See [docs/adding-a-service.md](docs/adding-a-service.md) for the full walkthroug
 2. Implement actions in `apps/go/<svc>/server/handlers` and the domain logic in `pkgs/v1/<svc>` (on the `kv.Store`);
    reuse `pkgs/v1/common/*` and `pkgs/v1/server/*`.
 3. Write `docs/<svc>/api-reference.md`, fill `docs/<svc>/AGENTS.md` and the examples, add a `CHANGELOG.md` entry.
-4. Release it with `bazel run //tools/release -- --service <svc>` (or the Release workflow).
+4. It is released with every other service by the **Release all** workflow (`bazel run //tools/release -- --all vX.Y.Z`),
+   or alone with `bazel run //tools/release -- --service <svc>` (or the Release (single service) workflow).
 
 ## Documentation Maintenance
 

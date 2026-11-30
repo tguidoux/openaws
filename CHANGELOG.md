@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Release all** workflow (`.github/workflows/release-all.yml`) and `tools/release --all vX.Y.Z`. They release every
+  service and component of `services.yaml` at one version. One commit bumps every chart, the umbrella chart and its
+  lock. Then the tool creates the tags `vX.Y.Z` and `<name>/vX.Y.Z` in one atomic push, pushes every image as
+  `:vX.Y.Z` and `:latest`, and creates one GitHub Release with the changes of each service. The workflow runs the
+  services check, the tests and the Helm tests first, and supports dry-run, draft, pre-release and resume.
 - **iam** (OpenIAM): a new service that replicates AWS IAM and STS on the Query protocol, compatible with the
   AWS CLI and SDKs. It covers users, groups, roles, customer and AWS managed policies (with versions),
   inline policies, permissions boundaries, tags, access keys, `SimulatePrincipalPolicy` /

@@ -1,4 +1,4 @@
-name: Release
+name: Release (single service)
 
 on:
   workflow_dispatch:

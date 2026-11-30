@@ -160,7 +160,9 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
 
 ## Releasing
 
-Each service is released on its own with the release tool (see
+A registered service is part of every platform release: the **Release all** workflow
+(`bazel run //tools/release -- --all vX.Y.Z`) tags, builds and publishes everything in `services.yaml`.
+A service can also be released on its own with the release tool (see
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing)):
 
 ```bash

@@ -201,3 +201,57 @@ func TestReleaseNotesBody(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFlags_All(t *testing.T) {
+	f := parseFlags([]string{"--all", "1.2.0", "--dry-run"})
+	if !f.all || f.version != "v1.2.0" || !f.dryRun || f.service != "" {
+		t.Errorf("unexpected flags %+v", f)
+	}
+}
+
+func TestPlatformRelease_TagsAndCharts(t *testing.T) {
+	reg := &services.Registry{
+		Services:   []services.Service{{Name: "sqs", Images: []services.Image{{Name: "sqs-server", Target: "//apps/go/sqs/server:sqs_server_image"}}}},
+		Components: []services.Component{{Name: "console", Images: []services.Image{{Name: "console", Target: "//apps/go/console/server:console_image"}}}},
+	}
+	p := newPlatformRelease(reg, "v1.0.0")
+	if got := strings.Join(p.tags(), " "); got != "sqs/v1.0.0 console/v1.0.0 v1.0.0" {
+		t.Errorf("unexpected tags %q", got)
+	}
+	if got := strings.Join(p.charts(), " "); got != "deploy/helm/sqs/Chart.yaml deploy/helm/console/Chart.yaml deploy/helm/openaws/Chart.yaml" {
+		t.Errorf("unexpected charts %q", got)
+	}
+}
+
+func TestPlatformNotesBody(t *testing.T) {
+	reg := &services.Registry{Services: []services.Service{
+		{Name: "sqs", Images: []services.Image{{Name: "sqs-server", Target: "//apps/go/sqs/server:sqs_server_image"}}},
+		{Name: "iam", Images: []services.Image{{Name: "iam-server", Target: "//apps/go/iam/server:iam_server_image"}}},
+	}}
+	p := newPlatformRelease(reg, "v1.0.0")
+	p.previous["sqs"] = "sqs/v0.2.2"
+	p.previousPlatform = "v0.9.0"
+	body := platformNotesBody(p, map[string]string{"sqs": "- fix queue", "iam": "- add OpenIAM"})
+	for _, want := range []string{
+		"| sqs | `sqs/v1.0.0` | `ghcr.io/tguidoux/openaws/sqs-server:v1.0.0` |",
+		"### sqs (since sqs/v0.2.2)\n\n- fix queue",
+		"### iam (first release)\n\n- add OpenIAM",
+		"helm install openaws deploy/helm/openaws",
+		"compare/v0.9.0...v1.0.0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("release notes missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestCompareVersions(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want int
+	}{{"v1.0.0", "v1.0.0", 0}, {"v0.10.0", "v0.9.9", 1}, {"v1.2.3", "v1.3.0", -1}} {
+		if got := compareVersions(tc.a, tc.b); got != tc.want {
+			t.Errorf("compareVersions(%s, %s) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}

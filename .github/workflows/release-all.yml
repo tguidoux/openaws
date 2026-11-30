@@ -1,0 +1,174 @@
+name: Release all
+
+# Releases every service and component of services.yaml at one version:
+#   - tags <name>/vX.Y.Z for each of them and vX.Y.Z for the platform,
+#   - bumps every Helm chart and the umbrella chart (deploy/helm/openaws) in one commit,
+#   - pushes every image as :vX.Y.Z and :latest to ghcr.io/tguidoux/openaws,
+#   - creates the GitHub Release vX.Y.Z with the changes of every service.
+# To release a single service, use the "Release (single service)" workflow instead.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. v0.4.0 (tags v0.4.0 and <service>/v0.4.0)"
+        required: true
+        type: string
+      dry-run:
+        description: "Only show what would happen (no commit, tag, image or release)"
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: "Create the GitHub Release as a draft"
+        required: false
+        type: boolean
+        default: false
+      pre-release:
+        description: "Mark the GitHub Release as a pre-release"
+        required: false
+        type: boolean
+        default: false
+      resume:
+        description: "Resume an interrupted release whose tags already exist (skips tagging)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+
+# Never run two releases at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # ==============================================================================
+  # Validate the version and run the full test suite before anything is published.
+  # ==============================================================================
+  verify:
+    name: Verify ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Only the repository owner can trigger releases.
+    if: github.actor == 'tguidoux'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          v="${INPUT#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version '$INPUT': expected vX.Y.Z (e.g. v0.4.0)"
+            exit 1
+          fi
+          echo "version=v$v" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check tags
+        if: ${{ !inputs.resume }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "::error::Tag $VERSION already exists (set 'resume' to finish an interrupted release)"
+            exit 1
+          fi
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Service conventions
+        run: bazel run //tools/services:check
+
+      - name: Tests
+        run: bazel test //... --test_output=errors
+
+      - name: Helm charts
+        run: deploy/helm/test.sh
+
+  # ==============================================================================
+  # Release everything with the release tool (bazel run //tools/release -- --all).
+  # ==============================================================================
+  release:
+    name: Release ${{ needs.verify.outputs.version }}
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # Full history for tags and release notes
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: true
+          repository-cache: true
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      # OS-dependent module extensions (e.g. docker_compose) would add a linux
+      # entry to MODULE.bazel.lock and make the release tool's clean-tree check fail.
+      - name: Keep MODULE.bazel.lock read-only
+        run: echo "common --lockfile_mode=off" >> ~/.bazelrc
+
+      - name: Login to GitHub Container Registry
+        if: ${{ !inputs.dry-run }}
+        env:
+          # A PAT (write:packages) is needed the first time a package is created on GHCR.
+          CR_TOKEN: ${{ secrets.CR_PAT || secrets.GITHUB_TOKEN }}
+        run: echo "$CR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Run release tool
+        env:
+          DOCKER_CONFIG: /home/runner/.docker
+          HOME: /home/runner
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          ARGS=(--all "$VERSION")
+          [ "${{ inputs.dry-run }}" = "true" ] && ARGS+=(--dry-run)
+          [ "${{ inputs.draft }}" = "true" ] && ARGS+=(--draft)
+          [ "${{ inputs.pre-release }}" = "true" ] && ARGS+=(--pre-release)
+          [ "${{ inputs.resume }}" = "true" ] && ARGS+=(--skip-tag)
+          echo "🚀 bazel run //tools/release -- ${ARGS[*]}"
+          bazel run //tools/release:release -- "${ARGS[@]}"
+
+      - name: Summary
+        if: ${{ success() && !inputs.dry-run }}
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          {
+            echo "## 🎉 openaws $VERSION released"
+            echo
+            echo "- Release: https://github.com/${{ github.repository }}/releases/tag/$VERSION"
+            echo "- Tags: \`$VERSION\` and \`<service>/$VERSION\` for every service and component"
+            echo "- Images: \`ghcr.io/tguidoux/openaws/<image>:$VERSION\` (and \`:latest\`)"
+          } >> "$GITHUB_STEP_SUMMARY"

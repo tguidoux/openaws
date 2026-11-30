@@ -104,8 +104,10 @@ bazel run //:go.clean    # after changing go.mod
 
 Services are registered in [`services.yaml`](services.yaml). `bazel run //tools/services:check` checks that every
 service follows the shared conventions (layout, ports, chart, image), and CI builds each registered service in a matrix.
-Releases are per service: `bazel run //tools/release -- --service <svc>` creates the tag `<svc>/vX.Y.Z` and publishes
-`ghcr.io/tguidoux/openaws/<svc>-server`. New services are generated with
+Releases: the **Release all** workflow (`bazel run //tools/release -- --all vX.Y.Z`) releases every service and
+component at one version. It creates the tags `vX.Y.Z` and `<svc>/vX.Y.Z`, the images
+`ghcr.io/tguidoux/openaws/<image>:vX.Y.Z`, the Helm charts and a GitHub Release. To release a single service, use
+`bazel run //tools/release -- --service <svc>` (tag `<svc>/vX.Y.Z`). New services are generated with
 `bazel run //tools/scaffold -- new <svc> ...` — see [docs/adding-a-service.md](docs/adding-a-service.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
