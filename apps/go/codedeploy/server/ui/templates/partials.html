@@ -1,0 +1,8 @@
+{{define "cli"}}
+<div class="card">
+    <h2>AWS CLI</h2>
+    <p class="hint">Point the AWS CLI or SDKs at this OpenCodeDeploy instance.</p>
+    <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
+    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
+</div>
+{{end}}

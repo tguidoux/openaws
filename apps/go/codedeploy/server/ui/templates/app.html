@@ -1,0 +1,60 @@
+{{define "content"}}
+<h1>{{.V.App.ApplicationName}}</h1>
+<p class="muted">{{.V.App.Description}} — ID <code class="mono">{{.V.App.ApplicationId}}</code>, created {{fmtTime .V.App.CreatedAt}}</p>
+
+<form method="POST" action="/apps/{{pathEscape .V.App.ApplicationName}}/delete" class="inline-form">
+    <button type="submit" class="btn btn-danger">Delete application</button>
+</form>
+
+<h2>Deployment groups</h2>
+{{if .V.Groups}}
+{{range .V.Groups}}
+<div class="card">
+    <h3><a href="/apps/{{pathEscape $.V.App.ApplicationName}}/groups/{{pathEscape .Group.DeploymentGroupName}}">{{.Group.DeploymentGroupName}}</a></h3>
+    <p class="muted">Config: <code>{{.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.Group.DeploymentGroupId}}</code></p>
+    {{if .Deployments}}
+    <table class="table">
+        <thead><tr><th>Deployment</th><th>Status</th><th>Created</th><th>Completed</th></tr></thead>
+        <tbody>
+        {{range .Deployments}}
+        <tr>
+            <td data-label="Deployment" class="mono"><a href="/apps/{{pathEscape $.V.App.ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a></td>
+            <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
+            <td data-label="Created">{{fmtTime .CreateTime}}</td>
+            <td data-label="Completed">{{fmtTime .CompleteTime}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No deployments yet.</p>
+    {{end}}
+</div>
+{{end}}
+{{else}}
+<p class="empty-state">No deployment groups yet. Create one below.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create deployment group</h2>
+    <form method="POST" action="/apps/{{pathEscape .V.App.ApplicationName}}/groups">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="group-name">Name</label>
+                <input type="text" id="group-name" name="name" required maxlength="100" placeholder="prod-instances">
+            </div>
+            <div class="form-group">
+                <label for="group-config">Deployment configuration</label>
+                <select id="group-config" name="deploymentConfigName">
+                    {{range .V.Configs}}
+                    <option value="{{.DeploymentConfigName}}">{{.DeploymentConfigName}}</option>
+                    {{end}}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create deployment group</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}

@@ -1,0 +1,29 @@
+# Docker Compose — OpenCodeDeploy with SQLite persistence
+#
+# Usage:
+#   docker compose -f examples/codedeploy/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   API:     http://localhost:9390 (SigV4, create access keys in the Web UI)
+#   Web UI:  http://localhost:9391
+#   Metrics: http://localhost:9392/metrics
+
+services:
+  codedeploy:
+    image: ghcr.io/tguidoux/openaws/codedeploy-server:latest
+    ports:
+      - "9390:9390"  # API
+      - "9391:9391"  # Web UI
+      - "9392:9392"  # Metrics
+    environment:
+      CODEDEPLOY__NODEADDRESS: localhost:9390
+      CODEDEPLOY__SERVERSECRET: ${CODEDEPLOY_SERVER_SECRET:-change-me-codedeploy-secret}
+      CODEDEPLOY__STORAGETYPE: sqlite
+      CODEDEPLOY__SQLITEPATH: /data/codedeploy.db
+      ENVIRONMENT: local
+    volumes:
+      - codedeploy-data:/data
+    restart: unless-stopped
+
+volumes:
+  codedeploy-data:

@@ -1,0 +1,53 @@
+{{define "content"}}
+<h1>Deployment <span class="mono">{{.V.Deployment.DeploymentId}}</span></h1>
+<p class="muted">
+    <a href="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}">{{.V.App}} / {{.V.Group}}</a> —
+    config <code>{{.V.Deployment.DeploymentConfigName}}</code>,
+    created {{fmtTime .V.Deployment.CreateTime}},
+    <span class="badge {{stateClass .V.Deployment.Status}}">{{.V.Deployment.Status}}</span>
+</p>
+{{if .V.Deployment.StatusReason}}<p class="muted">{{.V.Deployment.StatusReason}}</p>{{end}}
+{{if .V.Deployment.ErrorInformation}}<p class="muted">{{.V.Deployment.ErrorInformation.Code}}: {{.V.Deployment.ErrorInformation.Message}}</p>{{end}}
+
+{{if eq .V.Deployment.Status "InProgress"}}
+<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form">
+    <button type="submit" class="btn btn-danger">Stop deployment</button>
+</form>
+{{end}}
+
+{{if .V.Deployment.Revision}}
+<div class="card">
+    <h2>Revision</h2>
+    <p class="muted">{{.V.Deployment.Revision.RevisionType}}</p>
+    {{if .V.Deployment.Revision.AppSpecContent}}
+    <pre class="export-block">{{.V.Deployment.Revision.AppSpecContent.Content}}</pre>
+    {{end}}
+</div>
+{{end}}
+
+<h2>Instances</h2>
+{{range .V.Instances}}
+<div class="card">
+    <h3><span class="mono">{{.InstanceId}}</span> <span class="badge {{stateClass .Status}}">{{.Status}}</span></h3>
+    {{if .StatusReason}}<p class="muted">{{.StatusReason}}</p>{{end}}
+    <table class="table">
+        <thead><tr><th>Lifecycle event</th><th>Status</th><th>Start</th><th>End</th><th>Duration (ms)</th></tr></thead>
+        <tbody>
+        {{range .LifecycleEvents}}
+        <tr>
+            <td data-label="Event">{{.LifecycleEventName}}</td>
+            <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
+            <td data-label="Start">{{fmtTime .StartTime}}</td>
+            <td data-label="End">{{fmtTime .EndTime}}</td>
+            <td data-label="Duration" class="num">{{.Duration}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<p class="empty-state">No instances in this deployment.</p>
+{{end}}
+
+{{template "cli" .}}
+{{end}}

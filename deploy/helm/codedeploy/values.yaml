@@ -1,0 +1,236 @@
+# codedeploy (OpenCodeDeploy) Helm chart values (openaws).
+# Shared Kubernetes settings are identical across openaws service charts (see deploy/helm/openaws-common).
+
+# -- Number of replicas
+replicaCount: 1
+
+image:
+  # -- Image repository
+  repository: ghcr.io/tguidoux/openaws/codedeploy-server
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image tag (defaults to chart appVersion)
+  tag: ""
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full name
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Create a service account
+  create: true
+  # -- Annotations for the service account
+  annotations: {}
+  # -- Name of the service account (generated if not set)
+  name: ""
+
+# -- Pod annotations
+podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
+
+# -- Pod security context
+podSecurityContext:
+  fsGroup: 65532
+  runAsNonRoot: true
+  runAsUser: 65532
+
+# -- Container security context
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  # -- Service type
+  type: ClusterIP
+  # -- Service annotations
+  annotations: {}
+  # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
+  ports:
+    api: 9390
+    ui: 9391
+    metrics: 9392
+
+# Server secret, injected as the CODEDEPLOY__SERVERSECRET environment variable (REQUIRED).
+secret:
+  # -- Server secret value (ignored when existingSecret is set)
+  serverSecret: ""
+  # -- Existing Secret with a "serverSecret" key
+  existingSecret: ""
+
+# Persistence (enable when the server stores data on disk)
+persistence:
+  # -- Enable a PersistentVolumeClaim mounted at mountPath
+  enabled: false
+  # -- Use an existing claim instead of creating one
+  existingClaim: ""
+  # -- Storage class name ("-" for none, empty for cluster default)
+  storageClass: ""
+  # -- Access modes
+  accessModes:
+    - ReadWriteOnce
+  # -- Storage size
+  size: 10Gi
+  # -- Mount path
+  mountPath: /data
+
+ingress:
+  # -- Enable ingress
+  enabled: false
+  # -- Ingress class name
+  className: ""
+  # -- Ingress annotations
+  annotations: {}
+  # -- Hosts; each host routes to `port` (api|ui, default api), overridable per path
+  hosts:
+    - host: codedeploy.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- TLS configuration
+  tls: []
+
+# -- Resource limits and requests
+resources:
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity rules
+affinity: {}
+# -- Priority class name
+priorityClassName: ""
+
+# -- Pod disruption budget
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# -- Readiness probe
+readinessProbe:
+  httpGet:
+    path: /health
+    port: health
+  initialDelaySeconds: 5
+  periodSeconds: 10
+# -- Liveness probe
+livenessProbe:
+  httpGet:
+    path: /health
+    port: health
+  initialDelaySeconds: 15
+  periodSeconds: 20
+# -- Startup probe
+startupProbe:
+  httpGet:
+    path: /health
+    port: health
+  periodSeconds: 5
+  failureThreshold: 30
+
+# -- Autoscaling
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+# -- Extra environment variables (any config value can be overridden with SECTION__KEY)
+extraEnv: []
+# -- Extra envFrom sources
+extraEnvFrom: []
+# -- Extra volumes
+extraVolumes: []
+# -- Extra volume mounts
+extraVolumeMounts: []
+
+# -- Network policy
+networkPolicy:
+  enabled: false
+  ingress:
+    allowAll: true
+    rules: []
+  egress:
+    allowAll: true
+    rules: []
+
+# -- Prometheus Operator ServiceMonitor
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# openaws integration: admin API (credentials without UI) and console registration.
+# When installed through the `openaws` umbrella chart, these come from
+# global.openaws and every service registers with the console automatically.
+openaws:
+  token:
+    # -- Secret holding the shared openaws token (enables /openaws/admin/v1/ and registration)
+    secretName: ""
+    # -- Key of the token in that Secret (default "token")
+    secretKey: ""
+  console:
+    # -- Console URL to register with (empty = do not register)
+    url: ""
+  iam:
+    # -- OpenIAM URL (e.g. http://openaws-iam:9380). When set (with the token), access keys are
+    # authenticated by OpenIAM and every request is authorized against IAM policies.
+    url: ""
+
+# -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/codedeploy/server/config.yaml).
+# codedeploy.serverSecret is never rendered here: the chart injects it as the
+# CODEDEPLOY__SERVERSECRET environment variable from `secret`.
+config:
+  server:
+    host: "0.0.0.0"
+    port: 9390
+    tls:
+      enabled: false
+      certFile: ""
+      keyFile: ""
+  codedeploy:
+    nodeAddress: ""  # defaults to the in-cluster service address
+    region: "us-east-1"
+    accountId: "123456789012"
+    # memory | sqlite | badger | postgres (sqlite and badger need persistence.enabled;
+    # set codedeploy.postgresDsn through extraEnv CODEDEPLOY__POSTGRESDSN from a Secret)
+    storageType: "memory"
+    sqlitePath: "/data/codedeploy.db"
+    badgerPath: "/data/badger"
+    # How often in-progress deployments advance, in seconds.
+    deploymentTickSeconds: 5
+  log:
+    level: "info"
+  health:
+    port: 8001
+  ui:
+    enabled: true
+    port: 9391
+  metrics:
+    enabled: true
+    port: 9392
+  environment: "prod"
+  requestLogging:
+    enabled: true
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
+    perAction: false
+  # SigV4 auth: create access keys in the web UI (/credentials) or seed them
+  # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
+  auth:
+    enabled: true

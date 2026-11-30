@@ -74,6 +74,16 @@ services:
     images:
       - name: iam-server
         target: //apps/go/iam/server:iam_server_image
+  - name: codedeploy
+    title: OpenCodeDeploy
+    aws: AWS CodeDeploy
+    ports:
+      api: 9390
+      ui: 9391
+      metrics: 9392
+    images:
+      - name: codedeploy-server
+        target: //apps/go/codedeploy/server:codedeploy_server_image
 
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the

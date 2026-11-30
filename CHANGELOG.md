@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **codedeploy** (OpenCodeDeploy): a new service that replicates AWS CodeDeploy on the AWS JSON 1.1
+  protocol, compatible with the AWS CLI and SDKs. It covers applications, deployment groups (EC2 tag
+  filters, Auto Scaling group names, alarm and trigger configurations), deployment configurations
+  (the `CodeDeployDefault.*` built-ins plus custom minimum-healthy-hosts configurations),
+  application revisions (S3, GitHub, String and AppSpecContent locations), and deployments with the
+  full in-place lifecycle event list per instance (`ApplicationStop` … `ValidateService`), batch
+  progression respecting minimum healthy hosts, `PutLifecycleEventHookExecutionStatus`,
+  `StopDeployment`, `BatchGetDeployments`, deployment targets and tags. It ships a web UI
+  (applications, deployment groups, deployments with per-instance lifecycle events, deployment
+  configurations), a Helm chart and examples.
 - **Release all** workflow (`.github/workflows/release-all.yml`) and `tools/release --all vX.Y.Z`. They release every
   service and component of `services.yaml` at one version. One commit bumps every chart, the umbrella chart and its
   lock. Then the tool creates the tags `vX.Y.Z` and `<name>/vX.Y.Z` in one atomic push, pushes every image as

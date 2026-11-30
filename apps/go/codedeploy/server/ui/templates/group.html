@@ -1,0 +1,40 @@
+{{define "content"}}
+<h1>{{.V.App}} / {{.V.Group.DeploymentGroupName}}</h1>
+<p class="muted">Config: <code>{{.V.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.V.Group.DeploymentGroupId}}</code></p>
+
+<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group.DeploymentGroupName}}/delete" class="inline-form">
+    <button type="submit" class="btn btn-danger">Delete deployment group</button>
+</form>
+
+<h2>Deployments</h2>
+{{if .V.Deployments}}
+<table class="table">
+    <thead><tr><th>Deployment</th><th>Status</th><th>Created</th><th>Completed</th></tr></thead>
+    <tbody>
+    {{range .V.Deployments}}
+    <tr>
+        <td data-label="Deployment" class="mono"><a href="/apps/{{pathEscape $.V.App}}/groups/{{pathEscape $.V.Group.DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a></td>
+        <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
+        <td data-label="Created">{{fmtTime .CreateTime}}</td>
+        <td data-label="Completed">{{fmtTime .CompleteTime}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No deployments yet.</p>
+{{end}}
+
+<div class="card">
+    <h2>Start deployment</h2>
+    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group.DeploymentGroupName}}/deployments">
+        <div class="form-group">
+            <label for="bundle">AppSpec content (deployed as an inline revision)</label>
+            <textarea id="bundle" name="bundle" rows="6" placeholder="version: 0.0&#10;files:&#10;  - source: /&#10;    destination: /var/www/app"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Start deployment</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}

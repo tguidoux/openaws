@@ -82,3 +82,9 @@ iam:
   fullnameOverride: openaws-iam
   secret:
     serverSecret: ""
+
+codedeploy:
+  # -- Install the codedeploy service
+  enabled: false
+  secret:
+    serverSecret: ""
