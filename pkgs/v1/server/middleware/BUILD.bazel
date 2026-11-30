@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "auth.go",
+        "chunked.go",
         "middleware.go",
         "rate_limiter.go",
         "request_logger.go",

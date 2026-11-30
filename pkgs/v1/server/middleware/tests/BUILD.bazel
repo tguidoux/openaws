@@ -4,6 +4,7 @@ openaws_go_test(
     name = "go_default_test",
     srcs = [
         "auth_iam_test.go",
+        "auth_streaming_test.go",
         "auth_test.go",
         "middleware_test.go",
         "rate_limiter_test.go",
@@ -14,5 +15,6 @@ openaws_go_test(
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/server/middleware:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
     ],
 )

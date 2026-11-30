@@ -1,0 +1,39 @@
+{{define "content"}}
+{{template "s3styles"}}
+<h1>Buckets</h1>
+<p class="muted">S3-compatible object storage. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{if .V.Buckets}}
+<table class="table">
+    <thead><tr><th>Name</th><th>Region</th><th>Objects</th><th>Size</th><th>Versioning</th><th>Created</th></tr></thead>
+    <tbody>
+    {{range .V.Buckets}}
+    <tr>
+        <td data-label="Name"><a href="/buckets/{{.Name}}">{{.Name}}</a></td>
+        <td data-label="Region">{{.Region}}</td>
+        <td data-label="Objects" class="num">{{.ObjectCount}}</td>
+        <td data-label="Size" class="num">{{bytes .Size}}</td>
+        <td data-label="Versioning">{{if .Versioning}}{{.Versioning}}{{else}}Disabled{{end}}</td>
+        <td data-label="Created">{{fmtTime .CreationDate}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No buckets yet. Create one below, or run <code>aws s3 mb s3://my-bucket</code>.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create bucket</h2>
+    <form method="POST" action="/buckets">
+        <div class="form-group">
+            <label for="bucket-name">Name</label>
+            <input type="text" id="bucket-name" name="name" required minlength="3" maxlength="63" pattern="[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]" placeholder="my-bucket">
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="versioning"> Enable versioning</label>
+        <button type="submit" class="btn btn-primary">Create bucket</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}

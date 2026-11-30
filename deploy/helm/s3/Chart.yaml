@@ -1,0 +1,20 @@
+apiVersion: v2
+name: s3
+description: OpenS3 - a self-hosted AWS-compatible Simple Storage Service (buckets, objects, multipart uploads, versioning, presigned URLs) server
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+keywords:
+  - s3
+  - aws
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+annotations:
+  category: DeveloperTools
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

@@ -1,0 +1,73 @@
+server:
+  host: "0.0.0.0"
+  port: 9410
+
+s3:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9410"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/s3.db"
+  badgerPath: "/tmp/s3-badger"
+  postgresDsn: ""
+  # Server secret, injected as the S3__SERVERSECRET environment
+  # variable by the Helm chart. Never commit real secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+  # Object bodies: "memory" (default with storageType=memory) or "filesystem"
+  # (default otherwise). Metadata lives in storageType.
+  dataStorage:
+    type: "memory"
+    # path: "/data/s3-objects"
+  # Virtual-hosted-style addressing: <bucket>.<baseDomain> addresses <bucket>
+  # (e.g. "s3.localhost"). Path-style requests always work.
+  baseDomains: []
+  # Maximum PutObject / UploadPart body in bytes (0 = 5 GiB, the AWS limit).
+  maxObjectSizeBytes: 0
+  # Multipart uploads older than this are aborted (hours).
+  multipartUploadTtlHours: 168
+  # How often unreferenced object bodies are swept and stale uploads expired
+  # (seconds; negative disables).
+  gcIntervalSeconds: 3600
+  # Buckets created at startup when missing.
+  initialBuckets:
+    - name: "local-bucket"
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9411
+
+metrics:
+  enabled: true
+  port: 9412
+
+environment: "local"
+
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"

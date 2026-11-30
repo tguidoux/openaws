@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **s3** (OpenS3): a new service that replicates Amazon S3 on the S3 REST API (restXml, path-style and
+  virtual-hosted-style), so `aws s3`, `aws s3api` and the AWS SDKs work unchanged. It covers buckets
+  (versioning, tags, policies, CORS, location; ACLs disabled), objects (`PutObject`, `GetObject`,
+  `HeadObject`, `DeleteObject`, `DeleteObjects`, `CopyObject`, tagging, `GetObjectAttributes`) with user
+  metadata, range and `partNumber` reads, conditional reads and writes (`If-Match`, `If-None-Match: *`, ...),
+  versioning with delete markers, multipart uploads (including `UploadPartCopy`, composite and full-object
+  checksums), `ListObjects`/`ListObjectsV2`/`ListObjectVersions`/`ListMultipartUploads`/`ListParts` with
+  delimiters and pagination, flexible checksums (CRC32, CRC32C, CRC64NVME, SHA1, SHA256, header or aws-chunked
+  trailer) and Content-MD5. Metadata uses the shared kv store; object bodies live in a memory or filesystem
+  data store with a background GC. It ships a bucket/object browser UI, a Helm chart, examples, an OpenIAM
+  mapper (`s3:GetObject`, `s3:ListBucket`, ... on bucket/object ARNs with bucket policies) and the
+  `AmazonS3FullAccess` / `AmazonS3ReadOnlyAccess` managed policies.
+- **server/middleware**: `AuthOptions.StreamingBody` (S3-style signed `X-Amz-Content-Sha256` without
+  buffering the body, `UNSIGNED-PAYLOAD`, aws-chunked with chunk/trailer signature verification through
+  `NewChunkedReader`) and `AuthOptions.AllowPresignedURLs` (query-string SigV4).
 - **ecr** (OpenECR): a new service that replicates Amazon ECR on the AWS JSON 1.1 protocol and
   serves the OCI Distribution API (`/v2/`) on the same port, so `aws ecr` and
   `docker login / push / pull` work unchanged. It covers repositories (tag immutability,

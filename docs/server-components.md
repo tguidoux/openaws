@@ -33,23 +33,34 @@ middleware.Auth(middleware.AuthOptions{
 })
 ```
 
-| Option | ssm | sqs | flags |
-|--------|-----|-----|-------|
-| `Service` | `ssm` | `sqs` | `appconfig` (AppConfig and AppConfigData share it) |
-| `WriteError` | AWS JSON 1.1, HTTP 400 (`{"__type": ...}`) | Query XML `<ErrorResponse>`, HTTP 403 | restJson1 (`X-Amzn-ErrorType` header), HTTP 403 |
-| `AllowLegacyQueryAuth` | no | yes (`AWSAccessKeyId` / `AWSSecretAccessKey`, used by awslocal and older SDKs) | no |
-| `StrictSigV4Checks` | yes | no | yes |
-| `EscapedPathSigning` | no | no | yes (restJson1: ARNs travel URL-encoded in paths) |
-| `ExemptPrefixes` | `/agent/`, `/v1/data-channel/` | none | `/openflags/v1/sdk/`, `/api/features/` (SDK keys) |
-| `WithCredential` | stores `types.Caller` (`LastModifiedUser`, session owner) | none | records the access key as the audit actor |
+| Option | ssm | sqs | flags | s3 |
+|--------|-----|-----|-------|----|
+| `Service` | `ssm` | `sqs` | `appconfig` (AppConfig and AppConfigData share it) | `s3` |
+| `WriteError` | AWS JSON 1.1, HTTP 400 (`{"__type": ...}`) | Query XML `<ErrorResponse>`, HTTP 403 | restJson1 (`X-Amzn-ErrorType` header), HTTP 403 | S3 XML `<Error>`, HTTP 403 |
+| `AllowLegacyQueryAuth` | no | yes (`AWSAccessKeyId` / `AWSSecretAccessKey`, used by awslocal and older SDKs) | no | no |
+| `StrictSigV4Checks` | yes | no | yes | no |
+| `EscapedPathSigning` | no | no | yes (restJson1: ARNs travel URL-encoded in paths) | no (S3 signs the path once) |
+| `StreamingBody` | no | no | no | yes (object bodies are never buffered) |
+| `AllowPresignedURLs` | no | no | no | yes |
+| `ExemptPrefixes` | `/agent/`, `/v1/data-channel/` | none | `/openflags/v1/sdk/`, `/api/features/` (SDK keys) | none (`OPTIONS` preflights bypass auth in `auth_middleware.go`) |
+| `WithCredential` | stores `types.Caller` (`LastModifiedUser`, session owner) | none | records the access key as the audit actor | none |
+
+`StreamingBody` leaves the request body unread: the payload hash comes from the required
+`X-Amz-Content-Sha256` header. A hex hash is verified while the handler reads the body (the read fails with
+`middleware.ErrContentSHA256Mismatch`); `UNSIGNED-PAYLOAD` and the `STREAMING-*` aws-chunked modes are
+accepted, and the signing details are stored in the context (`middleware.SigV4FromContext`) so the handler
+can decode the body with `middleware.NewChunkedReader`, which verifies every chunk and trailer signature.
+`Authorize` then receives a nil body. `AllowPresignedURLs` accepts query-string SigV4 (`X-Amz-Signature`,
+`X-Amz-Expires` up to 7 days), as produced by the SDK presigners.
 
 `EscapedPathSigning` builds the canonical URI from the escaped request path, URI-encoded once more, which is
 how AWS SDKs sign REST services other than S3. Enable it for any restJson1/restXml service whose paths can
 contain reserved characters.
 
 The wiring lives in [`apps/go/ssm/server/auth_middleware.go`](../apps/go/ssm/server/auth_middleware.go),
-[`apps/go/sqs/server/auth_middleware.go`](../apps/go/sqs/server/auth_middleware.go) and
-[`apps/go/flags/server/auth_middleware.go`](../apps/go/flags/server/auth_middleware.go).
+[`apps/go/sqs/server/auth_middleware.go`](../apps/go/sqs/server/auth_middleware.go),
+[`apps/go/flags/server/auth_middleware.go`](../apps/go/flags/server/auth_middleware.go) and
+[`apps/go/s3/server/auth_middleware.go`](../apps/go/s3/server/auth_middleware.go).
 
 ## OpenIAM enforcement
 

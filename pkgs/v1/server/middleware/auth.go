@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,8 +113,67 @@ type AuthOptions struct {
 	// LastModifiedUser and session ownership).
 	WithCredential func(ctx context.Context, cred *credentials.Credential) context.Context
 
+	// StreamingBody leaves the request body unread (S3 objects can be
+	// gigabytes): the payload hash comes from the X-Amz-Content-Sha256
+	// header, which is required. A hex SHA-256 is verified while the handler
+	// reads the body (the read fails with ErrContentSHA256Mismatch at EOF);
+	// UNSIGNED-PAYLOAD and the STREAMING-* aws-chunked modes are accepted and
+	// the signing details are stored in the request context (SigV4FromContext)
+	// so the handler can verify chunk signatures (NewChunkedReader).
+	// Authorize then receives a nil body.
+	StreamingBody bool
+
+	// AllowPresignedURLs accepts SigV4 query-string authentication
+	// (X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, ... in the URL),
+	// as produced by the SDK presigners. The URL expires after X-Amz-Expires
+	// seconds (at most 7 days).
+	AllowPresignedURLs bool
+
 	// Log receives authentication warnings.
 	Log logger.LoggerInterface
+}
+
+// Payload hash values of the X-Amz-Content-Sha256 header (StreamingBody).
+const (
+	UnsignedPayload                 = "UNSIGNED-PAYLOAD"
+	StreamingSignedPayload          = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD"
+	StreamingSignedPayloadTrailer   = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER"
+	StreamingUnsignedPayloadTrailer = "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
+)
+
+// ErrContentSHA256Mismatch is returned by the request body (StreamingBody)
+// when its SHA-256 does not match the signed X-Amz-Content-Sha256 header.
+var ErrContentSHA256Mismatch = errors.New("the provided 'x-amz-content-sha256' header does not match what was computed")
+
+// SigV4Info describes a verified SigV4 request, for handlers that verify
+// aws-chunked chunk signatures (StreamingBody).
+type SigV4Info struct {
+	// SigningKey is the derived signing key of the request's credential scope.
+	SigningKey []byte
+	// AmzDate is the request timestamp (YYYYMMDDTHHMMSSZ).
+	AmzDate string
+	// Scope is the credential scope (date/region/service/aws4_request).
+	Scope string
+	// Signature is the request (seed) signature.
+	Signature string
+	// PayloadHash is the X-Amz-Content-Sha256 value that was signed.
+	PayloadHash string
+	// Presigned is true for query-string (presigned URL) authentication.
+	Presigned bool
+}
+
+type sigV4ContextKey struct{}
+
+// SigV4FromContext returns the SigV4 details stored by the middleware, or
+// nil when the request was not SigV4-authenticated.
+func SigV4FromContext(ctx context.Context) *SigV4Info {
+	info, _ := ctx.Value(sigV4ContextKey{}).(*SigV4Info)
+	return info
+}
+
+// WithSigV4 stores SigV4 details in ctx (used by the middleware and tests).
+func WithSigV4(ctx context.Context, info *SigV4Info) context.Context {
+	return context.WithValue(ctx, sigV4ContextKey{}, info)
 }
 
 const (
@@ -154,6 +215,10 @@ func Auth(opts AuthOptions) Middleware {
 			}
 
 			authHeader := r.Header.Get("Authorization")
+			if opts.AllowPresignedURLs && authHeader == "" && r.URL.Query().Get("X-Amz-Algorithm") != "" {
+				opts.verifyPresigned(w, r, next)
+				return
+			}
 			if strings.HasPrefix(authHeader, sigV4Algorithm) {
 				opts.verifySigV4(w, r, next)
 				return
@@ -251,7 +316,12 @@ func (o AuthOptions) serveAuthenticated(w http.ResponseWriter, r *http.Request, 
 	}
 	r = r.WithContext(ctx)
 
-	if o.Authorize != nil {
+	if o.Authorize != nil && o.StreamingBody {
+		if err := o.Authorize(r, nil, id); err != nil {
+			o.writeAccessDenied(w, r, err)
+			return
+		}
+	} else if o.Authorize != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
 		if err != nil {
 			o.WriteError(w, "InternalError", "Failed to read request body.")
@@ -259,22 +329,27 @@ func (o AuthOptions) serveAuthenticated(w http.ResponseWriter, r *http.Request, 
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		if err := o.Authorize(r, body, id); err != nil {
-			code := o.AccessDeniedCode
-			if code == "" {
-				code = "AccessDenied"
-			}
-			msg := err.Error()
-			var ae *AuthError
-			if errors.As(err, &ae) {
-				code, msg = ae.Code, ae.Message
-			}
-			o.WriteError(w, code, msg)
-			o.Log.Warningf("access denied for request %s %s: %s", r.Method, r.URL.Path, msg)
+			o.writeAccessDenied(w, r, err)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	next.ServeHTTP(w, r)
+}
+
+// writeAccessDenied writes an authorization failure.
+func (o AuthOptions) writeAccessDenied(w http.ResponseWriter, r *http.Request, err error) {
+	code := o.AccessDeniedCode
+	if code == "" {
+		code = "AccessDenied"
+	}
+	msg := err.Error()
+	var ae *AuthError
+	if errors.As(err, &ae) {
+		code, msg = ae.Code, ae.Message
+	}
+	o.WriteError(w, code, msg)
+	o.Log.Warningf("access denied for request %s %s: %s", r.Method, r.URL.Path, msg)
 }
 
 // extractLegacyCredentials pulls AWSAccessKeyId and AWSSecretAccessKey from
@@ -383,53 +458,14 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 		return
 	}
 
-	// Look up the credential (or its OpenIAM signing key) by Access Key ID.
-	var cred *credentials.Credential
-	var identity *iampolicy.Identity
-	var signingKey []byte
-	if o.IAM != nil {
-		signingKey, identity, err = o.IAM.SigningKey(r.Context(), parts.AccessKeyID, sessionToken(r), parts.Date, parts.Region, parts.Service)
-		if err != nil {
-			o.writeResolverError(w, r, parts.AccessKeyID, err)
-			return
-		}
-	} else {
-		cred, err = o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
-		if err != nil {
-			o.WriteError(w, "InvalidClientTokenId",
-				"The AWS Access Key Id you provided does not exist in our records.")
-			o.Log.Warningf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
-			return
-		}
-		signingKey = deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service)
-	}
-
-	// Read the request body for the payload hash, then restore it.
-	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
-	if err != nil {
-		o.WriteError(w, "InternalError", "Failed to read request body for signature verification.")
-		o.Log.Warningf("failed to read body for SigV4 verification: %v", err)
+	signingKey, cred, identity, ok := o.resolveSigningKey(w, r, parts)
+	if !ok {
 		return
 	}
-	// Restore the body so the downstream handler can read it.
-	r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 
-	// The client may send X-Amz-Content-Sha256 header with the payload hash.
-	// If present, use it; otherwise compute it from the body.
-	payloadHash := r.Header.Get("X-Amz-Content-Sha256")
-	if payloadHash == "" {
-		payloadHash = hashSHA256(bodyBytes)
-	} else {
-		// When X-Amz-Content-Sha256 is present, verify that the actual body
-		// hash matches the header value. This prevents body tampering.
-		actualHash := hashSHA256(bodyBytes)
-		if payloadHash != actualHash {
-			o.WriteError(w, "XAmzContentSHA256Mismatch",
-				"The provided 'x-amz-content-sha256' header does not match the SHA256 hash of the request body.")
-			o.Log.Warningf("X-Amz-Content-Sha256 mismatch for access key ID %q, request %s %s",
-				parts.AccessKeyID, r.Method, r.URL.Path)
-			return
-		}
+	payloadHash, ok := o.payloadHash(w, r, parts.AccessKeyID)
+	if !ok {
+		return
 	}
 
 	amzDate := r.Header.Get("X-Amz-Date")
@@ -465,7 +501,7 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 	}
 
 	// Build the canonical request
-	canonicalReq := buildCanonicalRequest(r, parts.SignedHeaders, payloadHash, o.EscapedPathSigning)
+	canonicalReq := buildCanonicalRequest(r, r.URL.Query(), parts.SignedHeaders, payloadHash, o.EscapedPathSigning)
 
 	// Build the string to sign
 	stringToSign := fmt.Sprintf("%s\n%s\n%s\n%s",
@@ -488,6 +524,199 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 		return
 	}
 
+	if o.StreamingBody {
+		r = r.WithContext(WithSigV4(r.Context(), &SigV4Info{
+			SigningKey: signingKey, AmzDate: amzDate, Scope: parts.credentialStr,
+			Signature: parts.Signature, PayloadHash: payloadHash,
+		}))
+	}
+	o.serveAuthenticated(w, r, next, cred, identity)
+}
+
+// resolveSigningKey looks up the credential (or its OpenIAM signing key) of
+// the access key in the credential scope. It writes the error and returns
+// ok=false when the key is unknown.
+func (o AuthOptions) resolveSigningKey(w http.ResponseWriter, r *http.Request, parts *sigV4Components) (key []byte, cred *credentials.Credential, id *iampolicy.Identity, ok bool) {
+	if o.IAM != nil {
+		key, id, err := o.IAM.SigningKey(r.Context(), parts.AccessKeyID, sessionToken(r), parts.Date, parts.Region, parts.Service)
+		if err != nil {
+			o.writeResolverError(w, r, parts.AccessKeyID, err)
+			return nil, nil, nil, false
+		}
+		return key, nil, id, true
+	}
+	cred, err := o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
+	if err != nil {
+		o.WriteError(w, "InvalidClientTokenId",
+			"The AWS Access Key Id you provided does not exist in our records.")
+		o.Log.Warningf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
+		return nil, nil, nil, false
+	}
+	return deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service), cred, nil, true
+}
+
+// payloadHash returns the payload hash of the canonical request. Without
+// StreamingBody the body is read (bounded) and restored; a client-supplied
+// X-Amz-Content-Sha256 must match it. With StreamingBody the header is the
+// payload hash and the body stays unread (see AuthOptions.StreamingBody).
+func (o AuthOptions) payloadHash(w http.ResponseWriter, r *http.Request, accessKeyID string) (string, bool) {
+	header := r.Header.Get("X-Amz-Content-Sha256")
+	if o.StreamingBody {
+		switch {
+		case header == "":
+			o.WriteError(w, "InvalidRequest", "Missing required header for this request: x-amz-content-sha256")
+			return "", false
+		case isHexSHA256(header):
+			r.Body = &verifyingBody{r: r.Body, h: sha256.New(), want: header}
+		case header == UnsignedPayload || strings.HasPrefix(header, "STREAMING-"):
+		default:
+			o.WriteError(w, "InvalidArgument", "x-amz-content-sha256 must be UNSIGNED-PAYLOAD, a STREAMING-* value or a valid sha256 value.")
+			return "", false
+		}
+		return header, true
+	}
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
+	if err != nil {
+		o.WriteError(w, "InternalError", "Failed to read request body for signature verification.")
+		o.Log.Warningf("failed to read body for SigV4 verification: %v", err)
+		return "", false
+	}
+	// Restore the body so the downstream handler can read it.
+	r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	actual := hashSHA256(bodyBytes)
+	if header != "" && header != actual {
+		// The header must match the body: this prevents body tampering.
+		o.WriteError(w, "XAmzContentSHA256Mismatch",
+			"The provided 'x-amz-content-sha256' header does not match the SHA256 hash of the request body.")
+		o.Log.Warningf("X-Amz-Content-Sha256 mismatch for access key ID %q, request %s %s",
+			accessKeyID, r.Method, r.URL.Path)
+		return "", false
+	}
+	return actual, true
+}
+
+// verifyingBody checks the SHA-256 of a streamed body against the signed
+// X-Amz-Content-Sha256 value when it reaches EOF.
+type verifyingBody struct {
+	r    io.ReadCloser
+	h    hash.Hash
+	want string
+	err  error
+}
+
+func (b *verifyingBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	n, err := b.r.Read(p)
+	b.h.Write(p[:n])
+	if err == io.EOF && hex.EncodeToString(b.h.Sum(nil)) != b.want {
+		b.err = ErrContentSHA256Mismatch
+		return n, b.err
+	}
+	return n, err
+}
+
+func (b *verifyingBody) Close() error { return b.r.Close() }
+
+func isHexSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+
+// presignMaxExpires is the longest validity of a presigned URL (7 days).
+const presignMaxExpires = 7 * 24 * 60 * 60
+
+// verifyPresigned verifies SigV4 query-string authentication (presigned
+// URLs). The payload is not signed (UNSIGNED-PAYLOAD) unless the URL carries
+// X-Amz-Content-Sha256.
+func (o AuthOptions) verifyPresigned(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	q := r.URL.Query()
+	if q.Get("X-Amz-Algorithm") != sigV4Algorithm {
+		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Algorithm only supports \"AWS4-HMAC-SHA256\"")
+		return
+	}
+	credential, amzDate, signedHeaders, signature := q.Get("X-Amz-Credential"), q.Get("X-Amz-Date"), q.Get("X-Amz-SignedHeaders"), q.Get("X-Amz-Signature")
+	expires, err := strconv.Atoi(q.Get("X-Amz-Expires"))
+	if credential == "" || amzDate == "" || signedHeaders == "" || signature == "" || err != nil {
+		o.WriteError(w, "AuthorizationQueryParametersError",
+			"Query-string authentication version 4 requires the X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, X-Amz-Date, X-Amz-SignedHeaders, and X-Amz-Expires parameters.")
+		return
+	}
+	if expires < 1 || expires > presignMaxExpires {
+		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Expires must be between 1 and 604800 seconds.")
+		return
+	}
+	parts, err := parseSigV4AuthHeader(fmt.Sprintf("%s Credential=%s, SignedHeaders=%s, Signature=%s", sigV4Algorithm, credential, signedHeaders, signature))
+	if err != nil {
+		o.WriteError(w, "AuthorizationQueryParametersError", err.Error())
+		return
+	}
+	if parts.Service != o.Service && !containsString(o.AdditionalServices, parts.Service) {
+		o.WriteError(w, "InvalidSignatureException",
+			fmt.Sprintf("Credential should be scoped to service %q, but got %q", o.Service, parts.Service))
+		return
+	}
+	if o.ExpectedRegion != "" && parts.Region != o.ExpectedRegion {
+		o.WriteError(w, "InvalidSignatureException",
+			fmt.Sprintf("Credential should be scoped to region %q, but got %q", o.ExpectedRegion, parts.Region))
+		return
+	}
+	signedAt, err := time.Parse(amzDateFormat, amzDate)
+	if err != nil || amzDate[:8] != parts.Date {
+		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Date must be in ISO8601 basic format and match the credential scope date.")
+		return
+	}
+	now := time.Now()
+	if signedAt.After(now.Add(maxClockSkew)) {
+		o.WriteError(w, "AccessDenied", "Request is not valid yet.")
+		return
+	}
+	if now.After(signedAt.Add(time.Duration(expires) * time.Second)) {
+		o.WriteError(w, "AccessDenied", "Request has expired.")
+		o.Log.Warningf("expired presigned URL for access key ID %q, request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
+		return
+	}
+	if !containsString(strings.Split(strings.ToLower(signedHeaders), ";"), "host") {
+		o.WriteError(w, "InvalidSignatureException", `Header "host" must be included in SignedHeaders.`)
+		return
+	}
+
+	signingKey, cred, identity, ok := o.resolveSigningKey(w, r, parts)
+	if !ok {
+		return
+	}
+	payloadHash := UnsignedPayload
+	if v := q.Get("X-Amz-Content-Sha256"); v != "" {
+		payloadHash = v
+	}
+	unsigned := url.Values{}
+	for k, v := range q {
+		if k != "X-Amz-Signature" {
+			unsigned[k] = v
+		}
+	}
+	canonicalReq := buildCanonicalRequest(r, unsigned, parts.SignedHeaders, payloadHash, o.EscapedPathSigning)
+	stringToSign := fmt.Sprintf("%s\n%s\n%s\n%s", sigV4Algorithm, amzDate, parts.credentialStr, hashSHA256([]byte(canonicalReq)))
+	computed := hex.EncodeToString(hmacSHA256(signingKey, []byte(stringToSign)))
+	if !hmac.Equal([]byte(computed), []byte(parts.Signature)) {
+		o.WriteError(w, "SignatureDoesNotMatch",
+			"The request signature we calculated does not match the signature you provided. "+
+				"Check your key and signing method.")
+		o.Log.Warningf("presigned URL signature mismatch for access key ID %q, request %s %s",
+			parts.AccessKeyID, r.Method, r.URL.Path)
+		return
+	}
+	if o.StreamingBody {
+		r = r.WithContext(WithSigV4(r.Context(), &SigV4Info{
+			SigningKey: signingKey, AmzDate: amzDate, Scope: parts.credentialStr,
+			Signature: parts.Signature, PayloadHash: payloadHash, Presigned: true,
+		}))
+	}
 	o.serveAuthenticated(w, r, next, cred, identity)
 }
 
@@ -559,7 +788,7 @@ func parseSigV4AuthHeader(header string) (*sigV4Components, error) {
 //	<CanonicalHeaders>\n
 //	<SignedHeaders>\n
 //	<HashedPayload>
-func buildCanonicalRequest(r *http.Request, signedHeaders, payloadHash string, escapedPath bool) string {
+func buildCanonicalRequest(r *http.Request, query url.Values, signedHeaders, payloadHash string, escapedPath bool) string {
 	// 1. HTTP Method
 	method := r.Method
 
@@ -571,7 +800,7 @@ func buildCanonicalRequest(r *http.Request, signedHeaders, payloadHash string, e
 	canonicalURI := canonicalURIPath(path)
 
 	// 3. Canonical query string — sorted by key, URI-encoded.
-	canonicalQuery := canonicalQueryString(r.URL.Query())
+	canonicalQuery := canonicalQueryString(query)
 
 	// 4. Canonical headers — sorted by lowercase header name, trimmed values.
 	canonicalHeaders, signedHeadersList := canonicalHeaders(r, signedHeaders)

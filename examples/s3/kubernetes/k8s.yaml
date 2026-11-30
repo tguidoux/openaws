@@ -1,0 +1,126 @@
+# Kubernetes — OpenS3 with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/s3) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace opens3
+#   kubectl -n opens3 create secret generic opens3 --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl apply -f examples/s3/kubernetes/k8s.yaml
+#   kubectl -n opens3 port-forward svc/opens3 9410:9410 9411:9411
+#
+# Then create access keys in the web UI (http://localhost:9411/credentials).
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opens3-config
+  namespace: opens3
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9410
+    s3:
+      nodeAddress: "opens3.opens3.svc.cluster.local:9410"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/s3.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9411
+    metrics:
+      enabled: true
+      port: 9412
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opens3-data
+  namespace: opens3
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opens3
+  namespace: opens3
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opens3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opens3
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: s3-server
+          image: ghcr.io/tguidoux/openaws/s3-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/opens3/config.yaml
+            - name: S3__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: opens3
+                  key: serverSecret
+          ports:
+            - {name: api, containerPort: 9410}
+            - {name: ui, containerPort: 9411}
+            - {name: metrics, containerPort: 9412}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/opens3}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: opens3-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: opens3-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opens3
+  namespace: opens3
+spec:
+  selector:
+    app.kubernetes.io/name: opens3
+  ports:
+    - {name: api, port: 9410, targetPort: api}
+    - {name: ui, port: 9411, targetPort: ui}
+    - {name: metrics, port: 9412, targetPort: metrics}

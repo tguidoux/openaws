@@ -49,3 +49,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../codedeploy"
     condition: codedeploy.enabled
+  - name: s3
+    version: ">=0.0.0-0"
+    repository: "file://../s3"
+    condition: s3.enabled

@@ -11,6 +11,7 @@ docker_compose(
         "//apps/go/ecr/server:ecr_server_image_platform_transition_load_docker",
         "//apps/go/flags/server:flags_server_image_platform_transition_load_docker",
         "//apps/go/iam/server:iam_server_image_platform_transition_load_docker",
+        "//apps/go/s3/server:s3_server_image_platform_transition_load_docker",
         "//apps/go/sqs/server:sqs_server_image_platform_transition_load_docker",
         "//apps/go/ssm/server:ssm_server_image_platform_transition_load_docker",
         "//apps/go/tickets/server:tickets_server_image_platform_transition_load_docker",
