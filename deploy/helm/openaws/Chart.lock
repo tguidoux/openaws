@@ -23,5 +23,8 @@ dependencies:
 - name: iam
   repository: file://../iam
   version: 0.1.0
-digest: sha256:1ff8d9eb3de879600263d85b5c0e8b803f51fd580d7e847750931f06fff4edfc
-generated: "2026-11-29T19:48:47.113319+01:00"
+- name: ecr
+  repository: file://../ecr
+  version: 0.1.0
+digest: sha256:2c708ccd92fabe7c2f18700cf926287eef40ab19a4366372988ca66824009a6a
+generated: "2026-11-30T11:53:46.189418+01:00"

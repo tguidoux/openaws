@@ -82,3 +82,9 @@ iam:
   fullnameOverride: openaws-iam
   secret:
     serverSecret: ""
+
+ecr:
+  # -- Install the ecr service
+  enabled: false
+  secret:
+    serverSecret: ""

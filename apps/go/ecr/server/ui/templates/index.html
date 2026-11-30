@@ -1,0 +1,48 @@
+{{define "content"}}
+{{template "ecrstyles"}}
+<h1>Repositories</h1>
+<p class="muted">Docker/OCI image registry, compatible with AWS ECR. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{if .V.Repos}}
+<table class="table">
+    <thead><tr><th>Name</th><th>URI</th><th>Images</th><th>Tag mutability</th><th>Scan on push</th><th>Created</th></tr></thead>
+    <tbody>
+    {{range .V.Repos}}
+    <tr>
+        <td data-label="Name"><a href="/repos/{{.RepositoryName}}">{{.RepositoryName}}</a></td>
+        <td data-label="URI" class="mono">{{.RepositoryURI}}</td>
+        <td data-label="Images" class="num">{{.ImageCount}}</td>
+        <td data-label="Mutability">{{.ImageTagMutability}}</td>
+        <td data-label="Scan on push">{{if .ScanOnPush}}enabled{{else}}disabled{{end}}</td>
+        <td data-label="Created">{{fmtTime .CreatedAt}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No repositories yet. Create one below, or push an image with docker.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create repository</h2>
+    <form method="POST" action="/repos">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="repo-name">Name</label>
+                <input type="text" id="repo-name" name="name" required maxlength="256" placeholder="my-app">
+            </div>
+            <div class="form-group">
+                <label for="repo-mutability">Tag mutability</label>
+                <select id="repo-mutability" name="imageTagMutability">
+                    <option value="MUTABLE">MUTABLE</option>
+                    <option value="IMMUTABLE">IMMUTABLE</option>
+                </select>
+            </div>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="scanOnPush"> Scan images on push</label>
+        <button type="submit" class="btn btn-primary">Create repository</button>
+    </form>
+</div>
+
+{{template "cli" .}}
+{{end}}

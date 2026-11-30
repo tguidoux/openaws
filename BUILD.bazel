@@ -25,6 +25,7 @@ filegroup(
     ]) + [
         "//apps/docker_compose/openaws:service_files",
         "//apps/go/cloudwatch/server:service_files",
+        "//apps/go/ecr/server:service_files",
         "//apps/go/flags/server:service_files",
         "//apps/go/iam/server:service_files",
         "//apps/go/sqs/server:service_files",

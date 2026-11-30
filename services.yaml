@@ -74,6 +74,16 @@ services:
     images:
       - name: iam-server
         target: //apps/go/iam/server:iam_server_image
+  - name: ecr
+    title: OpenECR
+    aws: EC2 Container Registry (Docker/OCI image registry)
+    ports:
+      api: 9390
+      ui: 9391
+      metrics: 9392
+    images:
+      - name: ecr-server
+        target: //apps/go/ecr/server:ecr_server_image
 
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the

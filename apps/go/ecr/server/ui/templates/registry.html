@@ -1,0 +1,36 @@
+{{define "content"}}
+{{template "ecrstyles"}}
+<h1>Registry</h1>
+<p class="muted">Registry-level settings: <code class="mono">{{.V.Settings.RegistryArn}}</code></p>
+
+<div class="card">
+    <h2>Registry policy</h2>
+    <form method="POST" action="/registry/policy">
+        <textarea name="policy" rows="10" class="mono" placeholder='{"Version":"2012-10-17","Statement":[]}'>{{.V.Settings.Policy}}</textarea>
+        <button type="submit" class="btn btn-primary">Save registry policy</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Scanning configuration</h2>
+    <form method="POST" action="/registry/scanning">
+        <div class="form-group">
+            <label for="scan-type">Scan type</label>
+            <select id="scan-type" name="scanType">
+                <option value="BASIC" {{if eq .V.ScanType "BASIC"}}selected{{end}}>BASIC</option>
+                <option value="ENHANCED" {{if eq .V.ScanType "ENHANCED"}}selected{{end}}>ENHANCED</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Save scanning configuration</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Replication configuration</h2>
+    {{if .V.Settings.ReplicationConfig}}
+    <pre class="manifest">{{.V.Settings.ReplicationConfig}}</pre>
+    {{else}}
+    <p class="empty-state">No replication configuration (stored only; no replication is performed).</p>
+    {{end}}
+</div>
+{{end}}

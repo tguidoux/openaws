@@ -1,0 +1,31 @@
+# Docker Compose — OpenECR with SQLite persistence and filesystem blobs
+#
+# Usage:
+#   docker compose -f examples/ecr/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   API:     http://localhost:9390 (SigV4, create access keys in the Web UI)
+#   Web UI:  http://localhost:9391
+#   Metrics: http://localhost:9392/metrics
+
+services:
+  ecr:
+    image: ghcr.io/tguidoux/openaws/ecr-server:latest
+    ports:
+      - "9390:9390"  # API + registry (/v2/)
+      - "9391:9391"  # Web UI
+      - "9392:9392"  # Metrics
+    environment:
+      ECR__NODEADDRESS: localhost:9390
+      ECR__SERVERSECRET: ${ECR_SERVER_SECRET:-change-me-ecr-secret}
+      ECR__STORAGETYPE: sqlite
+      ECR__SQLITEPATH: /data/ecr.db
+      ECR__BLOBSTORAGE__TYPE: filesystem
+      ECR__BLOBSTORAGE__PATH: /data/blobs
+      ENVIRONMENT: local
+    volumes:
+      - ecr-data:/data
+    restart: unless-stopped
+
+volumes:
+  ecr-data:

@@ -85,6 +85,11 @@ var awsManagedPolicies = []struct {
 	{"AWSAppConfigReadOnlyAccess", "/", "Provides read only access to AWS AppConfig.", allowDoc([]string{"appconfig:Get*", "appconfig:List*", "appconfig:StartConfigurationSession"})},
 	{"OpenTicketsFullAccess", "/", "Provides full access to OpenTickets.", allowDoc([]string{"tickets:*"})},
 	{"OpenTicketsReadOnlyAccess", "/", "Provides read only access to OpenTickets.", allowDoc([]string{"tickets:Get*", "tickets:List*"})},
+	{"AmazonEC2ContainerRegistryFullAccess", "/", "Provides full access to Amazon ECR.", allowDoc([]string{"ecr:*"})},
+	{"AmazonEC2ContainerRegistryReadOnly", "/", "Provides read-only access to Amazon ECR.", allowDoc([]string{
+		"ecr:BatchCheckLayerAvailability", "ecr:BatchGet*", "ecr:Describe*", "ecr:Get*",
+		"ecr:List*", "ecr:StartImageScan", "ecr:DescribeImageScanFindings"})},
+	{"AmazonEC2ContainerRegistryPowerUser", "/", "Provides full access to Amazon ECR except repository deletion and policy control.", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ecr:GetAuthorizationToken","ecr:BatchCheckLayerAvailability","ecr:BatchGet*","ecr:CompleteLayerUpload","ecr:Describe*","ecr:Get*","ecr:InitiateLayerUpload","ecr:List*","ecr:PutImage","ecr:UploadLayerPart","ecr:StartImageScan","ecr:DescribeImageScanFindings"],"Resource":"*"}]}`},
 }
 
 func allowDoc(actions []string) string {
