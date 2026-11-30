@@ -182,6 +182,16 @@ func (r *Registry) Get(name string) (Service, error) {
 	return Service{}, fmt.Errorf("unknown service %q (known: %s)", name, strings.Join(r.Names(), ", "))
 }
 
+// Releasables returns every released unit in registry order: the services,
+// then the components.
+func (r *Registry) Releasables() []Service {
+	out := append([]Service{}, r.Services...)
+	for _, c := range r.Components {
+		out = append(out, c.Releasable())
+	}
+	return out
+}
+
 // Names returns all service names in registry order.
 func (r *Registry) Names() []string {
 	out := make([]string, 0, len(r.Services))

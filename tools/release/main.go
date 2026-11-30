@@ -111,6 +111,7 @@ type flags struct {
 	dryRun      bool
 	draft       bool
 	preRelease  bool
+	all         bool
 }
 
 func parseFlags(args []string) flags {
@@ -130,6 +131,8 @@ func parseFlags(args []string) flags {
 			f.draft = true
 		case "--pre-release":
 			f.preRelease = true
+		case "--all":
+			f.all = true
 		case "--service":
 			if i+1 >= len(args) {
 				fail("--service requires a value")
@@ -157,16 +160,24 @@ func parseFlags(args []string) flags {
 
 func printUsage() {
 	fmt.Print(`Usage: release --service NAME [VERSION] [OPTIONS]
+       release --all VERSION [OPTIONS]
 
 Releases one openaws service (see services.yaml): bumps deploy/helm/NAME/Chart.yaml,
 tags NAME/VERSION, pushes the service images and creates a GitHub Release.
 
+With --all, releases every service and component of services.yaml at the same
+VERSION: bumps every chart and the umbrella chart (deploy/helm/openaws) in one
+commit, tags NAME/VERSION for each of them plus VERSION for the platform, pushes
+every image (:VERSION and :latest) and creates one GitHub Release, VERSION, with
+the changes of every service.
+
 Arguments:
-  VERSION                 Semantic version (e.g., v1.0.0). If omitted, auto-increments patch
-                          from the latest NAME/v* tag.
+  VERSION                 Semantic version (e.g., v1.0.0). With --service it can be omitted to
+                          auto-increment the patch of the latest NAME/v* tag; --all requires it.
 
 Options:
-  --service NAME          Service to release (required), e.g. ssm or sqs
+  --service NAME          Service to release, e.g. ssm or sqs
+  --all                   Release every service and component at VERSION
   --skip-image            Skip Bazel image build and push
   --skip-tag              Skip git tag creation and push
   --skip-release          Skip GitHub Release creation
@@ -181,6 +192,8 @@ Examples:
   release --service ssm v2.0.0 --skip-image   # Tag ssm/v2.0.0, skip image push
   release --service sqs --dry-run             # Preview what would happen
   release --service sqs v0.9.0 --pre-release  # Create a pre-release
+  release --all v0.4.0                        # Release everything as v0.4.0 (tags v0.4.0, sqs/v0.4.0, ...)
+  release --all v0.4.0 --dry-run              # Preview a platform release
 `)
 }
 
@@ -325,35 +338,8 @@ func tagExists(tag string) bool {
 	return cmd.Run() == nil
 }
 
-// ─── Main ────────────────────────────────────────────────────────────────────
-
-func main() {
-	initColors()
-	f := parseFlags(os.Args[1:])
-
-	repoRoot := getRepoRoot()
-	if err := os.Chdir(repoRoot); err != nil {
-		fail("Failed to change to repo root: %v", err)
-	}
-
-	if f.service == "" {
-		printUsage()
-		fail("--service is required")
-	}
-	reg, err := services.Load(filepath.Join(repoRoot, services.RegistryFile))
-	if err != nil {
-		fail("%v", err)
-	}
-	svc, err := reg.Get(f.service)
-	if err != nil {
-		fail("%v", err)
-	}
-	rel := newRelease(svc)
-	info("Releasing service: %s%s%s", colorBold, rel.service, colorReset)
-
-	// ─── Preflight Checks ───────────────────────────────────────────────────
-	info("Running preflight checks...")
-
+// preflight checks the tools and the working tree, and returns the current branch.
+func preflight(f flags) string {
 	checkCommand("git")
 	checkCommand("bazel")
 	if !f.skipRelease {
@@ -372,6 +358,99 @@ func main() {
 		fail("Detached HEAD state. Please checkout a branch first.")
 	}
 	ok("On branch: %s", currentBranch)
+	return currentBranch
+}
+
+// pushImages builds and pushes every image of a release as :version and :latest.
+func pushImages(r release, version string, dryRun bool) {
+	for _, img := range r.images {
+		if dryRun {
+			info("[dry-run] Would run: bazel run %s --stamp --embed_label=%s (and latest)", img.target, version)
+			continue
+		}
+		for _, tag := range []string{version, "latest"} {
+			info("Building and pushing OCI image to GHCR: %s:%s", img.repo, tag)
+			if err := runCommandInteractive("bazel", "run", img.target, "--stamp", "--embed_label="+tag); err != nil {
+				fail("Failed to push %s:%s: %v", img.repo, tag, err)
+			}
+			ok("Image pushed: %s:%s", img.repo, tag)
+		}
+	}
+}
+
+// serviceChanges lists the commits since previousTag that touch a service
+// (its code and chart, plus the shared packages).
+func serviceChanges(r release, previousTag string) string {
+	paths := []string{"apps/go/" + r.service, "pkgs/v1/" + r.service, r.chartDir, "pkgs/v1/common", "pkgs/v1/server"}
+	logArgs := []string{"log", "--pretty=format:- %s"}
+	if previousTag != "" && tagExists(previousTag) {
+		logArgs = append(logArgs, previousTag+"..HEAD")
+	} else {
+		logArgs = append(logArgs, "HEAD")
+	}
+	changes, _ := runCommand("git", append(append(logArgs, "--"), paths...)...)
+	if changes == "" {
+		changes = "- No changes since the previous release."
+	}
+	return changes
+}
+
+// createGitHubRelease creates the GitHub Release of an existing tag.
+// latest=false keeps it from becoming the repository's "Latest" release.
+func createGitHubRelease(tag, title, notes string, f flags, latest bool) {
+	ghArgs := []string{"release", "create", tag, "--title", title, "--notes", notes, "--verify-tag"}
+	if f.draft {
+		ghArgs = append(ghArgs, "--draft")
+	}
+	if f.preRelease {
+		ghArgs = append(ghArgs, "--prerelease")
+	}
+	if !latest {
+		ghArgs = append(ghArgs, "--latest=false")
+	}
+	if err := runCommandInteractive("gh", ghArgs...); err != nil {
+		fail("Failed to create GitHub Release %s: %v", tag, err)
+	}
+	ok("GitHub Release created: %s", tag)
+}
+
+// ─── Main ────────────────────────────────────────────────────────────────────
+
+func main() {
+	initColors()
+	f := parseFlags(os.Args[1:])
+
+	repoRoot := getRepoRoot()
+	if err := os.Chdir(repoRoot); err != nil {
+		fail("Failed to change to repo root: %v", err)
+	}
+
+	if f.service == "" && !f.all {
+		printUsage()
+		fail("--service or --all is required")
+	}
+	if f.service != "" && f.all {
+		fail("--service and --all are mutually exclusive")
+	}
+	reg, err := services.Load(filepath.Join(repoRoot, services.RegistryFile))
+	if err != nil {
+		fail("%v", err)
+	}
+	if f.all {
+		releaseAll(reg, f)
+		return
+	}
+	svc, err := reg.Get(f.service)
+	if err != nil {
+		fail("%v", err)
+	}
+	rel := newRelease(svc)
+	info("Releasing service: %s%s%s", colorBold, rel.service, colorReset)
+
+	// ─── Preflight Checks ───────────────────────────────────────────────────
+	info("Running preflight checks...")
+
+	currentBranch := preflight(f)
 
 	// ─── Determine Version ──────────────────────────────────────────────────
 	// Capture the previous tag BEFORE creating the new one, so release notes
@@ -476,19 +555,7 @@ func main() {
 	if f.skipImage {
 		warn("Skipping image build and push (--skip-image)")
 	} else {
-		for _, img := range rel.images {
-			if f.dryRun {
-				info("[dry-run] Would run: bazel run %s --stamp --embed_label=%s", img.target, f.version)
-				continue
-			}
-			for _, tag := range []string{f.version, "latest"} {
-				info("Building and pushing OCI image to GHCR: %s:%s", img.repo, tag)
-				if err := runCommandInteractive("bazel", "run", img.target, "--stamp", "--embed_label="+tag); err != nil {
-					fail("Failed to push %s:%s: %v", img.repo, tag, err)
-				}
-				ok("Image pushed: %s:%s", img.repo, tag)
-			}
-		}
+		pushImages(rel, f.version, f.dryRun)
 	}
 
 	// ─── Step 5: Create GitHub Release ──────────────────────────────────────
@@ -507,37 +574,9 @@ func main() {
 				info("[dry-run] Release would be marked as pre-release")
 			}
 		} else {
-			// Generate release notes from commits since the previous tag.
 			// previousTag was captured before the new tag was created.
-			var releaseNotes string
-			// Only commits touching this service (plus shared code) are listed.
-			paths := []string{"apps/go/" + rel.service, "pkgs/v1/" + rel.service, rel.chartDir, "pkgs/v1/common", "pkgs/v1/server"}
-			logArgs := []string{"log", "--pretty=format:- %s"}
-			if tagExists(previousTag) {
-				logArgs = append(logArgs, previousTag+"..HEAD")
-			} else {
-				logArgs = append(logArgs, "HEAD")
-			}
-			releaseNotes, _ = runCommand("git", append(append(logArgs, "--"), paths...)...)
-
-			notes := releaseNotesBody(rel, f.version, releaseNotes)
-
-			ghArgs := []string{"release", "create", tag,
-				"--title", fmt.Sprintf("%s %s", rel.service, f.version),
-				"--notes", notes,
-				"--verify-tag",
-			}
-			if f.draft {
-				ghArgs = append(ghArgs, "--draft")
-			}
-			if f.preRelease {
-				ghArgs = append(ghArgs, "--prerelease")
-			}
-
-			if err := runCommandInteractive("gh", ghArgs...); err != nil {
-				fail("Failed to create GitHub Release: %v", err)
-			}
-			ok("GitHub Release created: %s", tag)
+			notes := releaseNotesBody(rel, f.version, serviceChanges(rel, previousTag))
+			createGitHubRelease(tag, fmt.Sprintf("%s %s", rel.service, f.version), notes, f, true)
 		}
 	}
 

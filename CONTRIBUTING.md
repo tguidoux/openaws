@@ -246,7 +246,48 @@ Before submitting your PR, verify:
 
 ## Releasing
 
-Each service is released on its own. The release tool at [`tools/release`](tools/release/main.go) reads
+There are two ways to release:
+
+- **Everything at once** (recommended): every service and component at the same version, `vX.Y.Z`.
+- **One service**: a single service at its own version, `<service>/vX.Y.Z`.
+
+### Who can release
+
+Only the repository owner (`tguidoux`) can release:
+
+- both release workflows run only when `tguidoux` starts them, on `main`, in the `tguidoux/openaws` repository;
+  for anyone else, or on any other branch, every job is skipped;
+- the jobs that publish run in the `release` GitHub environment. It only accepts `main`, requires `tguidoux` to
+  approve each run, and admins cannot bypass it. Pushing tags and images also needs write access to the
+  repository, which only the owner has.
+
+### Releasing everything
+
+Run the **Release all** GitHub Actions workflow (Actions → Release all → Run workflow, on `main`) with a version such as
+`v0.4.0`, then approve the `release` environment when the run asks for it.
+The workflow first verifies the repository: version format, the services check, `bazel test //...` and the Helm tests.
+It then runs `bazel run //tools/release -- --all v0.4.0`, which:
+
+1. bumps every chart of `services.yaml` (services and components) and the umbrella chart `deploy/helm/openaws` to
+   `0.4.0` (`appVersion: v0.4.0`), refreshes `deploy/helm/openaws/Chart.lock`, and commits;
+2. creates the tags `<service>/v0.4.0` for every service and component, plus the platform tag `v0.4.0`, and pushes
+   them in one atomic push;
+3. builds and pushes every image as `:v0.4.0` and `:latest`;
+4. creates the GitHub Release `v0.4.0` with an image table, Helm instructions, and the changes of every service since
+   its previous tag.
+
+Workflow inputs: `dry-run` (preview only), `draft`, `pre-release`, and `resume`. `resume` re-runs a release whose tags
+were already pushed, for example after a failed image push, without tagging again. Locally:
+
+```bash
+bazel run //tools/release -- --all v0.4.0 --dry-run   # preview
+bazel run //tools/release -- --all v0.4.0             # release
+bazel run //tools/release -- --all v0.4.0 --skip-tag  # resume an interrupted release
+```
+
+### Releasing one service
+
+The release tool at [`tools/release`](tools/release/main.go) reads
 [`services.yaml`](services.yaml) and handles the whole flow for one service: Helm chart version bump, a git tag
 `<service>/vX.Y.Z`, building and pushing the multi-arch OCI images with Bazel, and creating the GitHub Release.
 
@@ -267,7 +308,7 @@ bazel run //tools/release:release -- --service sqs v0.9.0 --pre-release
 bazel run //tools/release:release -- --service sqs v1.0.0 --skip-image --skip-release
 ```
 
-You can also run a release from the **Release** GitHub Actions workflow (manual dispatch). It takes the service, version,
+You can also run a single-service release from the **Release (single service)** GitHub Actions workflow (manual dispatch). It takes the service, version,
 draft, pre-release and skip flags as inputs.
 
 ### Release Process

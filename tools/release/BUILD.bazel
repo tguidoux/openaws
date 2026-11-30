@@ -8,7 +8,10 @@ openaws_go_binary(
 
 openaws_go_library(
     name = "go_default_library",
-    srcs = ["main.go"],
+    srcs = [
+        "all.go",
+        "main.go",
+    ],
     importpath = "github.com/tguidoux/openaws/tools/release",
     visibility = ["//visibility:private"],
     deps = ["//tools/services:go_default_library"],
