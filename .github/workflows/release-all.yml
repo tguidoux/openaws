@@ -94,7 +94,7 @@ jobs:
           repository-cache: true
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
 
       - name: Service conventions
         run: bazel run //tools/services:check
@@ -139,7 +139,7 @@ jobs:
           repository-cache: true
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
 
       # OS-dependent module extensions (e.g. docker_compose) would add a linux
       # entry to MODULE.bazel.lock and make the release tool's clean-tree check fail.
