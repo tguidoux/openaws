@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the chart values, and that every service runs in both compose stacks.
 - `AGENTS.md`, `.github/copilot-instructions.md` and `docs/adding-a-service.md` describe the service pattern and
   require changing it everywhere at once.
+- `tools/release`: when the Helm chart version bump cannot be pushed to a protected `main`, the release tool pushes
+  it to `release/<tag>`, opens a pull request and merges it (the release workflows get `pull-requests: write`).
 
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 
