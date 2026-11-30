@@ -1,0 +1,64 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tguidoux/openaws/pkgs/v1/codedeploy"
+	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
+)
+
+func TestCodedeployResourceMapper(t *testing.T) {
+	engine, err := codedeploy.New(memory.New(), codedeploy.Options{Region: "us-east-1", AccountID: "123456789012"})
+	require.NoError(t, err)
+	app, err := engine.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop", Tags: map[string]string{"team": "web"}})
+	require.NoError(t, err)
+	mapper := resourceMapper(engine)
+	appARN := "arn:aws:codedeploy:us-east-1:123456789012:application:shop"
+
+	for _, tc := range []struct {
+		body, action string
+		resources    []string
+	}{
+		{`{"ApplicationName":"x","Tags":{"env":"dev"}}`, "CreateApplication",
+			[]string{"arn:aws:codedeploy:us-east-1:123456789012:application:x"}},
+		{`{"ApplicationName":"shop"}`, "GetApplication", []string{appARN}},
+		{`{"ApplicationName":"shop","DeploymentGroupName":"web"}`, "CreateDeploymentGroup", []string{appARN + ":deploymentgroup:web"}},
+		{`{"DeploymentConfigName":"CodeDeployDefault.AllAtOnce"}`, "GetDeploymentConfig",
+			[]string{"arn:aws:codedeploy:us-east-1:123456789012:deploymentconfig:CodeDeployDefault.AllAtOnce"}},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+		r.Header.Set("X-Amz-Target", "OpenCodeDeploy."+tc.action)
+		target, err := mapper(r, []byte(tc.body))
+		require.NoError(t, err, tc.action)
+		require.NotNil(t, target, tc.action)
+		assert.Equal(t, tc.action, target.Action, tc.action)
+		var got []string
+		for _, res := range target.Resources {
+			got = append(got, res.ARN)
+		}
+		assert.Equal(t, tc.resources, got, tc.action)
+	}
+
+	// Tags of the mapped application resource are exposed as aws:ResourceTag.
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"ApplicationName":"shop"}`))
+	r.Header.Set("X-Amz-Target", "OpenCodeDeploy.GetApplication")
+	target, err := mapper(r, []byte(`{"ApplicationName":"shop"}`))
+	require.NoError(t, err)
+	require.NotNil(t, target)
+	require.NotEmpty(t, target.Resources)
+	assert.Equal(t, map[string]string{"team": "web"}, target.Resources[0].Tags)
+
+	// Requests without the target header are not API calls.
+	target, err = mapper(httptest.NewRequest(http.MethodGet, "/nope", nil), nil)
+	require.NoError(t, err)
+	assert.Nil(t, target)
+
+	_ = app
+	_ = http.MethodPost
+}

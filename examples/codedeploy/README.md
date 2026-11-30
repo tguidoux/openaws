@@ -1,0 +1,29 @@
+# OpenCodeDeploy Examples
+
+Ready-to-use examples for running OpenCodeDeploy in various environments.
+
+## Quick Reference
+
+| Example | Command |
+|---------|---------|
+| Run locally | `bazel run //apps/go/codedeploy/server:codedeploy-server` |
+| Docker | `docker run -p 9390:9390 -p 9391:9391 -e CODEDEPLOY__SERVERSECRET=$(openssl rand -hex 32) ghcr.io/tguidoux/openaws/codedeploy-server:latest` |
+| Docker Compose | `docker compose -f examples/codedeploy/docker-compose/docker-compose.yml up` |
+| Local openaws stack | `bazel run //apps/docker_compose/openaws:stack.up` |
+| Kubernetes (raw manifests) | `kubectl apply -f examples/codedeploy/kubernetes/k8s.yaml` |
+| Helm | `helm install codedeploy deploy/helm/codedeploy --set secret.serverSecret=$(openssl rand -hex 32)` |
+| Helm (umbrella) | `helm install openaws deploy/helm/openaws --set codedeploy.enabled=true --set codedeploy.secret.serverSecret=...` |
+
+## Calling the API
+
+OpenCodeDeploy speaks AWS JSON 1.1 signed with SigV4 (signing name `codedeploy`,
+`X-Amz-Target: OpenCodeDeploy.<Action>`). [commands/quick-start.sh](commands/quick-start.sh) sends a signed
+request with `curl --aws-sigv4`, using the credential seeded by the local `config.yaml`:
+
+```bash
+examples/codedeploy/commands/quick-start.sh
+```
+
+The quick start creates an application, a deployment group and a deployment of an inline AppSpec
+revision, then lists the deployments (the server ticker advances them every 5 seconds). See
+[docs/codedeploy/README.md](../../docs/codedeploy/README.md) for the full API.

@@ -41,3 +41,7 @@ dependencies:
     version: ">=0.0.0-0"
     repository: "file://../iam"
     condition: iam.enabled
+  - name: codedeploy
+    version: ">=0.0.0-0"
+    repository: "file://../codedeploy"
+    condition: codedeploy.enabled

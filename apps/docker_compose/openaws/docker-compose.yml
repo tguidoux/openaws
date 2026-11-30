@@ -126,6 +126,22 @@ services:
     volumes:
       - iam-data:/data
 
+  codedeploy:
+    image: codedeploy-server:latest
+    ports:
+      - "9390:9390"
+      - "9391:9391"
+    environment:
+      <<: *openaws
+      CODEDEPLOY__NODEADDRESS: localhost:9390
+      CODEDEPLOY__SERVERSECRET: ${CODEDEPLOY_SERVER_SECRET:-change-me-codedeploy-secret}
+      CODEDEPLOY__STORAGETYPE: sqlite
+      CODEDEPLOY__SQLITEPATH: /data/codedeploy.db
+      OPENAWS__CONSOLE__APIURL: http://codedeploy:9390
+      OPENAWS__CONSOLE__UIURL: http://codedeploy:9391
+    volumes:
+      - codedeploy-data:/data
+
 volumes:
   console-data:
   sqs-data:
@@ -134,3 +150,4 @@ volumes:
   tickets-data:
   flags-data:
   iam-data:
+  codedeploy-data:
