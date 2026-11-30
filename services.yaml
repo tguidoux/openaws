@@ -94,6 +94,16 @@ services:
     images:
       - name: codedeploy-server
         target: //apps/go/codedeploy/server:codedeploy_server_image
+  - name: s3
+    title: OpenS3
+    aws: Simple Storage Service (buckets, objects, multipart uploads, versioning, presigned URLs)
+    ports:
+      api: 9410
+      ui: 9411
+      metrics: 9412
+    images:
+      - name: s3-server
+        target: //apps/go/s3/server:s3_server_image
 
 # Platform components (not AWS services): built, tested and released the same
 # way (`bazel run //tools/release -- --service console`), but not subject to the

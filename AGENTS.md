@@ -14,6 +14,7 @@ Service-specific guides:
 | flags (OpenFlags: AppConfig + AppConfigData, targeting, rollouts, experiments) | [docs/flags/AGENTS.md](docs/flags/AGENTS.md) | `apps/go/flags`, `pkgs/v1/flags` |
 | iam (OpenIAM: IAM + STS, enforced on every service when enabled) | [docs/iam/AGENTS.md](docs/iam/AGENTS.md) | `apps/go/iam`, `pkgs/v1/iam`, `pkgs/v1/common/iampolicy`, `pkgs/v1/server/iamauth` |
 | ecr (OpenECR: Docker/OCI image registry, ECR API + /v2/, lifecycle, pull-through) | [docs/ecr/AGENTS.md](docs/ecr/AGENTS.md) | `apps/go/ecr`, `pkgs/v1/ecr` |
+| s3 (OpenS3: S3 REST API, buckets, objects, versioning, multipart, presigned URLs) | [docs/s3/AGENTS.md](docs/s3/AGENTS.md) | `apps/go/s3`, `pkgs/v1/s3` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
 

@@ -160,6 +160,22 @@ services:
     volumes:
       - codedeploy-data:/data
 
+  s3:
+    image: ghcr.io/tguidoux/openaws/s3-server:latest
+    ports:
+      - "9410:9410"
+      - "9411:9411"
+    environment:
+      <<: *openaws
+      S3__NODEADDRESS: localhost:9410
+      S3__SERVERSECRET: ${S3_SERVER_SECRET:-change-me-s3-secret}
+      S3__STORAGETYPE: sqlite
+      S3__SQLITEPATH: /data/s3.db
+      OPENAWS__CONSOLE__APIURL: http://s3:9410
+      OPENAWS__CONSOLE__UIURL: http://s3:9411
+    volumes:
+      - s3-data:/data
+
 volumes:
   console-data:
   cloudwatch-data:
@@ -167,3 +183,4 @@ volumes:
   iam-data:
   ecr-data:
   codedeploy-data:
+  s3-data:

@@ -1,0 +1,46 @@
+# Production values for the s3 chart. Overrides values.yaml.
+
+image:
+  tag: ""  # pin a specific version in production
+
+secret:
+  existingSecret: ""  # REQUIRED in production: Secret with a "serverSecret" key (or set secret.serverSecret)
+
+config:
+  s3:
+    storageType: "sqlite"
+    sqlitePath: "/data/s3.db"
+    dataStorage:
+      type: "filesystem"
+      path: "/data/s3-objects"
+
+persistence:
+  enabled: true
+  storageClass: ""  # use a fast SSD-backed storage class
+  size: 100Gi  # holds the object bodies
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"  # S3 uploads can be large
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  hosts:
+    - host: s3.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: null
+  maxUnavailable: 1

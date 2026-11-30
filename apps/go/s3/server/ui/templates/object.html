@@ -1,0 +1,52 @@
+{{define "content"}}
+{{template "s3styles"}}
+<h1>{{.V.Object.Key}}</h1>
+<p class="crumbs"><a href="/">Buckets</a><span class="sep">/</span><a href="/buckets/{{.V.Bucket}}">{{.V.Bucket}}</a>{{range .V.Crumbs}}<span class="sep">/</span><a href="/buckets/{{$.V.Bucket}}?prefix={{q .Prefix}}">{{.Name}}</a>{{end}}</p>
+
+<div class="card">
+    <table class="table">
+        <tbody>
+        <tr><th>S3 URI</th><td class="mono">{{.V.URI}}</td></tr>
+        <tr><th>Size</th><td>{{bytes .V.Object.Size}} ({{.V.Object.Size}} bytes)</td></tr>
+        <tr><th>Last modified</th><td>{{fmtTime .V.Object.LastModified}}</td></tr>
+        <tr><th>ETag</th><td class="mono">{{.V.Object.ETag}}</td></tr>
+        <tr><th>Content type</th><td>{{.V.Object.Meta.ContentType}}</td></tr>
+        <tr><th>Storage class</th><td>{{.V.Object.StorageClassOrDefault}}</td></tr>
+        <tr><th>Version ID</th><td class="mono">{{.V.Object.VersionID}}</td></tr>
+        {{if .V.Object.Checksum.Value}}<tr><th>Checksum ({{.V.Object.Checksum.Algorithm}})</th><td class="mono">{{.V.Object.Checksum.Value}}</td></tr>{{end}}
+        {{range $k, $v := .V.Object.Meta.Metadata}}<tr><th>x-amz-meta-{{$k}}</th><td>{{$v}}</td></tr>{{end}}
+        {{range $k, $v := .V.Object.Tags}}<tr><th>Tag {{$k}}</th><td>{{$v}}</td></tr>{{end}}
+        </tbody>
+    </table>
+    <a class="btn btn-primary" href="/buckets/{{.V.Bucket}}/download?key={{q .V.Object.Key}}">Download</a>
+    <form method="POST" action="/buckets/{{.V.Bucket}}/object/delete" style="display:inline" onsubmit="return confirm('Delete this object?')">
+        <input type="hidden" name="key" value="{{.V.Object.Key}}">
+        <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+</div>
+
+{{if gt (len .V.Versions) 1}}
+<div class="card">
+    <h2>Versions</h2>
+    <table class="table">
+        <thead><tr><th>Version ID</th><th>Size</th><th>Last modified</th><th></th></tr></thead>
+        <tbody>
+        {{range .V.Versions}}
+        <tr>
+            <td class="mono">{{.VersionID}}{{if .IsLatest}} <span class="badge">latest</span>{{end}}{{if .DeleteMarker}} <span class="badge">delete marker</span>{{end}}</td>
+            <td class="num">{{if not .DeleteMarker}}{{bytes .Size}}{{end}}</td>
+            <td>{{fmtTime .LastModified}}</td>
+            <td>
+                {{if not .DeleteMarker}}<a class="btn" href="/buckets/{{$.V.Bucket}}/download?key={{q .Key}}&versionId={{q .VersionID}}">Download</a>{{end}}
+                <form method="POST" action="/buckets/{{$.V.Bucket}}/object/delete" style="display:inline" onsubmit="return confirm('Permanently delete this version?')">
+                    <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="versionId" value="{{.VersionID}}">
+                    <button type="submit" class="btn btn-danger">Delete version</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+{{end}}

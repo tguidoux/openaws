@@ -90,6 +90,8 @@ var awsManagedPolicies = []struct {
 		"ecr:BatchCheckLayerAvailability", "ecr:BatchGet*", "ecr:Describe*", "ecr:Get*",
 		"ecr:List*", "ecr:StartImageScan", "ecr:DescribeImageScanFindings"})},
 	{"AmazonEC2ContainerRegistryPowerUser", "/", "Provides full access to Amazon ECR except repository deletion and policy control.", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ecr:GetAuthorizationToken","ecr:BatchCheckLayerAvailability","ecr:BatchGet*","ecr:CompleteLayerUpload","ecr:Describe*","ecr:Get*","ecr:InitiateLayerUpload","ecr:List*","ecr:PutImage","ecr:UploadLayerPart","ecr:StartImageScan","ecr:DescribeImageScanFindings"],"Resource":"*"}]}`},
+	{"AmazonS3FullAccess", "/", "Provides full access to all buckets.", allowDoc([]string{"s3:*"})},
+	{"AmazonS3ReadOnlyAccess", "/", "Provides read only access to all buckets.", allowDoc([]string{"s3:Get*", "s3:List*"})},
 }
 
 func allowDoc(actions []string) string {

@@ -29,5 +29,8 @@ dependencies:
 - name: codedeploy
   repository: file://../codedeploy
   version: 0.1.0
-digest: sha256:a3e79a5546fba5ad4c2671480fd77a2eb94e59953af5c9266d040f0f12704f60
-generated: "2026-11-30T20:45:00.120539+01:00"
+- name: s3
+  repository: file://../s3
+  version: 0.1.0
+digest: sha256:25a8a63b56d6e0318c8c259f6bf425a8451e91ef2f945a42baa6213dd84611cd
+generated: "2026-11-30T22:40:08.513258+01:00"

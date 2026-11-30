@@ -94,3 +94,9 @@ codedeploy:
   enabled: false
   secret:
     serverSecret: ""
+
+s3:
+  # -- Install the s3 service
+  enabled: false
+  secret:
+    serverSecret: ""
