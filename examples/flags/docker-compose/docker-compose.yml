@@ -5,7 +5,7 @@
 #
 # Endpoints:
 #   API (AppConfig + AppConfigData + /openflags/v1): http://localhost:9370
-#   Web UI:   http://localhost:9371
+#   Web UI:   http://localhost:9371 (sign in with an access key; 127.0.0.1 only)
 #   Metrics:  http://localhost:9372/metrics
 #
 # AWS CLI:
@@ -18,7 +18,7 @@ services:
     image: ghcr.io/tguidoux/openaws/flags-server:latest
     ports:
       - "9370:9370"  # API
-      - "9371:9371"  # Web UI
+      - "127.0.0.1:9371:9371"  # Web UI (sign-in required; loopback only)
       - "9372:9372"  # Metrics
     volumes:
       - ./config.yaml:/etc/openflags/config.yaml:ro

@@ -189,10 +189,12 @@ spec:
       port: {{ .Values.service.ports.api }}
       targetPort: api
       protocol: TCP
+    {{- if include "openaws.exposeUI" . }}
     - name: ui
       port: {{ .Values.service.ports.ui }}
       targetPort: ui
       protocol: TCP
+    {{- end }}
     - name: metrics
       port: {{ .Values.service.ports.metrics }}
       targetPort: metrics
@@ -214,6 +216,14 @@ spec:
 {{/* ===================================================================== */}}
 {{- define "openaws.ingress" -}}
 {{- if .Values.ingress.enabled -}}
+{{- range .Values.ingress.hosts }}
+{{- $hostPort := .port | default "api" }}
+{{- range .paths }}
+{{- if and (eq (toString (.port | default $hostPort)) "ui") (not $.Values.ingress.allowUI) }}
+{{- fail (printf "%s: ingress routes to the web UI port; set ingress.allowUI=true to publish the UI (it requires a sign-in) and allow the ingress controller in networkPolicy.ui.from" (include "openaws.service" $)) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -388,7 +398,29 @@ spec:
     {{- if .Values.networkPolicy.ingress.allowAll }}
     - {}
     {{- else }}
-    {{- toYaml .Values.networkPolicy.ingress.rules | nindent 4 }}
+    # API, metrics and health: open (the API authenticates every request).
+    - ports:
+        - port: api
+        - port: metrics
+        - port: health
+        {{- range .Values.extraPorts }}
+        - port: {{ .name }}
+          protocol: {{ .protocol | default "TCP" }}
+        {{- end }}
+    # Web UI: only the openaws console (and networkPolicy.ui.from).
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: console
+              app.kubernetes.io/part-of: openaws
+        {{- with (.Values.networkPolicy.ui | default dict).from }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - port: ui
+    {{- with .Values.networkPolicy.ingress.rules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
     {{- end }}
   egress:
     {{- if .Values.networkPolicy.egress.allowAll }}

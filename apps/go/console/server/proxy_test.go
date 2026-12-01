@@ -49,7 +49,7 @@ func TestProxyForwardsServiceCookies(t *testing.T) {
 	}))
 	defer svc.Close()
 	target, _ := url.Parse(svc.URL)
-	p := newServiceProxy("tickets", target, func(*http.Request) string { return "" })
+	p := newServiceProxy("tickets", target, "", func(*http.Request) string { return "" })
 
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/services/tickets/w/acme/actor", nil))
@@ -62,4 +62,19 @@ func TestProxyForwardsServiceCookies(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "opentickets_actor", Value: "mbr-1"})
 	p.ServeHTTP(httptest.NewRecorder(), req)
 	assert.Equal(t, "mbr-1", gotCookie)
+}
+
+func TestProxySignsInToServiceUIsWithTheOpenAWSToken(t *testing.T) {
+	var gotAuth string
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+	}))
+	defer svc.Close()
+	target, _ := url.Parse(svc.URL)
+	p := newServiceProxy("sqs", target, "shared-token", func(*http.Request) string { return "" })
+
+	req := httptest.NewRequest(http.MethodGet, "/services/sqs/", nil)
+	req.Header.Set("Authorization", "Bearer browser-supplied")
+	p.ServeHTTP(httptest.NewRecorder(), req)
+	assert.Equal(t, "Bearer shared-token", gotAuth, "the browser's Authorization header is replaced by the console token")
 }

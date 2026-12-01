@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace openecr
-#   kubectl -n openecr create secret generic openecr --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n openecr create secret generic openecr --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/ecr/kubernetes/k8s.yaml
 #   kubectl -n openecr port-forward svc/openecr 9400:9400 9401:9401
 #
-# Then create access keys in the web UI (http://localhost:9401/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9401):
+#   export OPENAWS_TOKEN=$(kubectl -n openecr get secret openecr -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9400 --label admin
 
 ---
 apiVersion: v1
@@ -90,6 +94,11 @@ spec:
                 secretKeyRef:
                   name: openecr
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: openecr
+                  key: openawsToken
           ports:
             - {name: api, containerPort: 9400}
             - {name: ui, containerPort: 9401}

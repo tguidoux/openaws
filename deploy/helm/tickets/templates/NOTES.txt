@@ -10,17 +10,23 @@ OpenTickets has been deployed!
   {{- if eq .Values.service.type "LoadBalancer" }}
   export TICKETS_HOST=$(kubectl get svc {{ include "openaws.fullname" . }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
   {{- else }}
-  kubectl port-forward svc/{{ include "openaws.fullname" . }} {{ .Values.service.ports.api }}:api {{ .Values.service.ports.ui }}:ui
+  kubectl port-forward svc/{{ include "openaws.fullname" . }} {{ .Values.service.ports.api }}:api
   export TICKETS_HOST=localhost
   {{- end }}
   export AWS_ENDPOINT_URL=http://$TICKETS_HOST:{{ .Values.service.ports.api }}
 {{- end }}
 
-2. Use the AWS CLI / SDKs as usual (create credentials in the Web UI first):
+2. Use the AWS CLI / SDKs as usual (create credentials with the openaws CLI or console first):
    Sign requests with service name "tickets" (AWS JSON 1.1, X-Amz-Target: OpenTickets.<Action>);
-   see docs/tickets/api-reference.md. The Web UI is the quickest way to start.
+   see docs/tickets/api-reference.md.
 
-3. Web UI:   http://$TICKETS_HOST:{{ .Values.service.ports.ui }}
+3. Web UI (sign in with an access key):
+     {{- if include "openaws.exposeUI" . }}
+     http://$TICKETS_HOST:{{ .Values.service.ports.ui }}   (proxied by the openaws console under /services/tickets/)
+     {{- else }}
+     kubectl port-forward deploy/{{ include "openaws.fullname" . }} {{ .Values.config.ui.port }}:ui   # then http://localhost:{{ .Values.config.ui.port }}
+     (the UI port is not on the Service: set service.exposeUI=true or register with a console)
+     {{- end }}
 
 4. Check the deployment:
    kubectl get pods -l "app.kubernetes.io/instance={{ .Release.Name }}"

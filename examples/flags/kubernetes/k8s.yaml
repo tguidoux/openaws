@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace openflags
-#   kubectl -n openflags create secret generic openflags --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n openflags create secret generic openflags --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/flags/kubernetes/k8s.yaml
 #   kubectl -n openflags port-forward svc/openflags 9370:9370 9371:9371
 #
-# Then create access keys in the web UI (http://localhost:9371/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9371):
+#   export OPENAWS_TOKEN=$(kubectl -n openflags get secret openflags -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9370 --label admin
 
 ---
 apiVersion: v1
@@ -87,6 +91,11 @@ spec:
                 secretKeyRef:
                   name: openflags
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: openflags
+                  key: openawsToken
           ports:
             - {name: api, containerPort: 9370}
             - {name: ui, containerPort: 9371}

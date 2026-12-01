@@ -4,8 +4,8 @@
 #   docker compose -f examples/s3/docker-compose/docker-compose.yml up
 #
 # Endpoints:
-#   API:     http://localhost:9410 (SigV4, create access keys in the Web UI)
-#   Web UI:  http://localhost:9411
+#   API:     http://localhost:9410 (SigV4; access keys from auth.initialCredentials or the openaws CLI)
+#   Web UI:  http://localhost:9411 (sign in with an access key; 127.0.0.1 only)
 #   Metrics: http://localhost:9412/metrics
 
 services:
@@ -13,7 +13,7 @@ services:
     image: ghcr.io/tguidoux/openaws/s3-server:latest
     ports:
       - "9410:9410"  # API
-      - "9411:9411"  # Web UI
+      - "127.0.0.1:9411:9411"  # Web UI (sign-in required; loopback only)
       - "9412:9412"  # Metrics
     environment:
       S3__NODEADDRESS: localhost:9410

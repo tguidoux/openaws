@@ -87,6 +87,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/release`: when the Helm chart version bump cannot be pushed to a protected `main`, the release tool pushes
   it to `release/<tag>`, opens a pull request and merges it (the release workflows get `pull-requests: write`).
 
+### Security
+- **All services: the web UIs now require a sign-in.** Until now every service UI (ports `93x1`/`94x1`) served
+  every page and action without authentication and bypassed OpenIAM: anyone who could reach the IAM UI could create
+  root access keys (root on every service when OpenIAM is enforced), and anyone who could reach the SSM, SQS, S3,
+  ... UIs could read decrypted SecureStrings, message bodies and objects, or change and delete data. The shared UI
+  server (`pkgs/v1/server/ui`) now has a sign-in gate (`/login`, session cookie, `/logout`) configured with
+  `SetAuth(iamauth.UIAuth(...))`, and denies every request when it is not configured:
+  - with `auth.enabled: true`, sign in with an access key from the service's credential store;
+  - with OpenIAM (`openaws.iam.url`), sign in with an OpenIAM key whose principal is allowed `<svc>:*` on `*`
+    (SSM also `kms:*`) with no `Deny` on the service; the IAM UI requires `iam:*`;
+  - the console proxy signs in with `Authorization: Bearer <openaws.token>`, so proxied UIs keep working;
+  - `/credentials` (root access keys on OpenIAM) is limited to root principals and the console token;
+  - with `auth.enabled: false`, the UI stays open like the API.
+
+  Sign-ins, failures and credential changes are logged with the principal and client address.
+  `tools/services:check` and the scaffold enforce `SetAuth` on every service. If you exposed a UI port, follow
+  "If a web UI was exposed" in `SECURITY.md` (rotate the secrets, audit access keys and OpenIAM).
+- **All services: `ui.allowedHosts`** (env `UI__ALLOWEDHOSTS=a,b`) restricts the `Host` names a UI answers to
+  (`421` otherwise), which defeats DNS rebinding. Config env overrides now accept comma-separated string lists.
+- **Console proxy:** a service accepts its `openaws.token` and `openaws.console.token` from the console; when the
+  console's token matches neither, the page says so (and the service logs it) instead of a bare sign-in form.
+- **Safer deployment defaults:**
+  - Helm: `networkPolicy.enabled` is now `true`. The API, metrics, health and extra ports stay open; the UI port only
+    accepts the openaws console pods and `networkPolicy.ui.from` (`ingress.allowAll: true` restores allow-all).
+  - Helm: the UI port is only on the Service when the service registers with a console or `service.exposeUI: true`;
+    an ingress to `port: ui` requires `ingress.allowUI: true`. NOTES show `kubectl port-forward deploy/...` instead.
+  - Compose: `examples/openaws` no longer publishes UI ports (UIs go through the console) and sets
+    `UI__ALLOWEDHOSTS`; the dev stack and the per-service examples bind UI ports to `127.0.0.1`.
+  - The Kubernetes examples bootstrap the first access key with the admin API (`OPENAWS__TOKEN`) instead of the UI.
+
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 
 Charts: `ssm` 0.2.1, `sqs` 0.2.2, `console` 0.2.1, `cloudwatch` 0.1.0, `tickets` 0.1.0, `flags` 0.1.0,

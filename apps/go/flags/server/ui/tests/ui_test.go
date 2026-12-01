@@ -19,6 +19,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/flags"
 	"github.com/tguidoux/openaws/pkgs/v1/flags/schema"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
 type fixture struct {
@@ -41,7 +42,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	_, err = engine.PutFlag(ctx, app.Id, p.Id, "checkout", schema.FlagDefinition{Name: "Checkout"}, nil)
 	require.NoError(t, err)
-	srv := ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9370", "us-east-1", "123456789012", true, log)
+	srv := openUI(ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9370", "us-east-1", "123456789012", true, log))
 	return &fixture{srv: srv.Handler(), engine: engine, app: app.Id, env: env.Id, pr: p.Id}
 }
 
@@ -163,4 +164,13 @@ func TestLinksAreProxyCompatible(t *testing.T) {
 			assert.True(t, ok, "%s: %q is not proxy-compatible", path, u)
 		}
 	}
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

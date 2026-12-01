@@ -57,7 +57,12 @@ health:
 ui:
   enabled: true
   port: 9391
+  allowedHosts: []     # e.g. ["codedeploy", "localhost"]; empty = any Host
 ```
+
+The UI requires a sign-in (an access key; see
+[server-components.md](../server-components.md#ui-sign-in)). `allowedHosts` (env `UI__ALLOWEDHOSTS=a,b`) restricts the
+`Host` names the UI answers to; set it when browsers can reach the UI, to defeat DNS rebinding.
 
 ### Metrics (`metrics`)
 

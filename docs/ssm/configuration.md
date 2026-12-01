@@ -94,7 +94,7 @@ stop the server at startup. The configuration is validated before anything start
 |---------|--------|-------|
 | `log` | `level` | `debug`, `info`, `warn`, `error` |
 | `health` | `port` (`8001`), `tls` | Started when `environment` is not `local`; serves `/health` |
-| `ui` | `enabled`, `port` (`9331`), `tls` | Web dashboard |
+| `ui` | `enabled`, `port` (`9331`), `tls`, `allowedHosts` (env `UI__ALLOWEDHOSTS`) | Web dashboard; requires a sign-in (see [server-components.md](../server-components.md#ui-sign-in)) |
 | `metrics` | `enabled`, `port` (`9332`), `tls` | Prometheus `/metrics` |
 | `requestLogging` | `enabled` | Structured access log with request IDs |
 | `environment` | `local` | `local`, `staging`, `prod` |

@@ -10,7 +10,7 @@
 #
 # Endpoints:
 #   SQS API:  http://localhost:9324
-#   Web UI:   http://localhost:9325
+#   Web UI:   http://localhost:9325 (sign in with an access key; 127.0.0.1 only)
 #   Metrics:  http://localhost:9326/metrics
 #
 # Credentials:
@@ -28,7 +28,7 @@ services:
     image: ghcr.io/tguidoux/openaws/sqs-server:latest
     ports:
       - "9324:9324"  # SQS API
-      - "9325:9325"  # Web UI
+      - "127.0.0.1:9325:9325"  # Web UI (sign-in required; loopback only)
       - "9326:9326"  # Metrics
     volumes:
       - ./config.sqlite.yaml:/etc/opensqs/config.yaml:ro

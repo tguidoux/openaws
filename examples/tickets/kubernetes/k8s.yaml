@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace opentickets
-#   kubectl -n opentickets create secret generic opentickets --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n opentickets create secret generic opentickets --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/tickets/kubernetes/k8s.yaml
 #   kubectl -n opentickets port-forward svc/opentickets 9350:9350 9351:9351
 #
-# Then create access keys in the web UI (http://localhost:9351/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9351):
+#   export OPENAWS_TOKEN=$(kubectl -n opentickets get secret opentickets -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9350 --label admin
 
 ---
 apiVersion: v1
@@ -87,6 +91,11 @@ spec:
                 secretKeyRef:
                   name: opentickets
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: opentickets
+                  key: openawsToken
           ports:
             - {name: api, containerPort: 9350}
             - {name: ui, containerPort: 9351}

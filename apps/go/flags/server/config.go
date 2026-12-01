@@ -160,6 +160,11 @@ type UIConfig struct {
 	Enabled bool `yaml:"enabled"`
 	// Port is the port for the UI server.
 	Port int `yaml:"port"`
+	// AllowedHosts restricts the Host header of UI requests to these names
+	// (e.g. ["sqs", "localhost"]; "*.example.com" matches subdomains). Empty
+	// allows any host. Set it when the UI is reachable from browsers, to
+	// defeat DNS rebinding. Env override: UI__ALLOWEDHOSTS=sqs,localhost.
+	AllowedHosts []string `yaml:"allowedHosts"`
 }
 
 // MetricsConfig holds Prometheus metrics server settings.

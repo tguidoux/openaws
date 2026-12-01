@@ -4,8 +4,8 @@
 #   docker compose -f examples/{{.Name}}/docker-compose/docker-compose.yml up
 #
 # Endpoints:
-#   API:     http://localhost:{{.Ports.API}} (SigV4, create access keys in the Web UI)
-#   Web UI:  http://localhost:{{.Ports.UI}}
+#   API:     http://localhost:{{.Ports.API}} (SigV4, create access keys with the openaws CLI or auth.initialCredentials)
+#   Web UI:  http://localhost:{{.Ports.UI}} (sign in with an access key; published on 127.0.0.1 only)
 #   Metrics: http://localhost:{{.Ports.Metrics}}/metrics
 
 services:
@@ -13,7 +13,7 @@ services:
     image: ghcr.io/tguidoux/openaws/{{.Name}}-server:latest
     ports:
       - "{{.Ports.API}}:{{.Ports.API}}"  # API
-      - "{{.Ports.UI}}:{{.Ports.UI}}"  # Web UI
+      - "127.0.0.1:{{.Ports.UI}}:{{.Ports.UI}}"  # Web UI (sign-in required; loopback only)
       - "{{.Ports.Metrics}}:{{.Ports.Metrics}}"  # Metrics
     environment:
       {{.EnvPrefix}}__NODEADDRESS: localhost:{{.Ports.API}}

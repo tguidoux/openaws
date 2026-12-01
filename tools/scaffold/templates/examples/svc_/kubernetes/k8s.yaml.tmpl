@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace open{{.Name}}
-#   kubectl -n open{{.Name}} create secret generic open{{.Name}} --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n open{{.Name}} create secret generic open{{.Name}} --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/{{.Name}}/kubernetes/k8s.yaml
 #   kubectl -n open{{.Name}} port-forward svc/open{{.Name}} {{.Ports.API}}:{{.Ports.API}} {{.Ports.UI}}:{{.Ports.UI}}
 #
-# Then create access keys in the web UI (http://localhost:{{.Ports.UI}}/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:{{.Ports.UI}}):
+#   export OPENAWS_TOKEN=$(kubectl -n open{{.Name}} get secret open{{.Name}} -o jsonpath='{{"{"}}.data.openawsToken{{"}"}}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:{{.Ports.API}} --label admin
 
 ---
 apiVersion: v1
@@ -87,6 +91,11 @@ spec:
                 secretKeyRef:
                   name: open{{.Name}}
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: open{{.Name}}
+                  key: openawsToken
           ports:
             - {name: api, containerPort: {{.Ports.API}}}
             - {name: ui, containerPort: {{.Ports.UI}}}

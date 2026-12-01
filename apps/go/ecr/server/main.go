@@ -94,7 +94,7 @@ func main() {
 		Region:             cfg.Ecr.Region,
 		AccountID:          cfg.Ecr.AccountID,
 		Secret:             []byte(cfg.Ecr.ServerSecret),
-		AuthTokenTTLHours:   cfg.Ecr.AuthTokenTTLHours,
+		AuthTokenTTLHours:  cfg.Ecr.AuthTokenTTLHours,
 		NodeAddress:        cfg.Ecr.NodeAddress,
 		Blobs:              store.blobs,
 		MaxUploadSizeBytes: cfg.Ecr.MaxUploadSizeBytes,
@@ -119,8 +119,9 @@ func main() {
 	if cfg.RequestLogging.IsEnabled() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ecr", Account: cfg.Ecr.AccountID,
 			Map: resourceMapper(engine),
 		})
@@ -180,7 +181,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Ecr.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Ecr.Region,
-			cfg.Ecr.AccountID, cfg.Metrics.Enabled, log)
+			cfg.Ecr.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "ecr", Title: "OpenECR", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

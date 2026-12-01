@@ -110,8 +110,9 @@ func main() {
 	if cfg.RequestLogging.IsEnabled() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "s3", Account: cfg.S3.AccountID,
 			Map: resourceMapper(engine, cfg.S3.BaseDomains),
 		})
@@ -175,7 +176,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.S3.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.S3.Region,
-			cfg.S3.AccountID, cfg.Metrics.Enabled, log)
+			cfg.S3.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "s3", Title: "OpenS3", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

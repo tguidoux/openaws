@@ -115,9 +115,10 @@ func main() {
 	if cfg.RequestLogging.IsEnabled() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
 		account := types.Account{Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID}
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: types.ServiceName, Account: cfg.Tickets.AccountID,
 			Map: ticketsResourceMapper(engine, account),
 		})
@@ -179,7 +180,7 @@ func main() {
 		servers["UI"] = ui.NewServer(cfg.UI.Port, ui.Deps{
 			Engine: engine, Credentials: credStore, EndpointURL: endpoint,
 			Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID, MetricsEnabled: cfg.Metrics.Enabled,
-		}, log)
+		}, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "tickets", Title: "OpenTickets", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

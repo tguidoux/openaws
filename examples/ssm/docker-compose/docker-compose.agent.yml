@@ -19,7 +19,7 @@ services:
     image: ghcr.io/tguidoux/openaws/ssm-server:latest
     ports:
       - "9330:9330"
-      - "9331:9331"
+      - "127.0.0.1:9331:9331"  # Web UI (sign-in required; loopback only)
       - "9332:9332"
     volumes:
       - ./config.agent.yaml:/etc/openssm/config.yaml:ro

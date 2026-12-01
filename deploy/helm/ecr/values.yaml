@@ -51,6 +51,10 @@ service:
   type: ClusterIP
   # -- Service annotations
   annotations: {}
+  # -- Publish the web UI port on the Service even when no console is configured. The UI requires a sign-in but
+  # gives full access to the service's data; by default it is only published when the service registers with a
+  # console (which proxies it). Reach it otherwise with `kubectl port-forward deploy/<release> <ui-port>`.
+  exposeUI: false
   # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
   ports:
     api: 9400
@@ -87,6 +91,9 @@ ingress:
   className: ""
   # -- Ingress annotations
   annotations: {}
+  # -- Allow hosts or paths with `port: ui` (publishing the web UI). It requires a sign-in, but prefer the console;
+  # also set service.exposeUI=true and allow the ingress controller in networkPolicy.ui.from.
+  allowUI: false
   # -- Hosts; each host routes to `port` (api|ui, default api), overridable per path
   hosts:
     - host: ecr.local
@@ -157,12 +164,19 @@ extraVolumes: []
 # -- Extra volume mounts
 extraVolumeMounts: []
 
-# -- Network policy
+# -- Network policy. Enabled by default: the API, metrics and health ports stay open (the API authenticates
+# every request), and the web UI port only accepts the openaws console pods (app.kubernetes.io/name: console)
+# plus `ui.from`. Set ingress.allowAll=true to restore the previous allow-all behaviour.
 networkPolicy:
-  enabled: false
+  enabled: true
   ingress:
-    allowAll: true
+    allowAll: false
+    # -- Extra ingress rules (NetworkPolicyIngressRule list)
     rules: []
+  ui:
+    # -- Extra peers allowed on the UI port (NetworkPolicyPeer list), e.g. an ingress controller or a console
+    # in another namespace (namespaceSelector + podSelector)
+    from: []
   egress:
     allowAll: true
     rules: []
@@ -248,7 +262,7 @@ config:
     requestsPerSecond: 1000
     burst: 100
     perAction: false
-  # SigV4 auth: create access keys in the web UI (/credentials) or seed them
+  # SigV4 auth: create access keys with the openaws CLI / console (admin API) or seed them
   # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
   auth:
     enabled: true

@@ -19,6 +19,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
 func TestPagesRender(t *testing.T) {
@@ -29,11 +30,11 @@ func TestPagesRender(t *testing.T) {
 	_, err := engine.Put(context.Background(), "123456789012", []model.Datum{{Metric: metric, Timestamp: now, Agg: model.SingleValue(0.5, now)}})
 	require.NoError(t, err)
 
-	srv := ui.NewServer(ui.Options{
+	srv := openUI(ui.NewServer(ui.Options{
 		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9340",
 		Region: "us-east-1", AccountID: "123456789012", MetricsEnabled: true, Log: log,
 		Intakes: ui.Intakes{APIKeyRequired: true, Datadog: true, OTLP: true, OTLPGRPCPort: 4317, RemoteWrite: true, PromQL: true, StatsDPort: 8125},
-	})
+	}))
 	id := metric.Hash()
 	for path, want := range map[string]string{
 		"/":                   "Datadog",
@@ -82,12 +83,21 @@ func TestPagesWorkBehindTheConsoleProxy(t *testing.T) {
 	metric := model.NewMetricID("App", "m", nil)
 	_, err := engine.Put(context.Background(), "123456789012", []model.Datum{{Metric: metric, Timestamp: now, Agg: model.SingleValue(1, now)}})
 	require.NoError(t, err)
-	srv := ui.NewServer(ui.Options{Engine: engine, Credentials: credentials.NewMemoryCredentialStore(),
-		EndpointURL: "http://localhost:9340", Region: "us-east-1", AccountID: "123456789012", Log: log})
+	srv := openUI(ui.NewServer(ui.Options{Engine: engine, Credentials: credentials.NewMemoryCredentialStore(),
+		EndpointURL: "http://localhost:9340", Region: "us-east-1", AccountID: "123456789012", Log: log}))
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/series/"+metric.Hash(), nil))
 	body := rec.Body.String()
 	assert.Contains(t, body, "fetch(uiPath('/api/series/")
 	assert.NotContains(t, body, "fetch('/")
 	assert.Contains(t, body, `href="/namespaces/App`)
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

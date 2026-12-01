@@ -229,7 +229,7 @@ func main() {
 			MetricsEnabled: cfg.Metrics.Enabled,
 			Intakes:        intakeInfo(cfg),
 			Log:            log,
-		})
+		}).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "cloudwatch", Title: "OpenCloudWatch", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

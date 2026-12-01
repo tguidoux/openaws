@@ -5,7 +5,7 @@
 #
 # Endpoints:
 #   SSM API:  http://localhost:9330
-#   Web UI:   http://localhost:9331
+#   Web UI:   http://localhost:9331 (sign in with an access key; 127.0.0.1 only)
 #   Metrics:  http://localhost:9332/metrics
 #
 # See: examples/ssm/README.md
@@ -15,7 +15,7 @@ services:
     image: ghcr.io/tguidoux/openaws/ssm-server:latest
     ports:
       - "9330:9330"  # SSM API + agent API + Session Manager
-      - "9331:9331"  # Web UI
+      - "127.0.0.1:9331:9331"  # Web UI (sign-in required; loopback only)
       - "9332:9332"  # Metrics
     volumes:
       - ./config.no-auth.yaml:/etc/openssm/config.yaml:ro
