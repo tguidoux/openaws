@@ -2,8 +2,8 @@ apiVersion: v2
 name: s3
 description: OpenS3 - a self-hosted AWS-compatible Simple Storage Service (buckets, objects, multipart uploads, versioning, presigned URLs) server
 type: application
-version: "0.4.1"
-appVersion: "v0.4.1"
+version: "0.5.0"
+appVersion: "v0.5.0"
 keywords:
   - s3
   - aws
