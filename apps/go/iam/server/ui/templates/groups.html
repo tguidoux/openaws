@@ -1,6 +1,5 @@
 {{define "content"}}
-<h1>Groups</h1>
-<div class="card">
+<div class="oa-page-head"><h1>Groups</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create group</a></div>
     {{if .V}}
     <table class="table">
         <thead><tr><th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
@@ -16,9 +15,8 @@
         </tbody>
     </table>
     {{else}}<p class="empty-state">No groups yet.</p>{{end}}
-</div>
-<div class="card">
-    <h2>Create group</h2>
+<details class="card oa-create" id="create"{{if not .V}} open{{end}}>
+    <summary>Create group</summary>
     <form method="POST" action="/groups">
         <div class="form-row">
             <div class="form-group"><label for="group-name">Group name</label><input type="text" id="group-name" name="name" required maxlength="128"></div>
@@ -26,5 +24,5 @@
         </div>
         <button type="submit" class="btn btn-primary">Create group</button>
     </form>
-</div>
+</details>
 {{end}}

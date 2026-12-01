@@ -1,15 +1,14 @@
 {{define "content"}}
 {{template "s3styles"}}
-<h1>{{.V.Bucket.Name}}</h1>
-<p class="crumbs"><a href="/">Buckets</a><span class="sep">/</span><a href="/buckets/{{.V.Bucket.Name}}">{{.V.Bucket.Name}}</a>{{range .V.Crumbs}}<span class="sep">/</span><a href="/buckets/{{$.V.Bucket.Name}}?prefix={{q .Prefix}}">{{.Name}}</a>{{end}}</p>
-<p class="muted">{{.V.Bucket.ObjectCount}} objects · {{bytes .V.Bucket.Size}} · versioning <span class="badge">{{if .V.Bucket.Versioning}}{{.V.Bucket.Versioning}}{{else}}Disabled{{end}}</span></p>
+<h1>{{.V.Bucket.Name}}{{if .V.Prefix}} <span class="muted" style="font-weight: var(--w-normal)">/ {{.V.Prefix}}</span>{{end}}</h1>
+<p class="muted">{{.V.Bucket.ObjectCount}} {{if eq .V.Bucket.ObjectCount 1}}object{{else}}objects{{end}} · {{bytes .V.Bucket.Size}} · versioning {{if .V.Bucket.Versioning}}{{.V.Bucket.Versioning | lower}}{{else}}off{{end}}</p>
 
 {{if or .V.List.CommonPrefixes .V.List.Objects}}
 <table class="table">
     <thead><tr><th>Name</th><th>Size</th><th>Last modified</th><th>Storage class</th></tr></thead>
     <tbody>
     {{range .V.List.CommonPrefixes}}
-    <tr><td data-label="Name"><a href="/buckets/{{$.V.Bucket.Name}}?prefix={{q .}}">📁 {{basename . $.V.Prefix}}</a></td><td></td><td></td><td></td></tr>
+    <tr><td data-label="Name"><a href="/buckets/{{$.V.Bucket.Name}}?prefix={{q .}}" class="s3-folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/></svg>{{basename . $.V.Prefix}}</a></td><td></td><td></td><td></td></tr>
     {{end}}
     {{range .V.List.Objects}}
     <tr>
@@ -21,7 +20,7 @@
     {{end}}
     </tbody>
 </table>
-{{if .V.List.IsTruncated}}<p><a class="btn" href="/buckets/{{.V.Bucket.Name}}?prefix={{q .V.Prefix}}&after={{q .V.List.NextMarker}}">Next page →</a></p>{{end}}
+{{if .V.List.IsTruncated}}<p><a class="btn btn-secondary" href="/buckets/{{.V.Bucket.Name}}?prefix={{q .V.Prefix}}&after={{q .V.List.NextMarker}}">Next page</a></p>{{end}}
 {{else}}
 <p class="empty-state">No objects{{if .V.Prefix}} under {{.V.Prefix}}{{end}}.</p>
 {{end}}
@@ -29,35 +28,40 @@
 <div class="card">
     <h2>Upload</h2>
     <form method="POST" action="/buckets/{{.V.Bucket.Name}}/upload?prefix={{q .V.Prefix}}" enctype="multipart/form-data">
-        <div class="form-group"><input type="file" name="file" multiple required></div>
+        <div class="form-group"><label for="upload-files">Files</label><input type="file" id="upload-files" name="file" multiple required></div>
         <button type="submit" class="btn btn-primary">Upload to /{{.V.Prefix}}</button>
     </form>
 </div>
 
 <div class="card">
     <h2>Versioning</h2>
-    <form method="POST" action="/buckets/{{.V.Bucket.Name}}/versioning">
-        <select name="status">
-            <option value="Enabled" {{if eq .V.Bucket.Versioning "Enabled"}}selected{{end}}>Enabled</option>
-            <option value="Suspended" {{if eq .V.Bucket.Versioning "Suspended"}}selected{{end}}>Suspended</option>
-        </select>
-        <button type="submit" class="btn">Save</button>
+    <form method="POST" action="/buckets/{{.V.Bucket.Name}}/versioning" class="inline-form" style="margin-top:0">
+        <div class="form-group" style="margin:0">
+            <label for="versioning-status">Status</label>
+            <select name="status" id="versioning-status">
+                {{if not .V.Bucket.Versioning}}<option value="" selected disabled>Off (never enabled)</option>{{end}}
+                <option value="Enabled" {{if eq .V.Bucket.Versioning "Enabled"}}selected{{end}}>Enabled</option>
+                <option value="Suspended" {{if eq .V.Bucket.Versioning "Suspended"}}selected{{end}}>Suspended</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save versioning</button>
     </form>
 </div>
 
 <div class="card">
     <h2>Bucket policy</h2>
     <form method="POST" action="/buckets/{{.V.Bucket.Name}}/policy">
-        <textarea class="policy" name="policy" placeholder='{"Version":"2012-10-17","Statement":[...]}'>{{.V.Bucket.Policy}}</textarea>
+        <label for="bucket-policy" class="sr-only">Bucket policy JSON</label>
+        <textarea class="policy" id="bucket-policy" name="policy" placeholder='{"Version":"2012-10-17","Statement":[...]}'>{{.V.Bucket.Policy}}</textarea>
         <p class="hint">Empty removes the policy. Enforced when OpenIAM is enabled.</p>
-        <button type="submit" class="btn">Save policy</button>
+        <button type="submit" class="btn btn-secondary">Save policy</button>
     </form>
 </div>
 
 <div class="card">
     <h2>Delete bucket</h2>
     <p class="hint">The bucket must be empty (no objects, versions or in-progress uploads).</p>
-    <form method="POST" action="/buckets/{{.V.Bucket.Name}}/delete" onsubmit="return confirm('Delete bucket {{.V.Bucket.Name}}?')">
+    <form method="POST" action="/buckets/{{.V.Bucket.Name}}/delete" data-confirm="Delete bucket {{.V.Bucket.Name}}? This cannot be undone.">
         <button type="submit" class="btn btn-danger">Delete bucket</button>
     </form>
 </div>

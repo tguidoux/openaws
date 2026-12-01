@@ -1,12 +1,11 @@
 {{define "content"}}
 {{template "iamstyles"}}
-<h1>Policies</h1>
+<div class="oa-page-head"><h1>Policies</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create policy</a></div>
 <div class="tabs">
     <a href="/policies" class="nav-link{{if eq .V.Scope ""}} active{{end}}">All</a>
     <a href="/policies?scope=Local" class="nav-link{{if eq .V.Scope "Local"}} active{{end}}">Customer managed</a>
     <a href="/policies?scope=AWS" class="nav-link{{if eq .V.Scope "AWS"}} active{{end}}">AWS managed</a>
 </div>
-<div class="card">
     <table class="table">
         <thead><tr><th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
         <tbody>
@@ -20,9 +19,8 @@
         {{end}}
         </tbody>
     </table>
-</div>
-<div class="card">
-    <h2>Create policy</h2>
+<details class="card oa-create" id="create">
+    <summary>Create policy</summary>
     <form method="POST" action="/policies">
         <div class="form-row">
             <div class="form-group"><label for="policy-name">Policy name</label><input type="text" id="policy-name" name="name" required maxlength="128"></div>
@@ -40,5 +38,5 @@
         </div>
         <button type="submit" class="btn btn-primary">Create policy</button>
     </form>
-</div>
+</details>
 {{end}}

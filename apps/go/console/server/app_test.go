@@ -222,7 +222,7 @@ func TestLoginGatesPagesAfterOnboarding(t *testing.T) {
 
 	resp, body := h.get(t, "/")
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Contains(t, body, "No service registered yet")
+	assert.Contains(t, body, "No service is connected yet")
 }
 
 func TestLoginCanBeDisabled(t *testing.T) {
@@ -251,7 +251,7 @@ func TestServiceUIIsProxiedWithRewrittenLinks(t *testing.T) {
 	assert.Contains(t, body, `href="https://aws.amazon.com/"`, "absolute URLs are untouched")
 	assert.Contains(t, body, `<meta name="openaws-base-path" content="/services/sqs">`)
 	assert.Contains(t, body, `openaws-console-bar`, "the console bar is injected")
-	assert.Contains(t, body, `<a href="/services/sqs/" class="nav-link active">`, "the console bar reuses the shared navbar markup")
+	assert.Contains(t, body, `<a class="oa-side-item active" href="/services/sqs/"`, "the console sidebar lists the service as active")
 	assert.Contains(t, body, `data-theme-toggle`, "the console bar carries the shared theme toggle")
 
 	// Form posts are forwarded with the service origin (the service UI's CSRF
@@ -398,4 +398,48 @@ func TestSharedServiceEnvironmentIsAccepted(t *testing.T) {
 	})
 	require.NoError(t, err, "one shell/compose env for console and services must not crash the console")
 	assert.Equal(t, "tok", cfg.OpenAWS.Token)
+}
+
+func TestAccessKeysListsEachKeyOnceWithItsServices(t *testing.T) {
+	off := false
+	h := newHarness(t, func(c *ServerConfig) { c.Console.Login = &off })
+	sqs, ssm := newFakeService(t, "sqs"), newFakeService(t, "ssm")
+	sqs.register(t, h.srv.URL)
+	ssm.register(t, h.srv.URL)
+	res, err := h.app.onboard(context.Background(), onboardingRequest{CreateKey: true, KeyLabel: "shared"})
+	require.NoError(t, err)
+	id := res.Credential.AccessKeyID
+	_, err = sqs.store.Create("sqs-only", "us-east-1", "123456789012")
+	require.NoError(t, err)
+
+	resp, body := h.get(t, "/access-keys")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, strings.Count(body, id), "a key held by every service is listed once")
+	assert.Contains(t, body, "All services")
+	assert.Contains(t, body, "(1 of 2)", "a key missing from some services shows its coverage")
+}
+
+func TestGroupKeysCollectsServicesAndErrors(t *testing.T) {
+	older := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	newer := older.Add(time.Hour)
+	keys, errs := groupKeys([]serviceKeys{
+		{Title: "OpenSQS", Keys: []admin.Credential{{AccessKeyID: "A", CreatedAt: older}, {AccessKeyID: "B", CreatedAt: newer}}},
+		{Title: "OpenSSM", Keys: []admin.Credential{{AccessKeyID: "A", CreatedAt: newer}}},
+		{Title: "OpenIAM", Error: "admin API disabled on this service"},
+	})
+	require.Len(t, keys, 2)
+	assert.Equal(t, "B", keys[0].AccessKeyID, "newest first, using the earliest creation of each key")
+	assert.Equal(t, []string{"OpenSQS", "OpenSSM"}, keys[1].Services)
+	assert.Equal(t, older, keys[1].CreatedAt)
+	require.Len(t, errs, 1)
+	assert.Equal(t, "OpenIAM", errs[0].Title)
+}
+
+func TestRewriteHTMLPutsTheBarInTheSidebarSlot(t *testing.T) {
+	page := []byte(`<html><head></head><body class="oa-app"><aside class="oa-side" data-oa-bar-slot><nav>svc</nav></aside></body></html>`)
+	out := string(rewriteHTML(page, "/services/x", "<BAR>"))
+	assert.Contains(t, out, `data-oa-bar-slot><BAR><nav>svc</nav>`)
+
+	plain := string(rewriteHTML([]byte(`<html><head></head><body><p>x</p></body></html>`), "/services/x", "<BAR>"))
+	assert.Contains(t, plain, `<body><BAR><p>x</p>`)
 }

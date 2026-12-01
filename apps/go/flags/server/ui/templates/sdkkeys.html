@@ -1,5 +1,5 @@
 {{define "content"}}
-<a href="/apps/{{.V.App.Id}}" class="back-link">← {{.V.App.Name}}</a>
+<a href="/apps/{{.V.App.Id}}" class="back-link">{{icon "back"}}{{.V.App.Name}}</a>
 <h1>SDK keys</h1>
 <p class="muted">SDK keys give client applications (browsers, mobile apps, backends) read-only access to the deployed flags of one profile in one environment, without AWS credentials. Keys are stored hashed.</p>
 
@@ -7,10 +7,10 @@
 <div class="card credential-created-card">
     <h2>New SDK key</h2>
     <pre class="export-block" id="sdk-key">{{.V.Created}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="sdk-key">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="sdk-key">Copy</button>
     <p class="hint">GrowthBook-compatible payload (use it as the features endpoint of a GrowthBook SDK, or with the OpenFlags Go SDK):</p>
     <pre class="export-block" id="sdk-url">curl {{.V.Endpoint}}/openflags/v1/sdk/{{.V.Created}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="sdk-url">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="sdk-url">Copy</button>
 </div>
 {{end}}
 

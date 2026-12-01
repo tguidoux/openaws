@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "flagstyles"}}
-<a href="/" class="back-link">← Applications</a>
+<a href="/" class="back-link">{{icon "back"}}Applications</a>
 <h1>{{.V.App.Name}}</h1>
 <p class="muted">{{.V.App.Description}}</p>
 <dl class="details">
@@ -64,7 +64,7 @@
             {{range .V.Environments}}
             <tr>
                 <td data-label="Name"><a href="/apps/{{$.V.App.Id}}/environments/{{.Id}}">{{.Name}}</a></td>
-                <td data-label="State"><span class="badge {{stateClass .State}}">{{.State}}</span></td>
+                <td data-label="State"><span class="badge {{stateClass .State}}">{{humanize .State}}</span></td>
                 <td data-label="ID" class="mono">{{.Id}}</td>
                 <td class="action-cell">
                     <form method="POST" action="/apps/{{$.V.App.Id}}/environments/{{.Id}}/delete" class="inline" data-confirm="Delete environment {{.Name}}?">
@@ -81,9 +81,7 @@
                 <label for="env-name">Name</label>
                 <input type="text" id="env-name" name="name" required maxlength="128" placeholder="staging">
             </div>
-            <div class="form-group">
-                <button type="submit" class="btn btn-primary">Add environment</button>
-            </div>
+            <button type="submit" class="btn btn-secondary">Add environment</button>
         </form>
     </div>
 </div>

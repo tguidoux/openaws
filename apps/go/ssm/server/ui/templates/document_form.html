@@ -1,6 +1,6 @@
 {{define "content"}}
 {{with .Data}}
-<a href="/documents" class="back-link">← Documents</a>
+<a href="/documents" class="back-link">{{icon "back"}}Documents</a>
 <h1>{{if .Edit}}New version of {{.Name}}{{else}}Create document{{end}}</h1>
 <div class="card">
 <form method="POST" action="/documents">
@@ -24,7 +24,7 @@
             </select>
         </div>
         <div class="form-group">
-            <label for="versionName">Version name (optional)</label>
+            <label for="versionName">Version name <span class="muted">(optional)</span></label>
             <input type="text" id="versionName" name="versionName" value="{{.VersionName}}">
         </div>
     </div>

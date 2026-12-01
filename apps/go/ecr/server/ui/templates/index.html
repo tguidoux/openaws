@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "ecrstyles"}}
-<h1>Repositories</h1>
+<div class="oa-page-head"><h1>Repositories</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create repository</a></div>
 <p class="muted">Docker/OCI image registry, compatible with AWS ECR. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Repos}}
@@ -12,7 +12,7 @@
         <td data-label="Name"><a href="/repos/{{.RepositoryName}}">{{.RepositoryName}}</a></td>
         <td data-label="URI" class="mono">{{.RepositoryURI}}</td>
         <td data-label="Images" class="num">{{.ImageCount}}</td>
-        <td data-label="Mutability">{{.ImageTagMutability}}</td>
+        <td data-label="Mutability">{{humanize .ImageTagMutability}}</td>
         <td data-label="Scan on push">{{if .ScanOnPush}}enabled{{else}}disabled{{end}}</td>
         <td data-label="Created">{{fmtTime .CreatedAt}}</td>
     </tr>
@@ -23,8 +23,8 @@
 <p class="empty-state">No repositories yet. Create one below, or push an image with docker.</p>
 {{end}}
 
-<div class="card">
-    <h2>Create repository</h2>
+<details class="card oa-create" id="create"{{if not .V.Repos}} open{{end}}>
+    <summary>Create repository</summary>
     <form method="POST" action="/repos">
         <div class="form-row">
             <div class="form-group">
@@ -34,15 +34,15 @@
             <div class="form-group">
                 <label for="repo-mutability">Tag mutability</label>
                 <select id="repo-mutability" name="imageTagMutability">
-                    <option value="MUTABLE">MUTABLE</option>
-                    <option value="IMMUTABLE">IMMUTABLE</option>
+                    <option value="MUTABLE">Mutable</option>
+                    <option value="IMMUTABLE">Immutable</option>
                 </select>
             </div>
         </div>
         <label class="checkbox-row"><input type="checkbox" name="scanOnPush"> Scan images on push</label>
         <button type="submit" class="btn btn-primary">Create repository</button>
     </form>
-</div>
+</details>
 
 {{template "cli" .}}
 {{end}}

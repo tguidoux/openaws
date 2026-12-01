@@ -1,35 +1,43 @@
 {{define "content"}}
-<h1>Access keys</h1>
-<p class="muted">Keys created here are imported into every registered service, so one AWS profile works everywhere.
-You can also manage keys without the UI with the <code>openaws</code> CLI or the admin API (<code>/openaws/admin/v1/credentials</code> on each service).</p>
+<div class="oa-page-head">
+    <div>
+        <h1>Access keys</h1>
+        <p>A key created here is imported into every registered service, so one AWS profile works everywhere. The <code>openaws</code> CLI and the admin API (<code>/openaws/admin/v1/credentials</code>) do the same without the console.</p>
+    </div>
+</div>
 
 {{template "created" .}}
 
 <div class="card">
     <h2>Create an access key for all services</h2>
-    <form method="POST" action="/access-keys">
-        <div class="form-group">
+    <form method="POST" action="/access-keys" class="inline-form" style="margin-top:0">
+        <div class="form-group" style="flex:1;min-width:220px;margin:0">
             <label for="label">Label</label>
             <input type="text" name="label" id="label" placeholder="e.g. ci-cd, laptop">
         </div>
-        <button type="submit" class="btn btn-primary">Create</button>
+        <button type="submit" class="btn btn-primary">Create access key</button>
     </form>
 </div>
 
-{{range .Keys}}
+{{range .KeyErrors}}<div class="alert alert-error" role="alert">{{.Title}}: {{.Error}}</div>{{end}}
+
 <div class="card">
-    <h2>{{.Title}} <span class="badge badge-standard">{{.Service}}</span></h2>
-    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    <h2>Keys on connected services</h2>
     {{if .Keys}}
     <table class="table">
-        <thead><tr><th>Label</th><th>Access key ID</th><th>Region</th><th>Created</th></tr></thead>
+        <thead><tr><th>Label</th><th>Access key ID</th><th>Services</th><th>Region</th><th>Created</th></tr></thead>
         <tbody>
         {{range .Keys}}
-        <tr><td>{{.Label}}</td><td class="mono">{{.AccessKeyID}}</td><td>{{.Region}}</td><td>{{fmtGoTime .CreatedAt}}</td></tr>
+        <tr>
+            <td data-label="Label">{{.Label}}</td>
+            <td data-label="Access key ID" class="mono">{{.AccessKeyID}}</td>
+            <td data-label="Services">{{if eq (len .Services) $.ServiceCount}}All services{{else}}{{join .Services ", "}} <span class="muted small">({{len .Services}} of {{$.ServiceCount}})</span>{{end}}</td>
+            <td data-label="Region">{{.Region}}</td>
+            <td data-label="Created">{{fmtGoTime .CreatedAt}}</td>
+        </tr>
         {{end}}
         </tbody>
     </table>
-    {{else if not .Error}}<p class="muted">No access keys.</p>{{end}}
+    {{else}}<p class="muted">No access keys yet.</p>{{end}}
 </div>
-{{end}}
 {{end}}

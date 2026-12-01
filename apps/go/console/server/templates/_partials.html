@@ -11,7 +11,7 @@
     <pre class="export-block" id="export-commands">export AWS_ACCESS_KEY_ID={{.Created.AccessKeyID}}
 export AWS_SECRET_ACCESS_KEY={{.Created.SecretAccessKey}}
 export AWS_DEFAULT_REGION={{.Created.Region}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="export-commands">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="export-commands">Copy</button>
     <p class="hint">Sign requests with the region of the service you call (shown on the Services page).</p>
 </div>
 {{end}}
@@ -20,7 +20,7 @@ export AWS_DEFAULT_REGION={{.Created.Region}}</pre>
     <thead><tr><th>Service</th><th>Result</th></tr></thead>
     <tbody>
     {{range .Results}}
-    <tr><td>{{.Service}}</td><td>{{if .OK}}<span class="badge badge-success">OK</span>{{else}}<span class="badge badge-warning">Failed</span>{{end}} {{.Message}}</td></tr>
+    <tr><td data-label="Service">{{.Service}}</td><td data-label="Result">{{if .OK}}<span class="badge badge-success">Imported</span>{{else}}<span class="badge badge-warning">Failed</span>{{end}} {{.Message}}</td></tr>
     {{end}}
     </tbody>
 </table>

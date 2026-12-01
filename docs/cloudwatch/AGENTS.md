@@ -32,7 +32,7 @@ apps/go/cloudwatch/server/      # cloudwatch-server binary
 ├── statsdudp/                  # DogStatsD UDP listener + flush loop
 ├── promapi/                    # Prometheus HTTP API (engine -> promql.Storage adapter)
 ├── metrics/                    # opencloudwatch_* Prometheus collectors
-└── ui/                         # Browse, metric chart, intake setup (+ shared credentials/metrics pages)
+└── ui/                         # Namespaces, metric chart, intake setup (+ shared credentials/metrics pages)
 pkgs/v1/cloudwatch/             # Domain: Engine (Put/Query/Samples/List/GetMetricData/Compact) on pkgs/v1/common/kv
 ├── model/                      # MetricID, Datum, Agg, statistics, units, tag -> dimension rules
 ├── sketch/                     # mergeable quantile sketch (Datadog agent key mapping)

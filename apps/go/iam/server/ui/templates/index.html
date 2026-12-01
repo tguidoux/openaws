@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "iamstyles"}}
-<h1>OpenIAM</h1>
+<h1>Dashboard</h1>
 <p class="muted">Identity and Access Management for every openaws service — account <span class="mono">{{.V.Account}}</span>, endpoint <code>{{.V.Endpoint}}</code>.</p>
 <div class="summary-grid">
     <a class="card" href="/users"><div class="metric-value">{{index .V.Summary "Users"}}</div><div>Users</div></a>
@@ -8,22 +8,22 @@
     <a class="card" href="/roles"><div class="metric-value">{{index .V.Summary "Roles"}}</div><div>Roles</div></a>
     <a class="card" href="/policies?scope=Local"><div class="metric-value">{{index .V.Summary "Policies"}}</div><div>Customer managed policies</div></a>
 </div>
-<div class="card">
-    <h2>How it works</h2>
+<details class="card oa-connect">
+    <summary>How OpenIAM decides access</summary>
     <ul>
         <li><strong>Root access keys</strong> (the <a href="/credentials">Credentials</a> page, the console onboarding or the admin API) act as the account root user <span class="mono">{{.V.Root}}</span>: they are allowed everything.</li>
         <li><strong>IAM users</strong> get access keys on their page; their permissions are the policies attached to them and their groups, limited by their permissions boundary.</li>
         <li><strong>Roles</strong> are assumed with <code>aws sts assume-role</code>; the trust policy decides who may assume them.</li>
         <li>Every service started with <code>OPENAWS__IAM__URL</code> pointing here authenticates its requests with OpenIAM and enforces these policies (actions <code>sqs:*</code>, <code>ssm:*</code>, <code>cloudwatch:*</code>, <code>appconfig:*</code>, <code>tickets:*</code>, …).</li>
     </ul>
-</div>
-<div class="card">
-    <h2>AWS CLI</h2>
+</details>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <pre class="code-block">export AWS_ENDPOINT_URL_IAM={{.V.Endpoint}}
 export AWS_ENDPOINT_URL_STS={{.V.Endpoint}}
 aws iam create-user --user-name alice
 aws iam attach-user-policy --user-name alice --policy-arn arn:aws:iam::aws:policy/AmazonSQSReadOnlyAccess
 aws iam create-access-key --user-name alice
 aws sts get-caller-identity</pre>
-</div>
+</details>
 {{end}}

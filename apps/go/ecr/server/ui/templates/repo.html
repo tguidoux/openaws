@@ -1,7 +1,7 @@
 {{define "content"}}
 {{template "ecrstyles"}}
-<a href="/" class="back-link">← Repositories</a>
-<h1 class="mono">{{.V.Repo.RepositoryName}}</h1>
+<a href="/" class="back-link">{{icon "back"}}Repositories</a>
+<h1 class="h1-mono">{{.V.Repo.RepositoryName}}</h1>
 <p class="muted">URI: <code class="mono">{{.V.URI}}</code> · ARN: <code class="mono">{{.V.Repo.RepositoryArn}}</code></p>
 
 <div class="card">
@@ -10,35 +10,37 @@
     <pre class="export-block" id="push-commands-block">aws ecr get-login-password --endpoint-url {{.V.Endpoint}} | docker login --username AWS --password-stdin {{.V.Endpoint}}
 docker tag my-image:tag {{.V.URI}}:tag
 docker push {{.V.URI}}:tag</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="push-commands-block">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="push-commands-block">Copy</button>
 </div>
 
 <div class="card">
     <h2>Settings</h2>
-    <form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/mutability" class="inline">
-        <label>Tag mutability</label>
-        <select name="imageTagMutability">
-            <option value="MUTABLE" {{if eq .V.Repo.ImageTagMutability "MUTABLE"}}selected{{end}}>MUTABLE</option>
-            <option value="IMMUTABLE" {{if eq .V.Repo.ImageTagMutability "IMMUTABLE"}}selected{{end}}>IMMUTABLE</option>
+    <form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/mutability" class="inline-form" style="margin-top:0">
+        <div class="form-group" style="margin:0">
+        <label for="tag-mutability">Tag mutability</label>
+        <select name="imageTagMutability" id="tag-mutability">
+            <option value="MUTABLE" {{if eq .V.Repo.ImageTagMutability "MUTABLE"}}selected{{end}}>Mutable</option>
+            <option value="IMMUTABLE" {{if eq .V.Repo.ImageTagMutability "IMMUTABLE"}}selected{{end}}>Immutable</option>
         </select>
-        <button type="submit" class="btn">Update</button>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save mutability</button>
     </form>
-    <form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/scan" class="inline">
+    <form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/scan" class="inline-form">
         <label class="checkbox-row"><input type="checkbox" name="scanOnPush" {{if .V.Repo.ScanOnPush}}checked{{end}}> Scan on push</label>
-        <button type="submit" class="btn">Update</button>
+        <button type="submit" class="btn btn-secondary">Save scanning</button>
     </form>
     <p class="hint"><a href="/repos/{{.V.Repo.RepositoryName}}/policy">Repository policy</a> · <a href="/repos/{{.V.Repo.RepositoryName}}/lifecycle">Lifecycle policy</a></p>
 </div>
 
 <h2>Images</h2>
 {{if .V.Images}}
-<form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/images/delete">
+<form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/images/delete" data-confirm="Delete the selected images? This cannot be undone.">
 <table class="table">
-    <thead><tr><th></th><th>Tags</th><th>Digest</th><th>Size</th><th>Pushed at</th><th>Last pulled</th></tr></thead>
+    <thead><tr><th><span class="sr-only">Select</span></th><th>Tags</th><th>Digest</th><th>Size</th><th>Pushed at</th><th>Last pulled</th></tr></thead>
     <tbody>
     {{range .V.Images}}
     <tr>
-        <td><input type="checkbox" name="digests" value="{{.ImageDigest}}"></td>
+        <td><input type="checkbox" name="digests" value="{{.ImageDigest}}" aria-label="Select image {{.ImageDigest}}"></td>
         <td data-label="Tags">
             {{if .ImageTags}}{{range .ImageTags}}<span class="tag-pill">{{.}}</span>{{end}}{{else}}<span class="muted">untagged</span>{{end}}
         </td>
@@ -50,7 +52,7 @@ docker push {{.V.URI}}:tag</pre>
     {{end}}
     </tbody>
 </table>
-    <button type="submit" class="btn btn-danger" data-confirm="Delete the selected images? This cannot be undone.">Delete selected</button>
+    <button type="submit" class="btn btn-danger">Delete selected</button>
 </form>
 {{else}}
 <p class="empty-state">No images yet. Push one with docker.</p>

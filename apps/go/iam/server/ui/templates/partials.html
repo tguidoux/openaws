@@ -1,10 +1,10 @@
 {{define "iamstyles"}}
 <style>
-.doc { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; white-space: pre; overflow: auto; max-height: 420px; }
-textarea.doc-input { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; width: 100%; min-height: 180px; }
-.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
-.summary-grid .card { text-align: center; }
-.summary-grid .metric-value { font-size: 1.8rem; font-weight: 600; }
+.doc { white-space: pre; overflow: auto; max-height: 420px; }
+textarea.doc-input { min-height: 180px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.summary-grid .card { margin: 0; color: var(--text-muted); font-size: 12px; }
+.summary-grid .metric-value { font-size: 26px; color: var(--text); }
 .decision-allowed { color: var(--success); font-weight: 600; }
 .decision-explicitDeny { color: var(--danger); font-weight: 600; }
 .decision-implicitDeny { color: var(--warning); font-weight: 600; }
@@ -38,7 +38,7 @@ textarea.doc-input { font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
         <select name="arn" aria-label="Managed policy to attach">
             {{range .Available}}<option value="{{.Arn}}">{{.PolicyName}}{{if .AWSManaged}} (AWS managed){{end}}</option>{{end}}
         </select>
-        <button type="submit" class="btn btn-primary btn-sm">Attach policy</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Attach policy</button>
     </form>
 
     <h3>Inline policies</h3>
@@ -64,7 +64,7 @@ textarea.doc-input { font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
                 <label for="inline-doc">Policy document (JSON)</label>
                 <textarea id="inline-doc" name="document" class="doc-input" required>{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:ListQueues","Resource":"*"}]}</textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Save inline policy</button>
+            <button type="submit" class="btn btn-secondary">Save inline policy</button>
         </form>
     </details>
 

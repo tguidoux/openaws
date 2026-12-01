@@ -1,5 +1,5 @@
 {{define "content"}}
-<a class="back-link" href="/?account={{queryEscape .Account}}">&larr; Namespaces</a>
+<a class="back-link" href="/?account={{queryEscape .Account}}">{{icon "back"}}Namespaces</a>
 <h1>{{index .Data "Namespace"}}</h1>
 <form method="GET" class="search-form">
     <input type="hidden" name="account" value="{{.Account}}">

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "ecrstyles"}}
-<a href="/repos/{{.V.Repo}}" class="back-link">← {{.V.Repo}}</a>
+<a href="/repos/{{.V.Repo}}" class="back-link">{{icon "back"}}{{.V.Repo}}</a>
 <h1>Lifecycle policy</h1>
 <p class="muted">Rules that expire images automatically (tagStatus, countType imageCountMoreThan / sinceImagePushed).</p>
 
@@ -10,7 +10,7 @@
         <textarea name="policy" rows="14" class="mono" placeholder='{"rules":[{"rulePriority":1,"description":"Keep 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'>{{.V.Policy}}</textarea>
         <div class="form-row">
             <button type="submit" class="btn btn-primary">Save policy</button>
-            <button type="submit" class="btn" formaction="/repos/{{.V.Repo}}/lifecycle/preview">Preview</button>
+            <button type="submit" class="btn btn-secondary" formaction="/repos/{{.V.Repo}}/lifecycle/preview">Preview</button>
         </div>
     </form>
     <form method="POST" action="/repos/{{.V.Repo}}/lifecycle/delete" data-confirm="Delete the lifecycle policy?">

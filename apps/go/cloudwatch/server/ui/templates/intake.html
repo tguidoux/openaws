@@ -24,7 +24,7 @@
     <pre class="export-block" id="cw-env">export AWS_ENDPOINT_URL_CLOUDWATCH={{$ep}}
 export AWS_REGION={{index . "Region"}}
 aws cloudwatch put-metric-data --namespace MyApp --metric-name Requests --unit Count --value 1</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cw-env">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cw-env">Copy</button>
 </div>
 
 <div class="card">
@@ -41,7 +41,7 @@ DD_API_KEY=&lt;secret access key&gt; DD_DD_URL={{$ep}}
 # curl
 curl -X POST {{$ep}}/api/v2/series -H "DD-API-KEY: $KEY" -H "Content-Type: application/json" \
   -d '{"series":[{"metric":"app.requests","type":1,"points":[{"timestamp":'$(date +%s)',"value":3}],"tags":["env:dev"]}]}'</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="dd-agent">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="dd-agent">Copy</button>
 </div>
 
 <div class="card">
@@ -61,7 +61,7 @@ exporters:
     endpoint: {{$host}}:{{$i.OTLPGRPCPort}}
     tls: { insecure: true }
     headers: { Authorization: "Bearer ${env:OPENCLOUDWATCH_KEY}" }{{end}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="otlp-env">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="otlp-env">Copy</button>
 </div>
 
 <div class="card">
@@ -75,7 +75,7 @@ remote_write:
     basic_auth:
       username: &lt;access key id&gt;
       password: &lt;secret access key&gt;</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="prom-rw">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="prom-rw">Copy</button>
 </div>
 
 <div class="card">
@@ -83,7 +83,7 @@ remote_write:
     <p class="hint">UDP has no authentication: metrics go to the configured StatsD account, namespace <code>{{$i.StatsDNamespace}}</code>.
         Counters, gauges, timers, histograms, distributions and sets; DogStatsD tags and sample rates.</p>
     <pre class="export-block" id="statsd">echo "page.views:1|c|#env:dev,page:home" | nc -u -w1 {{$host}} {{if $i.StatsDPort}}{{$i.StatsDPort}}{{else}}8125{{end}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="statsd">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="statsd">Copy</button>
 </div>
 {{end}}
 {{end}}

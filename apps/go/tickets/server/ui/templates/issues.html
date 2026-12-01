@@ -6,7 +6,7 @@
         <h1>{{$v.Title}}</h1>
         <span class="ot-count">{{$v.Total}}</span>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-issue">+ New issue</button>
+    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-issue">{{icon "plus"}}New issue</button>
 </header>
 {{if and $v.Mine (not .App.Actor)}}<div class="alert alert-error">Pick who you are at the bottom of the sidebar to see your issues.</div>{{end}}
 {{if not .App.Teams}}<div class="ot-empty"><p>This workspace has no team yet.</p><a href="{{.App.Base}}/settings#teams" class="btn btn-primary">Create a team</a></div>

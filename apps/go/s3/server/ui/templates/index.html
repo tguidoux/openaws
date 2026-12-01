@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "s3styles"}}
-<h1>Buckets</h1>
+<div class="oa-page-head"><h1>Buckets</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create bucket</a></div>
 <p class="muted">S3-compatible object storage. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Buckets}}
@@ -23,8 +23,8 @@
 <p class="empty-state">No buckets yet. Create one below, or run <code>aws s3 mb s3://my-bucket</code>.</p>
 {{end}}
 
-<div class="card">
-    <h2>Create bucket</h2>
+<details class="card oa-create" id="create"{{if not .V.Buckets}} open{{end}}>
+    <summary>Create bucket</summary>
     <form method="POST" action="/buckets">
         <div class="form-group">
             <label for="bucket-name">Name</label>
@@ -33,7 +33,7 @@
         <label class="checkbox-row"><input type="checkbox" name="versioning"> Enable versioning</label>
         <button type="submit" class="btn btn-primary">Create bucket</button>
     </form>
-</div>
+</details>
 
 {{template "cli" .}}
 {{end}}

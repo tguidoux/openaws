@@ -286,6 +286,50 @@ func (s *MemoryStore) receiveMessage(mm *memoryMessage, visibilityTimeout int, n
 	return copyMessage(mm.msg)
 }
 
+// PeekMessages returns copies of up to maxMessages visible messages without
+// changing their state.
+func (s *MemoryStore) PeekMessages(_ context.Context, maxMessages int) ([]*types.Message, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("store is closed")
+	}
+	now := store.Now()
+	result := []*types.Message{}
+	for _, mm := range s.messages {
+		if mm.visibleAt.After(now) {
+			continue
+		}
+		m := copyMessage(mm.msg)
+		m.ReceiptHandle = ""
+		m.IsVisible = true
+		m.ApproximateReceiveCount = mm.receiveCount
+		m.ApproximateFirstReceiveTimestamp = mm.firstReceived
+		result = append(result, m)
+		if len(result) >= maxMessages {
+			break
+		}
+	}
+	return result, nil
+}
+
+// DeleteMessageByID removes a message by its message ID.
+func (s *MemoryStore) DeleteMessageByID(_ context.Context, messageID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("store is closed")
+	}
+	for _, mm := range s.messages {
+		if mm.msg.MessageID == messageID {
+			s.removeMessage(mm)
+			s.notifyWaiters()
+			return nil
+		}
+	}
+	return fmt.Errorf("message %s not found", messageID)
+}
+
 // DeleteMessage removes a message by receipt handle.
 func (s *MemoryStore) DeleteMessage(ctx context.Context, receiptHandle string) error {
 	s.mu.Lock()

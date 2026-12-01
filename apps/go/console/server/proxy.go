@@ -108,7 +108,8 @@ func readBody(resp *http.Response) ([]byte, error) {
 }
 
 // rewriteHTML prefixes root-relative URLs with base, adds the base-path meta
-// tag and inserts the console bar right after <body>.
+// tag and inserts the console bar into the page's bar slot (the shared
+// layout's sidebar), else right after <body>.
 func rewriteHTML(body []byte, base, bar string) []byte {
 	out := absURLAttr.ReplaceAll(body, []byte("${1}"+base+"/${2}${3}"))
 	meta := []byte(`<meta name="openaws-base-path" content="` + html.EscapeString(base) + `">`)
@@ -117,7 +118,13 @@ func rewriteHTML(body []byte, base, bar string) []byte {
 	}
 	if bar != "" {
 		lower := bytes.ToLower(out)
-		if i := bytes.Index(lower, []byte("<body")); i >= 0 {
+		// Shared-layout pages mark where the bar goes (the sidebar); other
+		// pages get it right after <body>.
+		i := bytes.Index(lower, []byte("data-oa-bar-slot"))
+		if i < 0 {
+			i = bytes.Index(lower, []byte("<body"))
+		}
+		if i >= 0 {
 			if j := bytes.IndexByte(out[i:], '>'); j >= 0 {
 				out = insertAt(out, i+j+1, []byte(bar))
 			}

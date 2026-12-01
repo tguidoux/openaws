@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "iamstyles"}}
-<a href="/users" class="back-link">← Users</a>
+<a href="/users" class="back-link">{{icon "back"}}Users</a>
 <h1>{{.V.User.UserName}}</h1>
 <dl class="details">
     <dt>ARN</dt><dd class="mono">{{.V.User.Arn}}</dd>
@@ -65,7 +65,7 @@ export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
     {{if .V.Groups}}
     <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/groups" class="inline-form">
         <select name="group" aria-label="Group">{{range .V.Groups}}<option value="{{.GroupName}}">{{.GroupName}}</option>{{end}}</select>
-        <button type="submit" class="btn btn-primary btn-sm">Add to group</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Add to group</button>
     </form>
     {{end}}
 </div>

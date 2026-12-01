@@ -1,27 +1,44 @@
 {{define "content"}}
-<h1>Services</h1>
-<p class="muted">Services register with the console automatically. A service shows up here while it is running and disappears when it stops.</p>
+<div class="oa-page-head">
+    <div>
+        <h1>Services</h1>
+        <p>{{if .Services}}{{len .Services}} {{if eq (len .Services) 1}}service is{{else}}services are{{end}} connected to this console. Open one to manage its resources.{{else}}Services appear here once they connect to this console.{{end}}</p>
+    </div>
+    <a class="btn btn-primary" href="/access-keys">Create access key</a>
+</div>
 
 {{if .Services}}
-<div class="grid two-col">
-{{range .Services}}
-<div class="card service-card">
-    <h2>{{.Title}} <span class="badge badge-standard">{{.Name}}</span></h2>
-    {{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
-    <dl class="details">
-        <dt>API endpoint</dt><dd class="mono">{{.Endpoint}}</dd>
-        {{if .Region}}<dt>Region</dt><dd>{{.Region}}</dd>{{end}}
-        <dt>Access keys</dt><dd>{{if .AdminAPI}}managed by the console{{else}}<span class="muted">admin API disabled</span>{{end}}</dd>
-    </dl>
-    {{if .HasUI}}<a class="btn btn-primary" href="/services/{{.Name}}/">Open {{.Title}}</a>{{else}}<span class="muted">This service has no web UI.</span>{{end}}
-</div>
+<div class="oa-categories">
+{{range .ServiceGroups}}
+<section class="oa-category" aria-labelledby="cat-{{categorySlug .Category}}">
+    <h2 class="oa-category-title" id="cat-{{categorySlug .Category}}">{{.Category}}</h2>
+    <div class="oa-tiles">
+    {{range .Services}}
+    {{if .HasUI}}<a class="oa-tile" href="/services/{{.Name}}/">{{else}}<div class="oa-tile">{{end}}
+        <span class="oa-glyph" data-cat="{{categorySlug (serviceCategory .Name)}}" aria-hidden="true">{{serviceGlyph .Name}}</span>
+        <span class="oa-tile-title">{{.Title}}</span>
+        {{if .Description}}<span class="oa-tile-desc">{{.Description}}</span>{{end}}
+        <span class="oa-tile-meta">
+            <span class="mono">{{.Endpoint}}</span>
+            {{if and .Region (ne .Region $.Settings.Region)}}<span>{{.Region}}</span>{{end}}
+            {{if not .AdminAPI}}<span>Keys managed by the service</span>{{end}}
+            {{if not .HasUI}}<span>API only</span>{{end}}
+        </span>
+        {{if .HasUI}}<svg class="oa-tile-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 10.5l5-5M6 5.5h4.5V10"/></svg>
+    </a>{{else}}</div>{{end}}
+    {{end}}
+    </div>
+</section>
 {{end}}
 </div>
 {{else}}
-<div class="card empty-state">
-    <h2>No service registered yet</h2>
-    <p>Start a service with <code>openaws.console.url</code> pointing to this console and <code>openaws.token</code> set to the console token.
-    With Helm, enable the console in the <code>openaws</code> umbrella chart and every enabled service registers itself.</p>
+<div class="card">
+    <h2>No service is connected yet</h2>
+    <div class="oa-steps" style="margin-top:16px">
+        <div class="oa-step"><div><strong>Point the service at this console</strong><p class="muted small">Set <code>openaws.console.url</code> to this console's address and <code>openaws.token</code> to the console token.</p></div></div>
+        <div class="oa-step"><div><strong>Or let Helm do it</strong><p class="muted small">Enable the console in the <code>openaws</code> umbrella chart: every enabled service registers itself.</p></div></div>
+        <div class="oa-step"><div><strong>Reload this page</strong><p class="muted small">A service stays listed while it runs and leaves when it stops.</p></div></div>
+    </div>
 </div>
 {{end}}
 {{end}}

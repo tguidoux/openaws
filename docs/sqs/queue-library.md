@@ -395,6 +395,8 @@ The `store.Store` interface defines the storage contract:
 type Store interface {
     SendMessage(ctx context.Context, msg *types.Message, delaySeconds int) error
     ReceiveMessages(ctx context.Context, maxMessages int, visibilityTimeout int, waitTimeSeconds int) ([]*types.Message, error)
+    PeekMessages(ctx context.Context, maxMessages int) ([]*types.Message, error) // read without receiving (web UI)
+    DeleteMessageByID(ctx context.Context, messageID string) error              // delete a peeked message (web UI)
     DeleteMessage(ctx context.Context, receiptHandle string) error
     ChangeMessageVisibility(ctx context.Context, receiptHandle string, visibilityTimeout int) error
     ApproximateNumberOfMessages() int

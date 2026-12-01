@@ -1,24 +1,31 @@
 {{define "flagstyles"}}
 <style>
 .switch-form { display: inline; margin: 0; }
-.switch { position: relative; display: inline-flex; align-items: center; width: 2.4rem; height: 1.3rem; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--bg-secondary, rgba(127,127,127,.2)); cursor: pointer; padding: 0; vertical-align: middle; }
-.switch::after { content: ""; position: absolute; left: 0.15rem; width: 0.95rem; height: 0.95rem; border-radius: 50%;
-  background: var(--text-muted); transition: left .15s ease, background .15s ease; }
-.switch.on { background: var(--success); border-color: var(--success); }
-.switch.on::after { left: 1.25rem; background: #fff; }
+.switch { position: relative; display: inline-flex; align-items: center; width: 36px; height: 20px; border-radius: 999px;
+  border: 1px solid transparent; background: var(--tint-hover); cursor: pointer; padding: 0; vertical-align: middle; transition: background-color var(--dur-fast) var(--ease-out-soft); -webkit-tap-highlight-color: transparent; }
+.switch::after { content: ""; position: absolute; left: 1px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+@media (prefers-reduced-motion: no-preference) { .switch::after { transition: transform var(--dur-quick) var(--ease-out-soft); } }
+.switch.on { background: var(--accent); }
+.switch.on::after { transform: translateX(16px); }
+@media (forced-colors: active) {
+  .switch { forced-color-adjust: none; background: Canvas; border: 1px solid ButtonText; }
+  .switch::after { background: ButtonText; box-shadow: none; }
+  .switch.on { background: Highlight; border-color: Highlight; }
+  .switch.on::after { background: HighlightText; }
+}
 .switch:focus-visible { outline: 2px solid var(--accent, var(--primary)); outline-offset: 2px; }
-.flag-key { font-weight: 600; }
-.override-dot { display: inline-block; width: .4rem; height: .4rem; border-radius: 50%; background: var(--warning); margin-left: .3rem; vertical-align: middle; }
-.rule-card { border: 1px solid var(--border); border-radius: 8px; padding: .75rem 1rem; margin-bottom: .6rem; }
+.flag-key { font-weight: var(--w-medium); }
+.override-dot { display: inline-block; width: 7px; height: 7px; border-radius: var(--radius-dot); background: var(--warning); margin-left: .3rem; vertical-align: middle; }
+.rule-card { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 12px 14px; margin-bottom: 8px; }
 .rule-card.disabled { opacity: .55; }
 .rule-head { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .rule-head .spacer { flex: 1; }
 .cond-row { display: flex; gap: .5rem; margin-bottom: .4rem; flex-wrap: wrap; }
 .cond-row input, .cond-row select { flex: 1; min-width: 120px; }
-.progress { height: .5rem; border-radius: 999px; background: var(--border); overflow: hidden; min-width: 80px; }
-.progress > span { display: block; height: 100%; background: var(--success); }
-.diff { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; white-space: pre; overflow: auto; max-height: 480px; }
+.progress { height: 6px; border-radius: 999px; background: var(--tint-hover); overflow: hidden; min-width: 80px; }
+.progress > span { display: block; height: 100%; background: var(--accent); }
+.diff { font-family: var(--mono); font-size: 12px; white-space: pre; overflow: auto; max-height: 480px; }
 .diff .add { color: var(--success); }
 .diff .del { color: var(--danger); }
 .table-wrap { overflow-x: auto; }
@@ -26,10 +33,10 @@
 </style>
 {{end}}
 {{define "cli"}}
-<div class="card">
-    <h2>AWS CLI</h2>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <p class="hint">Point the AWS CLI or SDKs at this OpenFlags instance (AppConfig and AppConfigData APIs).</p>
     <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
-</div>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
+</details>
 {{end}}

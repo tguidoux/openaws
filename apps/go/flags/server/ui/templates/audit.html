@@ -9,7 +9,7 @@
             {{range .V.Apps}}<option value="{{.Id}}" {{if eq $.V.Filter .Id}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>
     </div>
-    <div class="form-group"><button type="submit" class="btn btn-secondary">Filter</button></div>
+    <button type="submit" class="btn btn-secondary">Filter</button>
 </form>
 {{if .V.Events}}
 <table class="table">

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "flagstyles"}}
-<h1>Applications</h1>
+<div class="oa-page-head"><h1>Applications</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create application</a></div>
 <p class="muted">Feature flags and configuration, compatible with AWS AppConfig. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Apps}}
@@ -19,11 +19,11 @@
     </tbody>
 </table>
 {{else}}
-<p class="empty-state">No applications yet. Create one below.</p>
+<p class="empty-state">No applications yet.</p>
 {{end}}
 
-<div class="card">
-    <h2>Create application</h2>
+<details class="card oa-create" id="create"{{if not .V.Apps}} open{{end}}>
+    <summary>Create application</summary>
     <form method="POST" action="/apps">
         <div class="form-row">
             <div class="form-group">
@@ -38,7 +38,7 @@
         <label class="checkbox-row"><input type="checkbox" name="withDefaults" checked> Also create <code>dev</code> and <code>prod</code> environments and a <code>flags</code> feature flag profile</label>
         <button type="submit" class="btn btn-primary">Create application</button>
     </form>
-</div>
+</details>
 
 {{template "cli" .}}
 {{end}}

@@ -311,3 +311,28 @@ func TestReceiptHandleFormat(t *testing.T) {
 	// Receipt handle should be a non-empty base64 string
 	assert.NotEmpty(t, result[0].ReceiptHandle)
 }
+
+func TestPeekMessagesDoesNotReceive(t *testing.T) {
+	s := newTestStore(t)
+	defer s.Close()
+	ctx := context.Background()
+	require.NoError(t, s.SendMessage(ctx, &types.Message{MessageID: "msg-1", Body: "hello"}, 0))
+
+	for i := 0; i < 3; i++ {
+		msgs, err := s.PeekMessages(ctx, 10)
+		require.NoError(t, err)
+		require.Len(t, msgs, 1)
+		assert.Equal(t, 0, msgs[0].ApproximateReceiveCount)
+		assert.Empty(t, msgs[0].ReceiptHandle)
+	}
+	assert.Equal(t, 1, s.ApproximateNumberOfMessages())
+	assert.Equal(t, 0, s.ApproximateNumberOfMessagesNotVisible())
+
+	received, err := s.ReceiveMessages(ctx, 10, 30, 0)
+	require.NoError(t, err)
+	require.Len(t, received, 1)
+	assert.Equal(t, 1, received[0].ApproximateReceiveCount, "peeks never counted as receives")
+	msgs, err := s.PeekMessages(ctx, 10)
+	require.NoError(t, err)
+	assert.Empty(t, msgs, "in-flight messages are not peeked")
+}

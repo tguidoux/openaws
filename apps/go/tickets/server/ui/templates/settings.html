@@ -62,11 +62,11 @@
         <div class="ot-label-list">
             {{range $app.Labels}}
             <span class="ot-label ot-label-lg"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}{{with .TeamId}}{{with index $app.TeamByID .}} <span class="muted small">{{.Key}}</span>{{end}}{{end}}
-                <form method="POST" action="{{$app.Base}}/labels/{{.LabelId}}/delete" class="inline" data-confirm="Delete label {{.Name}}? It is removed from every issue."><button class="ot-x" aria-label="Delete label">✕</button></form></span>
+                <form method="POST" action="{{$app.Base}}/labels/{{.LabelId}}/delete" class="inline" data-confirm="Delete label {{.Name}}? It is removed from every issue."><button class="ot-x" aria-label="Delete label">{{icon "close"}}</button></form></span>
             {{else}}<span class="muted">No labels yet.</span>{{end}}
         </div>
         <form method="POST" action="{{$app.Base}}/labels" class="inline-form ot-add-row">
-            <input type="color" name="Color" value="#5e6ad2" aria-label="Color">
+            <input type="color" name="Color" value="#ff4a1f" aria-label="Color">
             <input name="Name" class="input-sm" placeholder="Label name" required aria-label="Label name">
             <select name="TeamId" class="input-sm" aria-label="Scope"><option value="">All teams</option>{{range $app.Teams}}<option value="{{.TeamId}}">{{.Key}} only</option>{{end}}</select>
             <button class="btn btn-sm btn-primary">Create label</button>
@@ -77,7 +77,7 @@
         <h2>Webhooks</h2>
         <p class="hint">Changes are delivered as EventBridge-style JSON events (<code>source: openaws.tickets</code>), signed with <code>X-OpenTickets-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>.</p>
         {{with $v.CreatedWebhook}}
-        <div class="credential-created-card"><p><strong>Signing secret</strong> (shown once):</p><pre class="export-block" id="wh-secret">{{.Secret}}</pre><button type="button" class="btn btn-primary btn-copy" data-copy="wh-secret">Copy</button></div>
+        <div class="credential-created-card"><p><strong>Signing secret</strong> (shown once):</p><pre class="export-block" id="wh-secret">{{.Secret}}</pre><button type="button" class="btn btn-secondary btn-copy" data-copy="wh-secret">Copy</button></div>
         {{end}}
         {{range $v.Webhooks}}
         <a href="{{$app.Base}}/webhook/{{.WebhookId}}" class="ot-settings-row">

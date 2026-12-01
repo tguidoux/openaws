@@ -1,5 +1,5 @@
 {{define "content"}}
-<h1>Metrics</h1>
+<h1>Namespaces</h1>
 <p class="muted">Namespaces of account <code>{{.Account}}</code>: {{index .Data "Total"}} series from the CloudWatch API, Datadog, OTLP, Prometheus remote_write and StatsD.</p>
 {{template "account-selector" .}}
 
@@ -22,14 +22,14 @@
 <p class="empty-state">No metrics yet. See <a href="/intake">Intake setup</a> to send metrics from the AWS CLI, a Datadog agent, an OpenTelemetry collector, Prometheus or StatsD.</p>
 {{end}}
 
-<div class="card">
-    <h2>AWS CLI</h2>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <p class="hint">Create an access key on the <a href="/credentials">Credentials</a> page, then:</p>
     <pre class="export-block" id="cli-example">aws --endpoint-url {{index .Data "Endpoint"}} --region {{index .Data "Region"}} cloudwatch put-metric-data \
   --namespace MyApp --metric-name Latency --unit Milliseconds --value 42 --dimensions Service=api
 aws --endpoint-url {{index .Data "Endpoint"}} --region {{index .Data "Region"}} cloudwatch list-metrics --namespace MyApp</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-example">Copy</button>
-</div>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-example">Copy</button>
+</details>
 {{end}}
 
 {{define "account-selector"}}

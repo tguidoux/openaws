@@ -100,14 +100,14 @@ func priorityIcon(p string) template.HTML {
 
 func stateIcon(s *tickets.WorkflowState) template.HTML {
 	if s == nil {
-		return stateIconSVG(tickets.StateUnstarted, "#95a2b3")
+		return stateIconSVG(tickets.StateUnstarted, "var(--text-muted)")
 	}
 	return stateIconSVG(s.Type, s.Color)
 }
 
 // stateIconSVG renders the Linear status glyphs: dashed circle (backlog),
 // empty circle (unstarted), half-filled (started), check (completed), cross
-// (canceled). color is a validated #rrggbb value.
+// (canceled). color is a validated #rrggbb value or a CSS variable.
 func stateIconSVG(typ, color string) template.HTML {
 	c := template.HTMLEscapeString(color)
 	var body string
@@ -117,9 +117,9 @@ func stateIconSVG(typ, color string) template.HTML {
 	case tickets.StateStarted:
 		body = `<circle cx="8" cy="8" r="6" fill="none" stroke="` + c + `" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="` + c + `"/>`
 	case tickets.StateCompleted:
-		body = `<circle cx="8" cy="8" r="7" fill="` + c + `"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+		body = `<circle cx="8" cy="8" r="7" fill="` + c + `"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="var(--bg-card)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
 	case tickets.StateCanceled:
-		body = `<circle cx="8" cy="8" r="7" fill="` + c + `"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`
+		body = `<circle cx="8" cy="8" r="7" fill="` + c + `"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="var(--bg-card)" stroke-width="1.6" stroke-linecap="round"/>`
 	default:
 		body = `<circle cx="8" cy="8" r="6" fill="none" stroke="` + c + `" stroke-width="1.5"/>`
 	}
@@ -131,7 +131,7 @@ func stateTypeColor(t string) string {
 	case tickets.StateStarted:
 		return "#f2c94c"
 	case tickets.StateCompleted:
-		return "#5e6ad2"
+		return "#3ccf7a"
 	case tickets.StateBacklog, tickets.StateCanceled:
 		return "#95a2b3"
 	}
@@ -198,7 +198,12 @@ func initials(name string) string {
 func avatarColor(id string) template.CSS {
 	h := fnv.New32a()
 	h.Write([]byte(id))
-	return template.CSS(fmt.Sprintf("hsl(%d 55%% 48%%)", h.Sum32()%360))
+	// Hues 0-219 and 320-359: avatars never take the violet range.
+	hue := h.Sum32() % 260
+	if hue >= 220 {
+		hue += 100
+	}
+	return template.CSS(fmt.Sprintf("hsl(%d 55%% 48%%)", hue))
 }
 
 func ago(ts *types.Timestamp) string {

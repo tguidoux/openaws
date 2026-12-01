@@ -201,7 +201,8 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, appRow{App: &apps[i], Groups: len(groups)})
 	}
 	h.render(w, "index.html", page(r, "Applications", "apps"), map[string]any{
-		"Apps": rows,
+		"Apps":     rows,
+		"Endpoint": h.endpoint,
 	})
 }
 

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "ecrstyles"}}
-<a href="/repos/{{.V.Repo}}" class="back-link">← {{.V.Repo}}</a>
+<a href="/repos/{{.V.Repo}}" class="back-link">{{icon "back"}}{{.V.Repo}}</a>
 <h1>Repository policy</h1>
 <p class="muted">The resource policy of <code class="mono">{{.V.Arn}}</code>. Evaluated by OpenIAM as a resource-based policy.</p>
 

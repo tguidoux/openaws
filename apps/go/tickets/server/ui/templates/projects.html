@@ -2,7 +2,7 @@
 {{$app := .App}}
 <header class="ot-header">
     <div class="ot-header-title"><h1>Projects</h1><span class="ot-count">{{len .Data}}</span></div>
-    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-project">+ New project</button>
+    <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-project">{{icon "plus"}}New project</button>
 </header>
 {{if .Data}}
 <table class="table ot-table">
@@ -25,7 +25,7 @@
 {{end}}
 <dialog id="new-project" class="ot-dialog">
     <form method="POST" action="{{$app.Base}}/projects" class="ot-dialog-form">
-        <div class="ot-dialog-head"><span class="muted">New project</span><button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">✕</button></div>
+        <div class="ot-dialog-head"><span class="muted">New project</span><button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">{{icon "close"}}</button></div>
         <input type="text" name="Name" class="ot-title-input" placeholder="Project name" required maxlength="256">
         <textarea name="Description" class="ot-desc-input" placeholder="Add a short summary…" rows="3"></textarea>
         <div class="ot-chip-row">
@@ -33,7 +33,7 @@
             <select name="LeadId" class="ot-chip-select" aria-label="Lead"><option value="">Lead</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}</select>
             <label class="ot-chip">Start <input type="date" name="StartDate" class="ot-chip-input"></label>
             <label class="ot-chip">Target <input type="date" name="TargetDate" class="ot-chip-input"></label>
-            <label class="ot-chip">Color <input type="color" name="Color" value="#5e6ad2"></label>
+            <label class="ot-chip">Color <input type="color" name="Color" value="#ff4a1f"></label>
             <details class="ot-chip-details"><summary class="ot-chip">Teams</summary>
                 <div class="ot-menu">{{range $app.Teams}}<label class="ot-menu-item"><input type="checkbox" name="TeamIds" value="{{.TeamId}}"{{if eq .Key $app.TeamKey}} checked{{end}}>{{.Key}} · {{.Name}}</label>{{end}}</div></details>
         </div>

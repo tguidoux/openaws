@@ -465,6 +465,86 @@ func (s *SQLiteStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 	}
 }
 
+// PeekMessages returns up to maxMessages visible messages without changing
+// their state.
+func (s *SQLiteStore) PeekMessages(ctx context.Context, maxMessages int) ([]*types.Message, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("store is closed")
+	}
+	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
+		SELECT id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
+		       sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id
+		FROM %s
+		WHERE visible_at <= ?
+		ORDER BY sent_timestamp ASC
+		LIMIT ?
+	`, s.tableName()), store.Now().UnixMilli(), maxMessages)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query messages: %w", err)
+	}
+	defer rows.Close()
+	result := []*types.Message{}
+	for rows.Next() {
+		var (
+			id, body, md5OfBody, md5OfMsgAttrs, msgAttrsJSON, sysAttrsJSON string
+			sentTs, receiveCount, firstReceived                            int64
+			sequenceNumber, dedupID, groupID                               string
+		)
+		if err := rows.Scan(&id, &body, &md5OfBody, &md5OfMsgAttrs, &msgAttrsJSON, &sysAttrsJSON,
+			&sentTs, &receiveCount, &firstReceived, &sequenceNumber, &dedupID, &groupID); err != nil {
+			return nil, fmt.Errorf("failed to scan message: %w", err)
+		}
+		msg := &types.Message{
+			MessageID:               id,
+			Body:                    body,
+			MD5OfBody:               md5OfBody,
+			MD5OfMessageAttributes:  md5OfMsgAttrs,
+			SentTimestamp:           time.UnixMilli(sentTs),
+			SequenceNumber:          sequenceNumber,
+			MessageDeduplicationID:  dedupID,
+			MessageGroupID:          groupID,
+			IsVisible:               true,
+			ApproximateReceiveCount: int(receiveCount),
+		}
+		if firstReceived > 0 {
+			msg.ApproximateFirstReceiveTimestamp = time.UnixMilli(firstReceived)
+		}
+		if msgAttrsJSON != "" && msgAttrsJSON != "{}" {
+			var attrs map[string]types.MessageAttribute
+			if json.Unmarshal([]byte(msgAttrsJSON), &attrs) == nil {
+				msg.MessageAttributes = attrs
+			}
+		}
+		if sysAttrsJSON != "" && sysAttrsJSON != "{}" {
+			var sysAttrs map[string]types.MessageSystemAttribute
+			if json.Unmarshal([]byte(sysAttrsJSON), &sysAttrs) == nil {
+				msg.SystemAttributes = sysAttrs
+			}
+		}
+		result = append(result, msg)
+	}
+	return result, rows.Err()
+}
+
+// DeleteMessageByID removes a message by its message ID.
+func (s *SQLiteStore) DeleteMessageByID(ctx context.Context, messageID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("store is closed")
+	}
+	result, err := s.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, s.tableName()), messageID)
+	if err != nil {
+		return fmt.Errorf("failed to delete message: %w", err)
+	}
+	if n, err := result.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("message %s not found", messageID)
+	}
+	return nil
+}
+
 // DeleteMessage removes a message by receipt handle.
 func (s *SQLiteStore) DeleteMessage(ctx context.Context, receiptHandle string) error {
 	s.mu.Lock()

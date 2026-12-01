@@ -1,7 +1,7 @@
 {{define "content"}}
 {{with .Data}}
-<a href="/documents" class="back-link">← Documents</a>
-<h1 class="mono">{{.Doc.Name}}</h1>
+<a href="/documents" class="back-link">{{icon "back"}}Documents</a>
+<h1 class="h1-mono">{{.Doc.Name}}</h1>
 
 {{if eq .Doc.Owner "Self"}}
 <div class="actions-bar">
@@ -45,7 +45,7 @@
 <div class="card">
     <h2>Content</h2>
     <pre class="export-block code-block" id="doc-content">{{.Content}}</pre>
-    <button type="button" class="btn btn-primary btn-copy btn-sm" data-copy="doc-content">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy btn-sm" data-copy="doc-content">Copy</button>
 </div>
 
 <div class="card">

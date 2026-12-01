@@ -1,7 +1,7 @@
 {{define "content"}}
 {{with .Data}}
-<a href="/parameters" class="back-link">← Parameters</a>
-<h1 class="mono">{{.Meta.Name}}</h1>
+<a href="/parameters" class="back-link">{{icon "back"}}Parameters</a>
+<h1 class="h1-mono">{{.Meta.Name}}</h1>
 
 <div class="actions-bar">
     <a href="/parameter/edit?name={{.Meta.Name}}" class="btn btn-primary">Edit</a>
@@ -34,7 +34,7 @@
         <a class="btn btn-secondary btn-sm" href="/parameter?name={{.Meta.Name}}&reveal=1">Show decrypted value</a>
         {{else}}
         <pre class="export-block" id="param-value">{{.Value}}</pre>
-        <button type="button" class="btn btn-primary btn-copy btn-sm" data-copy="param-value">Copy</button>
+        <button type="button" class="btn btn-secondary btn-copy btn-sm" data-copy="param-value">Copy</button>
         {{end}}
         <h3>CLI</h3>
         <pre class="export-block" id="param-cli">{{.CLI}}</pre>
@@ -78,21 +78,21 @@
         <tbody>
         {{range $h := .History}}
         <tr>
-            <td class="num">{{.Version}}</td>
-            <td class="body-cell mono">{{if and (eq .Type "SecureString") (not $.Data.Reveal)}}••••••••{{else}}{{.Value}}{{end}}</td>
-            <td>
+            <td data-label="Version" class="num">{{.Version}}</td>
+            <td data-label="Value" class="body-cell mono">{{if and (eq .Type "SecureString") (not $.Data.Reveal)}}••••••••{{else}}{{.Value}}{{end}}</td>
+            <td data-label="Labels">
                 {{range .Labels}}
                 <form method="POST" action="/parameter/label" class="inline">
                     <input type="hidden" name="name" value="{{$.Data.Meta.Name}}">
                     <input type="hidden" name="version" value="{{$h.Version}}">
                     <input type="hidden" name="label" value="{{.}}">
                     <input type="hidden" name="action" value="remove">
-                    <span class="badge badge-standard">{{.}} <button type="submit" class="badge-x" title="Remove label {{.}}" aria-label="Remove label {{.}}">×</button></span>
+                    <span class="badge badge-standard">{{.}} <button type="submit" class="badge-x" title="Remove label {{.}}" aria-label="Remove label {{.}}">{{icon "close"}}</button></span>
                 </form>
                 {{end}}
             </td>
-            <td>{{fmtTime .LastModifiedDate}}</td>
-            <td>
+            <td data-label="Last modified">{{fmtTime .LastModifiedDate}}</td>
+            <td data-label="Add label" class="action-cell">
                 <form method="POST" action="/parameter/label" class="inline">
                     <input type="hidden" name="name" value="{{$.Data.Meta.Name}}">
                     <input type="hidden" name="version" value="{{.Version}}">

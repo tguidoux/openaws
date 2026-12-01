@@ -123,6 +123,45 @@ server.SetAuth(iamauth.UIAuth(iamauth.UIOptions{ // required: without it the UI 
 The `/credentials` and `/metrics` pages, the stylesheet and the scripts come from the shared package. Services keep
 their own routes and templates (for example sqs queue pages and ssm parameter, document, instance and session pages).
 
+The layout is an app frame: a left sidebar on the page background and the page content in an inset panel. The
+sidebar holds the brand, a collapse toggle and search (`ui.TopBar`, rendered by `ui.RenderTopBar`), the service's
+navigation built from `NavLinks` (plus the built-in Credentials and Metrics pages), the list of services and, at the
+bottom, the account menu and theme switch. The panel starts with a breadcrumb from `Title`. The sidebar collapses to
+an icon rail (remembered per browser, always a rail under 900px), and the page links then show as tabs at the top of
+the panel. The openaws console sets `Base.TopBar` to list every registered service in the sidebar
+(`ui.GroupServices` orders them by `ui.ServiceCategory`) and its proxy injects that bar into the service page's
+`data-oa-bar-slot`; a new service gets a category by adding it to `serviceCategories` in
+`pkgs/v1/server/ui/shell.go`.
+
+The design system lives in `static/style.css` and follows the Vibe-Cyber guidelines: a quiet, dense tool UI on the
+system font stack (no webfont), 11–14px type with 400/500 weights (550 for metrics), a 4/6/8px spacing rhythm, two
+control heights (32px, 24px compact), 10px cards with a 1px border and no shadow (hover only changes the border),
+7px soft-square status dots, underline tabs, notices without borders, faint two-layer shadows reserved for floating
+menus, and one accent. Use the existing classes (`card`, `table`, `btn`,
+`btn-primary`, `btn-secondary`, `btn-danger`, `btn-sm`, `badge-*`, `form-group`, `form-row`, `actions-bar`, `tabs`,
+`details`, `empty-state`, `export-block`) and the tokens (`--surface-*`, `--ink*`, `--line*`, `--accent`, `--ok`,
+`--err`, `--warn`) instead of new colours. Motion runs on [GSAP](https://gsap.com) (`static/lib/gsap.min.js`) in
+`static/motion.js`: one gliding hover highlight per `[data-fluid]` list, menus (`details[data-menu]`), the search
+palette (every `a[data-cmd]` link). Durations come from the motion tokens (`--dur-instant` 75ms with `scale(0.97)`, instant hover with a
+75ms release, 140ms fades, 200ms enter, 260ms panels) on `--ease-out-soft`; exits are shorter, pages appear without an
+entrance, nothing moves on scroll, and reduced motion keeps only the short fades. Everything works without
+JavaScript.
+
+Page conventions (follow them in new pages):
+
+- One `btn-primary` per page: the page's main create or save. Section submits use `btn-secondary`; deletes use
+  `btn-danger` in the page's `actions-bar`.
+- List pages: the table on the page (no card), a header `Create …` button (`<a class="btn btn-primary"
+  href="#create" data-open-create>{{icon "plus"}}Create …</a>` inside `.oa-page-head`) and the form in
+  `<details class="card oa-create" id="create">`, open when the list is empty.
+- The connect snippet lives once per service home, in `<details class="card oa-connect">` ("Connect with the AWS
+  CLI").
+- Validation errors re-render the form: set `Page.Form` (submitted values) and `Page.FieldErrors`, render
+  `value="{{.FormValue "name" ""}}"`, `aria-invalid` and `{{template "fieldError" (list "name" (.FieldError "name"))}}`.
+- Deep pages set `Page.Crumbs` (ancestors between the service home and the page). Template helpers: `icon`
+  (`plus`, `close`, `back`, `up`, `down`), `humanize` (API enums), `plural`.
+- Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
+
 ### UI sign-in
 
 Service UIs call the domain engine directly, with full rights on the service's data. Every UI page therefore

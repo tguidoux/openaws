@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "iamstyles"}}
-<a href="/roles" class="back-link">← Roles</a>
+<a href="/roles" class="back-link">{{icon "back"}}Roles</a>
 <h1>{{.V.Role.RoleName}}</h1>
 <p class="muted">{{.V.Role.Description}}</p>
 <dl class="details">
@@ -18,7 +18,7 @@
     <h2>Trust policy</h2>
     <form method="POST" action="/roles/{{pathEsc .V.Role.RoleName}}/trust">
         <textarea name="document" class="doc-input" aria-label="Trust policy">{{.V.Role.AssumeRolePolicyDocument}}</textarea>
-        <button type="submit" class="btn btn-primary btn-sm">Update trust policy</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Update trust policy</button>
     </form>
     <pre class="code-block">aws sts assume-role --endpoint-url {{.V.Endpoint}} --role-arn {{.V.Role.Arn}} --role-session-name my-session</pre>
 </div>
