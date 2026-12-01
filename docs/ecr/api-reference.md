@@ -83,7 +83,11 @@ and blobs from the upstream registry.
 ## OCI Distribution endpoint (`/v2/`)
 
 Authenticated with the ECR authorization token: HTTP Basic `AWS:<token>` (the password from
-`aws ecr get-login-password`) or `Authorization: Bearer <token>` (from `GET /v2/token`).
+`aws ecr get-login-password`) or `Authorization: Bearer <token>` (from `GET /v2/token`). The token is
+bound to the access key (and STS session token) that called `GetAuthorizationToken` and expires after
+`ecr.authTokenTtlHours` or with the temporary credentials, whichever comes first. Every request checks
+that the access key still exists (deleting a key revokes its tokens) and, with OpenIAM, authorizes the
+request for that caller (see [IAM](#iam)). Denied requests return `403` with the OCI `DENIED` code.
 
 | Endpoint | Methods | Notes |
 |----------|---------|-------|
@@ -112,7 +116,23 @@ The ECR actions return the AWS error codes: `RepositoryNotFoundException`,
 With `openaws.iam.url` set, every action is authorized as `ecr:<Action>` on
 `arn:aws:ecr:<region>:<account>:repository/<name>` (registry-level actions on `*`), with the
 repository policy as the resource-based policy and the repository tags as
-`aws:ResourceTag/<key>`. The `/v2/` endpoint authorizes each registry request as
-`ecr:BatchGetImage` / `ecr:GetDownloadUrlForLayer` / `ecr:BatchCheckLayerAvailability` /
-`ecr:InitiateLayerUpload` / `ecr:UploadLayerPart` / `ecr:CompleteLayerUpload` / `ecr:PutImage`
-on the repository ARN. See [docs/iam/api-reference.md](../iam/api-reference.md).
+`aws:ResourceTag/<key>`. The `/v2/` endpoint resolves the caller the authorization token is bound
+to and authorizes each registry request the same way, on the repository ARN with its policy and tags:
+
+| Registry request | ECR action |
+|------------------|------------|
+| `GET /v2/` | none (a valid token is enough) |
+| `GET /v2/_catalog` | `ecr:DescribeRepositories` (only allowed repositories are listed) |
+| `GET /v2/<name>/tags/list` | `ecr:ListImages` |
+| `GET`, `HEAD /v2/<name>/manifests/<ref>` | `ecr:BatchGetImage` |
+| `PUT /v2/<name>/manifests/<ref>` | `ecr:PutImage` |
+| `DELETE /v2/<name>/manifests/<ref>`, `DELETE /v2/<name>/blobs/<digest>` | `ecr:BatchDeleteImage` |
+| `GET /v2/<name>/blobs/<digest>` | `ecr:GetDownloadUrlForLayer` |
+| `HEAD /v2/<name>/blobs/<digest>` | `ecr:BatchCheckLayerAvailability` |
+| `POST /v2/<name>/blobs/uploads/` | `ecr:InitiateLayerUpload` (+ `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload` with `?digest=`; + `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer` on the `from` repository for `?mount=`) |
+| `PATCH /v2/<name>/blobs/uploads/<id>` | `ecr:UploadLayerPart` |
+| `PUT /v2/<name>/blobs/uploads/<id>?digest=` | `ecr:CompleteLayerUpload` (+ `ecr:UploadLayerPart` with a body) |
+| `DELETE /v2/<name>/blobs/uploads/<id>` | `ecr:InitiateLayerUpload` |
+
+`DELETE /v2/<name>/blobs/<digest>` is refused (`405 UNSUPPORTED`) while an image still references the
+blob: blobs are shared by every repository. See [docs/iam/api-reference.md](../iam/api-reference.md).

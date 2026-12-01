@@ -41,7 +41,9 @@ aws iam put-user-policy --user-name dev --policy-name orders --policy-document \
 - API: `http://localhost:9380`, the AWS **Query** protocol for both IAM (`Version=2010-05-08`) and STS
   (`Version=2011-06-15`). Works with the AWS CLI and SDKs (`AWS_ENDPOINT_URL_IAM` / `_STS`).
 - Web UI: `http://localhost:9381`, with users, groups, roles, policies (JSON editor), access keys,
-  permissions boundaries and a policy simulator.
+  permissions boundaries and a policy simulator. Sign in with a root access key or the key of a principal
+  allowed `iam:*` (`AdministratorAccess`, `IAMFullAccess`); only root can open *Root access keys*. Through the
+  console, the shared `openaws.token` signs in.
 - Metrics: `http://localhost:9382/metrics`; health: `http://localhost:8001/health` outside LOCAL.
 
 ## How enforcement works
@@ -70,7 +72,7 @@ sequenceDiagram
   deleted keys take effect within that delay. Session credentials never outlive their expiration.
 - **Fail closed.** If OpenIAM is unreachable, requests fail with `ServiceUnavailable`.
 - **Root.** Root access keys are the access keys of the iam-server credential store: seeded in
-  `auth.initialCredentials`, created on the UI's *Root access keys* page, or created by the console
+  `auth.initialCredentials`, created on the UI's *Root access keys* page (root sign-in only), or created by the console
   onboarding and the admin API (`openaws` CLI). Root is allowed everything in its account. With
   OpenIAM enabled, a service's *own* credential store is no longer used for authentication, so
   create keys in OpenIAM.

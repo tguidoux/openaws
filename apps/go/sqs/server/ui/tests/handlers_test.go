@@ -13,6 +13,7 @@ import (
 	ui "github.com/tguidoux/openaws/apps/go/sqs/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/memory"
@@ -32,12 +33,12 @@ func newTestCredStore() credentials.CredentialStore {
 
 func newTestServer() *ui.Server {
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	return ui.NewServer(0, newTestManager(), newTestCredStore(), log, false, nil)
+	return openUI(ui.NewServer(0, newTestManager(), newTestCredStore(), log, false, nil))
 }
 
 func newTestServerWithMetrics() *ui.Server {
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	return ui.NewServer(0, newTestManager(), newTestCredStore(), log, true, nil)
+	return openUI(ui.NewServer(0, newTestManager(), newTestCredStore(), log, true, nil))
 }
 
 func TestIndexPageEmptyQueues(t *testing.T) {
@@ -56,7 +57,7 @@ func TestIndexPageWithQueue(t *testing.T) {
 	// Create a queue via the manager
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv = ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv = openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("test-queue", nil)
 	require.NoError(t, err)
@@ -133,7 +134,7 @@ func TestCreateFifoQueueMissingSuffix(t *testing.T) {
 func TestQueueDetailPage(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("detail-queue", nil)
 	require.NoError(t, err)
@@ -163,7 +164,7 @@ func TestQueueDetailNotFound(t *testing.T) {
 func TestDeleteQueuePOST(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("to-delete", nil)
 	require.NoError(t, err)
@@ -185,7 +186,7 @@ func TestDeleteQueuePOST(t *testing.T) {
 func TestPurgeQueuePOST(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("to-purge", nil)
 	require.NoError(t, err)
@@ -219,7 +220,7 @@ func TestAPIQueuesEmpty(t *testing.T) {
 func TestAPIQueuesWithData(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("api-queue", nil)
 	require.NoError(t, err)
@@ -241,7 +242,7 @@ func TestAPIQueuesWithData(t *testing.T) {
 func TestAPIQueueMessages(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 
 	_, err := manager.CreateQueue("msg-queue", nil)
 	require.NoError(t, err)
@@ -434,7 +435,7 @@ func TestDeleteCredentialPOST(t *testing.T) {
 	credStore := newTestCredStore()
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, credStore, log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, credStore, log, false, nil))
 
 	// Create a credential first
 	cred, err := credStore.Create("to-delete", "us-east-1", "123456789012")
@@ -474,7 +475,7 @@ func TestAPICredentialsWithData(t *testing.T) {
 	credStore := newTestCredStore()
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, credStore, log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, credStore, log, false, nil))
 
 	_, err := credStore.Create("api-test", "eu-west-1", "555555555555")
 	require.NoError(t, err)
@@ -500,7 +501,7 @@ func TestAPICredentialsWithData(t *testing.T) {
 func TestQueueDetailPeekDoesNotReceiveAndDeletesByID(t *testing.T) {
 	manager := newTestManager()
 	log := logger.New("ui-test", logger.UncontextualLoggerType)
-	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
 	q, err := manager.CreateQueue("peek-queue", nil)
 	require.NoError(t, err)
 	require.NoError(t, q.Store().SendMessage(context.Background(), &types.Message{MessageID: "m-1", Body: "hello"}, 0))
@@ -522,4 +523,13 @@ func TestQueueDetailPeekDoesNotReceiveAndDeletesByID(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, w.Code)
 	assert.Contains(t, w.Header().Get("Location"), "success=")
 	assert.Equal(t, 0, q.ApproximateNumberOfMessages())
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

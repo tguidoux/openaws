@@ -13,7 +13,7 @@ specific to it: its AWS actions and wire protocol, its own metrics, and its own 
 | [`admin`](../pkgs/v1/server/admin) | Token-protected credentials API at `/openaws/admin/v1/`, plus a Go `Client` | Manage access keys without any UI (CLI, console) |
 | [`iamauth`](../pkgs/v1/server/iamauth) | `iamauth.Setup(Options)` builds the OpenIAM `Enforcement` (caching client + `Authorizer`); `Apply(&authOpts)` plugs it into `middleware.Auth`; `ParseParams` / `RequestTags` help service `Mapper`s; `NewHandler` serves the internal API in OpenIAM | Optional OpenIAM authentication and authorization (see [iam/README.md](iam/README.md)) |
 | [`console`](../pkgs/v1/server/console) | `console.Setup(cfg.OpenAWS, svc, apiHandler, log)`: mounts the admin API and registers with the console (heartbeat) | Optional console integration (see [console.md](console.md)) |
-| [`ui`](../pkgs/v1/server/ui) | Shared layout, CSS/JS (`StaticFS`), credentials page (`NewCredentialHandler`), metrics page (`MetricRoutes`), `ParsePages`, `NewServer` (with security headers and CSRF protection) | Web UI |
+| [`ui`](../pkgs/v1/server/ui) | Shared layout, CSS/JS (`StaticFS`), credentials page (`NewCredentialHandler`), metrics page (`MetricRoutes`), `ParsePages`, `NewServer` (with security headers, CSRF protection and a sign-in gate configured by `SetAuth`) | Web UI |
 
 ## SigV4 authentication
 
@@ -113,7 +113,11 @@ base := ui.Base{ServiceName: "OpenSQS", NavLinks: []ui.NavLink{{Key: "queues", H
 templates := ui.ParsePages(map[string]string{"index": indexHTML}, nil) // pages are combined with the shared layout
 creds := ui.NewCredentialHandler(store, log, endpointURL, region, accountID, renderCredentials)
 ui.MetricRoutes(mux, metricsEnabled, prometheus.DefaultGatherer, "opensqs_", renderMetrics)
-server := ui.NewServer(port, mux, tlsCfg) // adds security headers and CSRF protection
+server := ui.NewServer(port, mux, tlsCfg) // adds security headers, CSRF protection and the sign-in gate
+server.SetAuth(iamauth.UIAuth(iamauth.UIOptions{ // required: without it the UI denies every request
+	Service: "sqs", Title: "OpenSQS", AuthEnabled: cfg.Auth.IsEnabled(),
+	Token: cfg.OpenAWS.Token, Credentials: credStore, IAM: iam, Log: log,
+}))
 ```
 
 The `/credentials` and `/metrics` pages, the stylesheet and the scripts come from the shared package. Services keep
@@ -158,12 +162,36 @@ Page conventions (follow them in new pages):
   (`plus`, `close`, `back`, `up`, `down`), `humanize` (API enums), `plural`.
 - Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
 
+### UI sign-in
+
+Service UIs call the domain engine directly, with full rights on the service's data. Every UI page therefore
+requires a sign-in (`/login`, an in-memory session cookie valid 8 hours, `POST /logout`); only `/static/` and
+`/login` are public. `iamauth.UIAuth` picks who may sign in:
+
+| Setup | Sign-in |
+|-------|---------|
+| `auth.enabled: false` | None: the UI is open, like the API. |
+| `auth.enabled: true` | An access key and secret from the service's credential store. |
+| `openaws.iam.url` set | An OpenIAM access key whose principal is allowed `<svc>:*` on `*` (root, `AdministratorAccess`, `AmazonSQSFullAccess`, ...) with no `Deny` on the service. SSM also requires `kms:*`. |
+| Any of the above | `Authorization: Bearer <openaws.token>`, which the console proxy sends behind its own login. |
+
+`ui.allowedHosts` (env `UI__ALLOWEDHOSTS=sqs,localhost`) restricts the `Host` header of every UI request (`421
+Misdirected Request` otherwise; entries without a port match any port, `*.example.com` matches subdomains). It stops DNS
+rebinding, where a page on an attacker's domain re-resolves to the UI's address and passes the `Origin == Host` CSRF
+check. The compose stacks set it to the in-network name.
+
+The `/credentials` pages (root access keys on OpenIAM) are limited to root principals: local credential-store keys,
+OpenIAM root keys and the console token. Sign-ins, failures and credential changes are logged with the principal and
+the client address. A `ui.Server` without `SetAuth` denies every request, and `tools/services:check` requires
+`SetAuth(` in every `main.go`.
+
 ## Adding a new server
 
 1. Load the config with `pkgs/v1/common/config` and build listeners with `serverbase`, `health` and `metrics`.
 2. Wire the API with `middleware.Chain(middleware.RequestLogger(log), rateLimiter, middleware.Auth(opts))`,
    where `opts` uses your service name and wire-format error writer.
-3. Build the UI from `ui.Base`, `ui.ParsePages`, `ui.NewCredentialHandler` and `ui.MetricRoutes`.
+3. Build the UI from `ui.Base`, `ui.ParsePages`, `ui.NewCredentialHandler` and `ui.MetricRoutes`, and configure
+   its sign-in with `SetAuth(iamauth.UIAuth(...))`.
 
 `bazel run //tools/scaffold -- new <name>` generates a server wired exactly this way. See
 [adding-a-service.md](adding-a-service.md).

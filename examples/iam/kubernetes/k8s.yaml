@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace openiam
-#   kubectl -n openiam create secret generic openiam --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n openiam create secret generic openiam --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/iam/kubernetes/k8s.yaml
 #   kubectl -n openiam port-forward svc/openiam 9380:9380 9381:9381
 #
-# Then create access keys in the web UI (http://localhost:9381/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9381):
+#   export OPENAWS_TOKEN=$(kubectl -n openiam get secret openiam -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9380 --label admin
 
 ---
 apiVersion: v1
@@ -87,6 +91,11 @@ spec:
                 secretKeyRef:
                   name: openiam
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: openiam
+                  key: openawsToken
           ports:
             - {name: api, containerPort: 9380}
             - {name: ui, containerPort: 9381}

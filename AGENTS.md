@@ -71,6 +71,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 - Each server enforces OpenIAM when `openaws.iam.url` is set: `iamauth.Setup` in `main.go`, `iam.Apply(&authOpts)`
   in `auth_middleware.go`, and an `iam_authorizer.go` mapping each request to `<svc>:<Action>` + resource ARNs.
   Without the URL nothing changes. See [docs/iam/README.md](docs/iam/README.md).
+- Each service UI requires a sign-in: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go` (a UI without
+  it denies every request; `tools/services:check` enforces it). See
+  [docs/server-components.md](docs/server-components.md#ui-sign-in).
 - UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
   `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.

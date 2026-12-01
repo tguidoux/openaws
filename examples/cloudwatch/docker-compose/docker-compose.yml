@@ -9,7 +9,7 @@
 #
 # Endpoints:
 #   OpenCloudWatch API (CloudWatch, Datadog, OTLP/HTTP, remote_write, PromQL): http://localhost:9340
-#   OpenCloudWatch UI:  http://localhost:9341
+#   OpenCloudWatch UI:  http://localhost:9341 (sign in with an access key; 127.0.0.1 only)
 #   OTLP/gRPC:          localhost:4317      DogStatsD: udp://localhost:8125
 #   Grafana:            http://localhost:3000 (admin/admin)
 #
@@ -29,7 +29,7 @@ services:
     image: ghcr.io/tguidoux/openaws/cloudwatch-server:latest
     ports:
       - "9340:9340"
-      - "9341:9341"
+      - "127.0.0.1:9341:9341"  # Web UI (sign-in required; loopback only)
       - "4317:4317"
       - "8125:8125/udp"
     environment:

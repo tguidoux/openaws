@@ -176,8 +176,9 @@ func main() {
 	if cfg.RequestLogging.Enabled {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "sqs", Account: cfg.SQS.AccountID,
 			Map: sqsResourceMapper(manager, cfg.SQS.Region, cfg.SQS.AccountID),
 		})
@@ -266,6 +267,7 @@ func main() {
 			log.Fatalf("failed to load UI server TLS config: %v", err)
 		}
 		uiServer = ui.NewServer(cfg.UI.Port, manager, credStore, log, cfg.Metrics.Enabled, uiTLS)
+		uiServer.SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "sqs", Title: "OpenSQS", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 		if uiTLS != nil {
 			uiServer.SetCertFiles(cfg.UI.TLS.CertFile, cfg.UI.TLS.KeyFile)
 		}

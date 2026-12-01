@@ -166,6 +166,9 @@ func (e *Engine) CompleteLayerUpload(ctx context.Context, in CompleteLayerUpload
 	expected := ""
 	if len(in.LayerDigests) > 0 {
 		expected = in.LayerDigests[0]
+		if err := validateDigest(expected); err != nil {
+			return "", err
+		}
 	}
 	// Assemble the parts in order into the blob store.
 	reader := e.newPartReader(upload)
@@ -297,6 +300,9 @@ type timeDuration = time.Duration
 // mount): blobs are shared globally, so this is a no-op that verifies the
 // blob exists.
 func (e *Engine) MountBlob(ctx context.Context, digest string) error {
+	if err := validateDigest(digest); err != nil {
+		return err
+	}
 	ok, err := e.blobs.Has(digest)
 	if err != nil {
 		return err
@@ -310,12 +316,18 @@ func (e *Engine) MountBlob(ctx context.Context, digest string) error {
 // PutBlob streams a monolithic blob upload (POST /v2/<name>/blobs/uploads/
 // with the digest query parameter, or the Docker "single POST" flow).
 func (e *Engine) PutBlob(ctx context.Context, digest string, r io.Reader) error {
+	if err := validateDigest(digest); err != nil {
+		return err
+	}
 	_, _, err := e.blobs.Put(digest, r)
 	return err
 }
 
 // GetBlob returns the content of a blob.
 func (e *Engine) GetBlob(ctx context.Context, digest string) (io.ReadCloser, error) {
+	if err := validateDigest(digest); err != nil {
+		return nil, err
+	}
 	rc, err := e.blobs.Get(digest)
 	if err == blob.ErrNotFound {
 		return nil, notFound(CodeBlobNotFound, "The blob with digest %s does not exist", digest)
@@ -325,6 +337,18 @@ func (e *Engine) GetBlob(ctx context.Context, digest string) (io.ReadCloser, err
 
 // HasBlob reports whether a blob exists.
 func (e *Engine) HasBlob(ctx context.Context, digest string) (bool, error) {
+	if err := validateDigest(digest); err != nil {
+		return false, err
+	}
 	return e.blobs.Has(digest)
 }
 
+
+// validateDigest rejects digests that are not "sha256:<64 lowercase hex>"
+// before they reach the blob store.
+func validateDigest(digest string) error {
+	if !blob.ValidDigest(digest) {
+		return badRequest("Invalid digest %q: expected sha256:<64 lowercase hex characters>", digest)
+	}
+	return nil
+}

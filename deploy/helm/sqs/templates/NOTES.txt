@@ -5,7 +5,6 @@ OpenSQS has been deployed!
 {{- range .Values.ingress.hosts }}
   export SQS_HOST={{ .host }}
   SQS API:  http://{{ .host }}:{{ $.Values.service.ports.api }}
-  Web UI:   http://{{ .host }}:{{ $.Values.service.ports.ui }}
 {{- end }}
 {{- else }}
   {{- if eq .Values.service.type "LoadBalancer" }}
@@ -14,7 +13,13 @@ OpenSQS has been deployed!
   export SQS_HOST={{ include "openaws.fullname" . }}.{{ .Release.Namespace }}.svc
   {{- end }}
   SQS API:  http://$SQS_HOST:{{ .Values.service.ports.api }}
-  Web UI:   http://$SQS_HOST:{{ .Values.service.ports.ui }}
+  Web UI (sign in with an access key):
+     {{- if include "openaws.exposeUI" . }}
+     http://$SQS_HOST:{{ .Values.service.ports.ui }}   (proxied by the openaws console under /services/sqs/)
+     {{- else }}
+     kubectl port-forward deploy/{{ include "openaws.fullname" . }} {{ .Values.config.ui.port }}:ui   # then http://localhost:{{ .Values.config.ui.port }}
+     (the UI port is not on the Service: set service.exposeUI=true or register with a console)
+     {{- end }}
 {{- end }}
 
 2. Configure your SQS client to use the endpoint:

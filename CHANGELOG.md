@@ -112,6 +112,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/release`: when the Helm chart version bump cannot be pushed to a protected `main`, the release tool pushes
   it to `release/<tag>`, opens a pull request and merges it (the release workflows get `pull-requests: write`).
 
+### Security
+- **All services: the web UIs now require a sign-in.** Until now every service UI (ports `93x1`/`94x1`) served
+  every page and action without authentication and bypassed OpenIAM: anyone who could reach the IAM UI could create
+  root access keys (root on every service when OpenIAM is enforced), and anyone who could reach the SSM, SQS, S3,
+  ... UIs could read decrypted SecureStrings, message bodies and objects, or change and delete data. The shared UI
+  server (`pkgs/v1/server/ui`) now has a sign-in gate (`/login`, session cookie, `/logout`) configured with
+  `SetAuth(iamauth.UIAuth(...))`, and denies every request when it is not configured:
+  - with `auth.enabled: true`, sign in with an access key from the service's credential store;
+  - with OpenIAM (`openaws.iam.url`), sign in with an OpenIAM key whose principal is allowed `<svc>:*` on `*`
+    (SSM also `kms:*`) with no `Deny` on the service; the IAM UI requires `iam:*`;
+  - the console proxy signs in with `Authorization: Bearer <openaws.token>`, so proxied UIs keep working;
+  - `/credentials` (root access keys on OpenIAM) is limited to root principals and the console token;
+  - with `auth.enabled: false`, the UI stays open like the API.
+
+  Sign-ins, failures and credential changes are logged with the principal and client address.
+  `tools/services:check` and the scaffold enforce `SetAuth` on every service. If you exposed a UI port, follow
+  "If a web UI was exposed" in `SECURITY.md` (rotate the secrets, audit access keys and OpenIAM).
+- **All services: `ui.allowedHosts`** (env `UI__ALLOWEDHOSTS=a,b`) restricts the `Host` names a UI answers to
+  (`421` otherwise), which defeats DNS rebinding. Config env overrides now accept comma-separated string lists.
+- **Console proxy:** a service accepts its `openaws.token` and `openaws.console.token` from the console; when the
+  console's token matches neither, the page says so (and the service logs it) instead of a bare sign-in form.
+- **Safer deployment defaults:**
+  - Helm: `networkPolicy.enabled` is now `true`. The API, metrics, health and extra ports stay open; the UI port only
+    accepts the openaws console pods and `networkPolicy.ui.from` (`ingress.allowAll: true` restores allow-all).
+  - Helm: the UI port is only on the Service when the service registers with a console or `service.exposeUI: true`;
+    an ingress to `port: ui` requires `ingress.allowUI: true`. NOTES show `kubectl port-forward deploy/...` instead.
+  - Compose: `examples/openaws` no longer publishes UI ports (UIs go through the console) and sets
+    `UI__ALLOWEDHOSTS`; the dev stack and the per-service examples bind UI ports to `127.0.0.1`.
+  - The Kubernetes examples bootstrap the first access key with the admin API (`OPENAWS__TOKEN`) instead of the UI.
+- **ecr**: fixed a path traversal through OCI blob digests. A digest such as `sha256:..%2F..%2Fetc%2Fpasswd`
+  on `/v2/<name>/blobs/<digest>` (GET/HEAD/DELETE) or in the `mount`/`digest` upload parameters reached the
+  filesystem blob store unvalidated, letting any registry token holder read, probe or delete files outside the
+  blob root. The registry now answers `400 DIGEST_INVALID` for any digest that is not `sha256:<64 lowercase hex>`,
+  the engine (`GetBlob`, `PutBlob`, `MountBlob`, `CompleteLayerUpload`, `BatchCheckLayerAvailability`,
+  `GetDownloadUrlForLayer`, pull-through) rejects it with `InvalidParameterException`, and the memory, filesystem
+  and S3 blob stores fail closed with `blob.ErrInvalidDigest`.
+- **s3**: with OpenIAM enabled, `CopyObject` and `UploadPartCopy` now also authorize `s3:GetObject`
+  (`s3:GetObjectVersion` for a `versionId`) on the `x-amz-copy-source` object with the source bucket policy.
+  Before, only `s3:PutObject` on the destination was checked, so any writer could copy (and then read) objects
+  from buckets it had no read access to.
+- **server/iamauth**: `Resource.Action` overrides the request action for one resource.
+- **ecr**: the OCI Distribution endpoint (`/v2/`) now authorizes every request. Authorization tokens
+  from `GetAuthorizationToken` are bound to the caller's access key (and STS session token; they no
+  longer outlive temporary credentials) instead of `anonymous`, and are sealed with AES-GCM. Each `/v2/`
+  request checks that the key still exists (local credential store, or OpenIAM) and, with OpenIAM, is
+  authorized like the ECR API on the repository ARN with the repository policy and tags:
+  `ecr:BatchGetImage` (manifest pulls), `ecr:GetDownloadUrlForLayer` / `ecr:BatchCheckLayerAvailability`
+  (blobs), `ecr:InitiateLayerUpload` / `ecr:UploadLayerPart` / `ecr:CompleteLayerUpload` (uploads; mounts
+  also need pull access to the source repository), `ecr:PutImage`, `ecr:BatchDeleteImage`,
+  `ecr:ListImages` (tags) and `ecr:DescribeRepositories` (`_catalog` is filtered). Denied requests get
+  OCI `DENIED` (403). Previously a principal allowed only `ecr:GetAuthorizationToken` could push,
+  overwrite and delete images in any repository. `DELETE /v2/<name>/blobs/<digest>` now refuses blobs
+  still referenced by an image. Tokens issued before the upgrade are invalid: run `docker login` again.
+- **server/iamauth**: `Enforcement.ResolveIdentity` / `CheckIdentity` resolve and authorize the current
+  identity of an access key for endpoints authenticated by a service-issued token.
+
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 
 Charts: `ssm` 0.2.1, `sqs` 0.2.2, `console` 0.2.1, `cloudwatch` 0.1.0, `tickets` 0.1.0, `flags` 0.1.0,

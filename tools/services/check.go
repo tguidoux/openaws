@@ -209,7 +209,12 @@ const IAMService = "iam"
 
 // checkIAM verifies that a service enforces OpenIAM when openaws.iam.url is
 // set: an iam_authorizer.go describing its requests and iamauth.Setup in main.go.
+// It also verifies that the web UI requires a sign-in (SetAuth): a UI server
+// without it denies every request.
 func checkIAM(root string, s Service, add func(Service, string, ...any)) {
+	if data, err := os.ReadFile(filepath.Join(root, s.ServerDir(), "main.go")); err == nil && !strings.Contains(string(data), "SetAuth(") {
+		add(s, "%s must configure the web UI sign-in (SetAuth with iamauth.UIAuth)", filepath.Join(s.ServerDir(), "main.go"))
+	}
 	if s.Name == IAMService {
 		return
 	}

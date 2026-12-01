@@ -21,6 +21,10 @@ type Resource struct {
 	Policy string
 	// Tags are the resource tags (aws:ResourceTag/<key>).
 	Tags map[string]string
+	// Action, when set, overrides the request action for this resource
+	// (without the service prefix), e.g. the s3:GetObject check on the source
+	// of a copy whose destination is checked as s3:PutObject.
+	Action string
 }
 
 // Target is the IAM view of one API request.
@@ -68,9 +72,9 @@ func (a *Authorizer) Authorize(r *http.Request, body []byte, id *iampolicy.Ident
 }
 
 // Check evaluates one action (without the service prefix) on resources for
-// an identity, with the request's global condition keys and extra.
+// an identity, with the request's global condition keys and extra. A
+// resource with its own Action is evaluated for that action instead.
 func (a *Authorizer) Check(r *http.Request, id *iampolicy.Identity, action string, resources []Resource, extra iampolicy.Context) error {
-	action = a.Service + ":" + action
 	pol, err := id.Compile()
 	if err != nil {
 		return &middleware.AuthError{Code: "AccessDenied", Message: "invalid policy attached to the caller: " + err.Error()}
@@ -91,6 +95,11 @@ func (a *Authorizer) Check(r *http.Request, id *iampolicy.Identity, action strin
 		resources = []Resource{{ARN: "*"}}
 	}
 	for _, res := range resources {
+		resAction := action
+		if res.Action != "" {
+			resAction = res.Action
+		}
+		resAction = a.Service + ":" + resAction
 		ctx := base
 		if len(res.Tags) > 0 {
 			ctx = iampolicy.Context{}
@@ -112,11 +121,11 @@ func (a *Authorizer) Check(r *http.Request, id *iampolicy.Identity, action strin
 			account = a.Account
 		}
 		result := iampolicy.Evaluate(iampolicy.Request{
-			Principal: id.Caller(), Action: action, Resource: res.ARN,
+			Principal: id.Caller(), Action: resAction, Resource: res.ARN,
 			ResourceAccount: account, Context: ctx,
 		}, p)
 		if !result.Allowed() {
-			return &middleware.AuthError{Code: "AccessDenied", Message: result.DenyMessage(id.ARN, action, res.ARN)}
+			return &middleware.AuthError{Code: "AccessDenied", Message: result.DenyMessage(id.ARN, resAction, res.ARN)}
 		}
 	}
 	return nil
@@ -202,6 +211,28 @@ func (e *Enforcement) CheckKey(ctx context.Context, r *http.Request, accessKeyID
 		return nil, err
 	}
 	return id, e.authorizer.Check(r, id, action, []Resource{{ARN: resource}}, extra)
+}
+
+// ResolveIdentity returns the current identity of an access key (with the
+// session token of temporary credentials) without a request signature, for
+// endpoints authenticated by a service-issued token bound to an access key
+// (the ECR registry token). It asks OpenIAM for the signing key of the key
+// in the service's credential scope and discards the key, so deleted or
+// deactivated keys, expired sessions and policy changes are honoured (after
+// the client cache delay).
+func (e *Enforcement) ResolveIdentity(ctx context.Context, accessKeyID, sessionToken, region, signingService string) (*iampolicy.Identity, error) {
+	date := e.authorizer.now().UTC().Format("20060102")
+	_, id, err := e.Resolver.SigningKey(ctx, accessKeyID, sessionToken, date, region, signingService)
+	if err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+// CheckIdentity authorizes one action (without the service prefix) on
+// resources for an identity resolved by ResolveIdentity. r may be nil.
+func (e *Enforcement) CheckIdentity(r *http.Request, id *iampolicy.Identity, action string, resources []Resource, extra iampolicy.Context) error {
+	return e.authorizer.Check(r, id, action, resources, extra)
 }
 
 // Enabled reports whether OpenIAM enforcement is configured.

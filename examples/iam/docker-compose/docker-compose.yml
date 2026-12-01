@@ -11,7 +11,7 @@
 #
 # Endpoints:
 #   IAM + STS API: http://localhost:9380 (root key from iam-config.yaml)
-#   IAM Web UI:    http://localhost:9381
+#   IAM Web UI:    http://localhost:9381 (sign in with an access key; 127.0.0.1 only)
 #   SQS API:       http://localhost:9324
 
 x-openaws: &openaws
@@ -22,7 +22,7 @@ services:
     image: ghcr.io/tguidoux/openaws/iam-server:latest
     ports:
       - "9380:9380"  # IAM + STS API
-      - "9381:9381"  # Web UI
+      - "127.0.0.1:9381:9381"  # Web UI (sign-in required; loopback only)
       - "9382:9382"  # Metrics
     environment:
       <<: *openaws

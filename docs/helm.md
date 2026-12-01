@@ -36,12 +36,13 @@ Every service chart has the same values layout:
 | Key | Meaning |
 |-----|---------|
 | `image.{repository,tag,pullPolicy}` | Image, which defaults to `ghcr.io/tguidoux/openaws/<svc>-server:<appVersion>` |
-| `service.{type,annotations,ports.{api,ui,metrics}}` | Kubernetes Service |
+| `service.{type,annotations,ports.{api,ui,metrics},exposeUI}` | Kubernetes Service. The `ui` port is only on the Service when the service registers with a console (which proxies the UI) or `exposeUI: true` |
 | `secret.serverSecret` / `secret.existingSecret` | Server secret, injected as `<SVC>__SERVERSECRET`. One of the two is required |
 | `persistence.{enabled,existingClaim,storageClass,size,mountPath,accessModes}` | Data volume, needed for sqlite and badger storage |
-| `ingress.{enabled,className,annotations,hosts[].{host,port,paths},tls}` | Ingress. `port` is `api` (the default) or `ui` |
+| `ingress.{enabled,className,annotations,hosts[].{host,port,paths},tls,allowUI}` | Ingress. `port` is `api` (the default) or `ui`; `ui` requires `allowUI: true` (and `service.exposeUI`, `networkPolicy.ui.from` for the controller) |
 | `config` | **The server `config.yaml`**, rendered verbatim. It uses the same schema as `apps/go/<svc>/server/config.yaml`. `config.<svc>.nodeAddress` defaults to the in-cluster service address |
-| `autoscaling`, `podDisruptionBudget`, `networkPolicy`, `serviceMonitor` | Optional resources |
+| `networkPolicy.{enabled,ingress.{allowAll,rules},ui.from,egress}` | **On by default.** The API, metrics, health and extra ports are open; the UI port only accepts the openaws console pods (`app.kubernetes.io/name: console`) and the peers in `ui.from`. `ingress.allowAll: true` opens every port |
+| `autoscaling`, `podDisruptionBudget`, `serviceMonitor` | Optional resources |
 | `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, probes, `podSecurityContext`, `securityContext` | Pod settings |
 | `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` | Escape hatches. Any config value can also be overridden with a `SECTION__KEY` env var |
 | `openaws.{token,console,iam}` | openaws integration: shared token Secret, console URL, OpenIAM URL (`openaws.iam.url` → `OPENAWS__IAM__URL`). The umbrella chart fills them from `global.openaws` |

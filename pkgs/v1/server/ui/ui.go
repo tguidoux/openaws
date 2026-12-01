@@ -225,8 +225,22 @@ func (h *CredentialHandler) page(r *http.Request, created *credentials.Credentia
 	return p, err
 }
 
+// RequireRoot reports whether the signed-in principal may manage the
+// service's credential store (root access keys on OpenIAM). It writes a 403
+// and returns false otherwise. Open UIs (auth disabled) are allowed.
+func RequireRoot(w http.ResponseWriter, r *http.Request) bool {
+	if p, ok := PrincipalFromContext(r.Context()); ok && !p.Root {
+		http.Error(w, "Forbidden: only the account root user can manage these access keys", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 // List renders the credentials page.
 func (h *CredentialHandler) List(w http.ResponseWriter, r *http.Request) {
+	if !RequireRoot(w, r) {
+		return
+	}
 	p, err := h.page(r, nil)
 	if err != nil {
 		h.log.Errorf("failed to list credentials: %v", err)
@@ -237,6 +251,9 @@ func (h *CredentialHandler) List(w http.ResponseWriter, r *http.Request) {
 // Create creates a credential from the POST form (label, region, accountId)
 // and re-renders the page with the secret shown once.
 func (h *CredentialHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if !RequireRoot(w, r) {
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Redirect(w, r, "/credentials?error=Invalid+form+data", http.StatusSeeOther)
 		return
@@ -255,7 +272,8 @@ func (h *CredentialHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/credentials?error=Failed+to+create+credential", http.StatusSeeOther)
 		return
 	}
-	h.log.Infof("created credential %q (label=%s)", cred.ID, cred.Label)
+	h.log.Infof("created credential %q (label=%s, access key %s) from the UI by %s (%s)",
+		cred.ID, cred.Label, cred.AccessKeyID, principalName(r), r.RemoteAddr)
 	p, _ := h.page(r, cred)
 	p.Success = "Credential created. Copy the secret access key now — it won't be shown again."
 	h.render(w, p)
@@ -263,19 +281,25 @@ func (h *CredentialHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Delete removes the credential whose ID is the {id} path value.
 func (h *CredentialHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	if !RequireRoot(w, r) {
+		return
+	}
 	id := r.PathValue("id")
 	if err := h.store.Delete(id); err != nil {
 		h.log.Errorf("failed to delete credential %q: %v", id, err)
 		http.Redirect(w, r, "/credentials?error=Failed+to+delete+credential", http.StatusSeeOther)
 		return
 	}
-	h.log.Infof("deleted credential %q", id)
+	h.log.Infof("deleted credential %q from the UI by %s (%s)", id, principalName(r), r.RemoteAddr)
 	http.Redirect(w, r, "/credentials?success=Credential+deleted", http.StatusSeeOther)
 }
 
 // ListAPI returns the credentials as JSON for auto-refresh. Secrets are never
 // included.
 func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
+	if !RequireRoot(w, r) {
+		return
+	}
 	creds, err := h.store.List()
 	if err != nil {
 		h.log.Errorf("failed to list credentials: %v", err)
@@ -287,6 +311,13 @@ func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
 		items = append(items, NewCredentialView(c, h.endpointURL, false))
 	}
 	writeJSON(w, items)
+}
+
+func principalName(r *http.Request) string {
+	if p, ok := PrincipalFromContext(r.Context()); ok {
+		return p.Name
+	}
+	return "anonymous (UI auth disabled)"
 }
 
 // ---------------------------------------------------------------------------

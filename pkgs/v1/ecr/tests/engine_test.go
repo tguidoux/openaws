@@ -230,6 +230,31 @@ func TestAuthorizationToken(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestAuthorizationTokenClaims(t *testing.T) {
+	e := newEngine(t)
+	notAfter := time.Now().Add(30 * time.Minute)
+	token, err := e.IssueAuthorizationToken(ecr.AuthorizationTokenInput{
+		AccessKeyID: "ASIATEMP", SessionToken: "session-secret", NotAfter: notAfter,
+	})
+	require.NoError(t, err)
+	assert.WithinDuration(t, notAfter, token.ExpiresAt, time.Second, "temporary credentials cap the token lifetime")
+	assert.NotContains(t, token.Token, "ASIATEMP")
+
+	claims, err := e.ParseAuthorizationToken(token.Token)
+	require.NoError(t, err)
+	assert.Equal(t, "ASIATEMP", claims.AccessKeyID)
+	assert.Equal(t, "session-secret", claims.SessionToken)
+
+	// A token of another server secret is rejected.
+	other, err := ecr.New(memory.New(), ecr.Options{Region: "us-east-1", AccountID: "123456789012", Secret: []byte("other"), Blobs: blob.NewMemory()})
+	require.NoError(t, err)
+	_, err = other.ParseAuthorizationToken(token.Token)
+	assert.Error(t, err)
+
+	_, err = e.IssueAuthorizationToken(ecr.AuthorizationTokenInput{})
+	assert.Error(t, err, "a token is always bound to an access key")
+}
+
 func TestGC(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()

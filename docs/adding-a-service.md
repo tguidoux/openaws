@@ -58,6 +58,8 @@ Every service has the same shape, and `bazel run //tools/services:check` fails w
   `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging`, `rateLimit`, `auth`.
 - **OpenIAM**: `apps/go/<name>/server/iam_authorizer.go` (a `iamauth.Mapper`) and `iamauth.Setup(...)` in `main.go`,
   so the service enforces IAM policies when `openaws.iam.url` is set.
+- **UI sign-in**: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go`; a UI without it denies every request
+  (see [server-components.md](server-components.md#ui-sign-in)).
 - **Stacks**: the service runs in both compose stacks and the umbrella chart.
 - Ports and image names match `services.yaml`.
 

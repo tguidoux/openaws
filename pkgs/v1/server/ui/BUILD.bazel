@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 openaws_go_library(
     name = "go_default_library",
     srcs = [
+        "auth.go",
         "json.go",
         "metrics.go",
         "notfound.go",
@@ -19,6 +20,7 @@ openaws_go_library(
         "templates/credentials.html",
         "templates/layout.html",
         "templates/metrics.html",
+        "templates/login.html",
     ],
     importpath = "github.com/tguidoux/openaws/pkgs/v1/server/ui",
     visibility = ["//visibility:public"],

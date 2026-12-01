@@ -116,11 +116,12 @@ fi
 step "boot the dummy server and curl its endpoints"
 bin=$(go build -o "$worktree/.e2e-dummy-server" ./apps/go/dummy/server && echo "$worktree/.e2e-dummy-server")
 helm dependency update deploy/helm/dummy >/dev/null
+e2e_token=$(openssl rand -hex 16)  # throwaway openaws token for the dummy server
 helm template t deploy/helm/dummy \
     --set secret.serverSecret=x --set config.environment=local \
     --set 'config.auth.initialCredentials[0].accessKeyId=AKIAE2EDUMMY00000001' \
     --set 'config.auth.initialCredentials[0].secretAccessKey=e2e-dummy-secret' \
-    --set 'config.openaws.token=e2e-openaws-token' \
+    --set "config.openaws.token=$e2e_token" \
     --set config.dummy.storageType=sqlite --set "config.dummy.sqlitePath=$worktree/.e2e-dummy.db" \
     --show-only templates/all.yaml \
   | awk '/^kind: ConfigMap$/{f=1} f&&/^  config.yaml: \|$/{p=1;next} p&&/^---/{exit} p{sub(/^    /,"");print}' \
@@ -147,9 +148,9 @@ wait_for() { # <url> <tries>
   return 1
 }
 
-wait_for "http://127.0.0.1:$ui_port/" 30 || { cat "$worktree/.e2e-server.log"; fail "UI server did not come up"; }
+wait_for "http://127.0.0.1:$ui_port/login" 30 || { cat "$worktree/.e2e-server.log"; fail "UI server did not come up"; }
 
-echo "  UI      (:$ui_port): $(curl -s "http://127.0.0.1:$ui_port/" | head -c 60)..."
+echo "  UI      (:$ui_port): $(curl -s "http://127.0.0.1:$ui_port/login" | head -c 60)..."
 echo "  metrics (:$metrics_port): $(curl -s "http://127.0.0.1:$metrics_port/metrics" | head -1)"
 metrics_body=$(curl -s "http://127.0.0.1:$metrics_port/metrics")
 [[ "$metrics_body" == *"# HELP"* ]] || fail "metrics endpoint did not return Prometheus metrics"
@@ -157,12 +158,16 @@ metrics_body=$(curl -s "http://127.0.0.1:$metrics_port/metrics")
 # Admin API (credentials without any UI) through the openaws CLI.
 cli="$worktree/.e2e-openaws"
 go build -o "$cli" ./apps/go/cli
-cli_out=$("$cli" credentials create --endpoint "http://127.0.0.1:$api_port" --token e2e-openaws-token --label cli)
+cli_out=$("$cli" credentials create --endpoint "http://127.0.0.1:$api_port" --token "$e2e_token" --label cli)
 echo "  CLI credentials create: $(grep -o 'AWS_ACCESS_KEY_ID=[A-Z0-9]*' <<<"$cli_out")"
 [[ "$cli_out" == *"AWS_SECRET_ACCESS_KEY="* ]] || fail "openaws CLI could not create a credential through the admin API"
 
+# The UI requires a sign-in: anonymous requests are redirected to /login.
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ui_port/credentials")
+echo "  UI /credentials (anonymous): $code"
+[[ "$code" == "303" ]] || fail "anonymous UI request returned $code instead of a sign-in redirect"
 for page in /credentials /metrics; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ui_port$page")
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $e2e_token" "http://127.0.0.1:$ui_port$page")
   echo "  UI $page: $code"
   [[ "$code" == "200" ]] || fail "shared UI page $page returned $code"
 done

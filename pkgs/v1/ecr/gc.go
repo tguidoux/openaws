@@ -15,6 +15,44 @@ type GCOptions struct {
 	GracePeriod time.Duration
 }
 
+// BlobReferenced reports whether a blob is referenced by a stored manifest
+// (in any repository).
+func (e *Engine) BlobReferenced(ctx context.Context, digest string) (bool, error) {
+	reachable, err := e.reachableDigests()
+	if err != nil {
+		return false, err
+	}
+	return reachable[digest], nil
+}
+
+// reachableDigests returns the digests referenced by every stored manifest.
+func (e *Engine) reachableDigests() (map[string]bool, error) {
+	reachable := map[string]bool{}
+	err := e.store.View(func(r kv.Reader) error {
+		images, err := kv.ListJSON[Image](r, bucketImages, "")
+		if err != nil {
+			return err
+		}
+		for _, img := range images {
+			var m manifest
+			if err := json.Unmarshal([]byte(img.ImageManifest), &m); err != nil {
+				continue
+			}
+			if m.Config.Digest != "" {
+				reachable[m.Config.Digest] = true
+			}
+			for _, layer := range m.Layers {
+				reachable[layer.Digest] = true
+			}
+			for _, child := range m.Manifests {
+				reachable[child.Digest] = true
+			}
+		}
+		return nil
+	})
+	return reachable, err
+}
+
 // RunGC marks the blobs reachable from every stored manifest (plus the
 // in-flight upload sessions) and sweeps the blobs that are older than the
 // grace period. It returns the number of blobs removed.

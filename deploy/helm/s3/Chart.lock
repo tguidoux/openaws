@@ -1,0 +1,6 @@
+dependencies:
+- name: openaws-common
+  repository: file://../openaws-common
+  version: 0.1.0
+digest: sha256:78645c94e598561acb4b9fc352be8c24b97ae76bf2770c8043f61ffa5da96f4a
+generated: "2026-12-01T10:02:43.890954+01:00"

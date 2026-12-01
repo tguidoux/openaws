@@ -32,6 +32,20 @@ for s in "${SERVICES[@]}"; do
   if helm template t "$s" >/dev/null 2>&1; then fail "$s: rendering without a secret must fail"; fi
 done
 
+echo "▶ web UI exposure defaults"
+out=$(helm template t sqs --set secret.serverSecret=x)
+grep -q "kind: NetworkPolicy" <<<"$out" || fail "sqs: NetworkPolicy must be on by default"
+grep -A4 "^    - name: ui$" <<<"$(awk '/^kind: Service$/,/selector:/' <<<"$out")" | grep -q port && fail "sqs: UI port must not be on the Service without a console"
+grep -B3 -A1 "port: ui$" <<<"$out" | grep -q "app.kubernetes.io/name: console" || fail "sqs: NetworkPolicy must restrict the UI port to the console"
+out=$(helm template t sqs --set secret.serverSecret=x --set service.exposeUI=true)
+grep -q "targetPort: ui" <<<"$out" || fail "sqs: service.exposeUI must publish the UI port"
+out=$(helm template t sqs --set secret.serverSecret=x --set networkPolicy.ingress.allowAll=true)
+grep -q "port: ui$" <<<"$out" && fail "sqs: networkPolicy.ingress.allowAll must allow every port"
+ui_ingress=(--set secret.serverSecret=x --set ingress.enabled=true --set 'ingress.hosts[0].host=a' --set 'ingress.hosts[0].port=ui'
+  --set 'ingress.hosts[0].paths[0].path=/' --set 'ingress.hosts[0].paths[0].pathType=Prefix')
+if helm template t sqs "${ui_ingress[@]}" >/dev/null 2>&1; then fail "sqs: an ingress to the UI must require ingress.allowUI"; fi
+helm template t sqs "${ui_ingress[@]}" --set ingress.allowUI=true >/dev/null || fail "sqs: ingress.allowUI must allow a UI ingress"
+
 echo "▶ cloudwatch extra listener ports"
 out=$(helm template t cloudwatch --set secret.serverSecret=x)
 grep -q "name: otlp-grpc" <<<"$out" || fail "cloudwatch: OTLP gRPC port not exposed"
@@ -65,6 +79,7 @@ helm lint openaws "${umbrella[@]}" >/dev/null
 out=$(helm template t openaws "${umbrella[@]}")
 grep -q "name: openaws-console$" <<<"$out" || fail "umbrella: console not rendered"
 [[ $(grep -c "name: OPENAWS__CONSOLE__URL" <<<"$out") == "${#SERVICES[@]}" ]] || fail "umbrella: every service must register with the console"
+[[ $(grep -c "targetPort: ui" <<<"$out") == "${#SERVICES[@]}" ]] || fail "umbrella: with the console, every Service must publish its UI port for the proxy"
 [[ $(grep -c "name: openaws-token$" <<<"$out") -ge "$(( ${#SERVICES[@]} + 2 ))" ]] || fail "umbrella: services and console must share the openaws-token Secret"
 out=$(helm template t openaws --set global.openaws.token.value=tok --set sqs.enabled=true --set sqs.secret.serverSecret=x)
 grep -q "OPENAWS__TOKEN" <<<"$out" || fail "umbrella: admin API token not wired without console"

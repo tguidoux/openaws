@@ -14,6 +14,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
 func newUIServer(t *testing.T) *ui.Server {
@@ -21,8 +22,8 @@ func newUIServer(t *testing.T) *ui.Server {
 	engine, err := codedeploy.New(memory.New(), codedeploy.Options{Region: "us-east-1", AccountID: "123456789012"})
 	require.NoError(t, err)
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
-	return ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9390",
-		"us-east-1", "123456789012", true, log)
+	return openUI(ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9390",
+		"us-east-1", "123456789012", true, log))
 }
 
 func TestPagesRender(t *testing.T) {
@@ -48,4 +49,13 @@ func TestAppPageRenders(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/apps/nope", nil))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Application not found")
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

@@ -212,9 +212,10 @@ enabled: true
 }
 
 type envSection struct {
-	Secret  string `yaml:"serverSecret"`
-	Port    int    `yaml:"port"`
-	Enabled *bool  `yaml:"enabled"`
+	Secret  string   `yaml:"serverSecret"`
+	Port    int      `yaml:"port"`
+	Enabled *bool    `yaml:"enabled"`
+	Hosts   []string `yaml:"allowedHosts"`
 }
 
 type envConfig struct {
@@ -236,6 +237,12 @@ func TestApplyEnvOverrides(t *testing.T) {
 	assert.Equal(t, 9330, cfg.SSM.Port)
 	require.NotNil(t, cfg.SSM.Enabled)
 	assert.False(t, *cfg.SSM.Enabled)
+}
+
+func TestApplyEnvOverrides_StringList(t *testing.T) {
+	cfg := envConfig{SSM: envSection{Hosts: []string{"from-file"}}}
+	require.NoError(t, config.ApplyEnvOverrides(&cfg, []string{"SSM__ALLOWEDHOSTS= ssm, localhost ,,"}))
+	assert.Equal(t, []string{"ssm", "localhost"}, cfg.SSM.Hosts)
 }
 
 func TestApplyEnvOverrides_InvalidValue(t *testing.T) {

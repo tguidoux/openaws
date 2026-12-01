@@ -163,3 +163,41 @@ func TestEnforcementCheckKey(t *testing.T) {
 	var none *iamauth.Enforcement
 	assert.False(t, none.Enabled())
 }
+
+func TestAuthorizerPerResourceAction(t *testing.T) {
+	f := newFixture(t)
+	a := &iamauth.Authorizer{Service: "s3", Account: account, Map: func(*http.Request, []byte) (*iamauth.Target, error) {
+		return &iamauth.Target{Action: "PutObject", Resources: []iamauth.Resource{
+			{ARN: "arn:aws:s3:::dst/k"},
+			{ARN: "arn:aws:s3:::src/k", Action: "GetObject"},
+		}}, nil
+	}}
+	r := httptest.NewRequest(http.MethodPut, "/", nil)
+
+	require.NoError(t, f.engine.PutInlinePolicy(iam.KindUser, "alice", "put", `{"Version":"2012-10-17","Statement":[
+		{"Effect":"Allow","Action":"s3:PutObject","Resource":"*"}]}`))
+	err := a.Authorize(r, nil, identity(t, f))
+	var ae *middleware.AuthError
+	require.True(t, errors.As(err, &ae), "the resource action is checked, not the request action")
+	assert.Contains(t, ae.Message, "s3:GetObject")
+	assert.Contains(t, ae.Message, "arn:aws:s3:::src/k")
+
+	require.NoError(t, f.engine.PutInlinePolicy(iam.KindUser, "alice", "get", `{"Version":"2012-10-17","Statement":[
+		{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::src/*"}]}`))
+	assert.NoError(t, a.Authorize(r, nil, identity(t, f)))
+}
+
+func TestEnforcementResolveIdentity(t *testing.T) {
+	f := newFixture(t)
+	enf := iamauth.Setup(iamauth.Options{Token: token, Config: iamauth.Config{URL: f.server.URL, CacheSeconds: -1}, Service: "ecr", Account: account,
+		Map: func(*http.Request, []byte) (*iamauth.Target, error) { return nil, nil }})
+
+	id, err := enf.ResolveIdentity(context.Background(), f.key.AccessKeyID, "", "us-east-1", "ecr")
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws:iam::"+account+":user/alice", id.ARN)
+	assert.Error(t, enf.CheckIdentity(nil, id, "PutImage", []iamauth.Resource{{ARN: "arn:aws:ecr:us-east-1:" + account + ":repository/app"}}, nil))
+
+	_, err = enf.ResolveIdentity(context.Background(), "AKIAUNKNOWN", "", "us-east-1", "ecr")
+	var ae *middleware.AuthError
+	assert.True(t, errors.As(err, &ae), "an unknown key is a client rejection: %v", err)
+}

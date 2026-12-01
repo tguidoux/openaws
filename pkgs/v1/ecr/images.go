@@ -424,6 +424,9 @@ func (e *Engine) BatchCheckLayerAvailability(ctx context.Context, repo string, d
 	}
 	layers := make([]Layer, 0, len(digests))
 	for _, digest := range digests {
+		if err := validateDigest(digest); err != nil {
+			return nil, err
+		}
 		size, err := e.blobs.Size(digest)
 		switch {
 		case err == nil:
@@ -448,6 +451,9 @@ type Layer struct {
 // (the /v2/ endpoint of this server).
 func (e *Engine) GetDownloadURLForLayer(ctx context.Context, repo, digest string) (string, error) {
 	if _, err := e.GetRepository(ctx, repo); err != nil {
+		return "", err
+	}
+	if err := validateDigest(digest); err != nil {
 		return "", err
 	}
 	if ok, err := e.blobs.Has(digest); err != nil {

@@ -94,7 +94,7 @@ func main() {
 		Region:             cfg.Ecr.Region,
 		AccountID:          cfg.Ecr.AccountID,
 		Secret:             []byte(cfg.Ecr.ServerSecret),
-		AuthTokenTTLHours:   cfg.Ecr.AuthTokenTTLHours,
+		AuthTokenTTLHours:  cfg.Ecr.AuthTokenTTLHours,
 		NodeAddress:        cfg.Ecr.NodeAddress,
 		Blobs:              store.blobs,
 		MaxUploadSizeBytes: cfg.Ecr.MaxUploadSizeBytes,
@@ -110,8 +110,18 @@ func main() {
 	stopGC := runBlobGC(engine, cfg.Ecr.GC, log)
 	defer stopGC()
 
+	// OpenIAM enforcement (nil without openaws.iam.url), shared by the SigV4
+	// middleware and the /v2/ registry authorization.
+	var iam *iamauth.Enforcement
+	if cfg.Auth.IsEnabled() {
+		iam = iamauth.Setup(iamauth.Options{
+			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ecr", Account: cfg.Ecr.AccountID,
+			Map: resourceMapper(engine),
+		})
+	}
 	handler := handlers.NewHandler(engine, log, handlers.Options{
-		Upstreams: upstreamRegistries(cfg.Ecr.PullThrough),
+		Upstreams:    upstreamRegistries(cfg.Ecr.PullThrough),
+		RegistryAuth: newRegistryAuthenticator(engine, credStore, iam, cfg.Ecr.Region, cfg.Auth.IsEnabled()),
 	})
 
 	// API middleware chain from the shared components (outermost first).
@@ -120,10 +130,6 @@ func main() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
-			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ecr", Account: cfg.Ecr.AccountID,
-			Map: resourceMapper(engine),
-		})
 		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Ecr.Region, iam, log))
 		if iam.Enabled() {
 			log.Infof("OpenIAM authentication and authorization enabled (%s)", cfg.OpenAWS.IAM.URL)
@@ -180,7 +186,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Ecr.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Ecr.Region,
-			cfg.Ecr.AccountID, cfg.Metrics.Enabled, log)
+			cfg.Ecr.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "ecr", Title: "OpenECR", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

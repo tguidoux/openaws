@@ -28,8 +28,10 @@ var absURLAttr = regexp.MustCompile(`((?:href|action|src)\s*=\s*["'])/([^/"'][^"
 // target/<path>. Service UIs are written for "/" so the proxy rewrites
 // root-relative links in HTML and Location headers to stay under the prefix,
 // sets <meta name="openaws-base-path"> for the shared app.js, and injects the
-// console bar so every service looks part of one console.
-func newServiceProxy(name string, target *url.URL, bar func(r *http.Request) string) http.Handler {
+// console bar so every service looks part of one console. The service UI
+// requires a sign-in: the proxy authenticates with the shared openaws token
+// (the console has already checked its own login).
+func newServiceProxy(name string, target *url.URL, token string, bar func(r *http.Request) string) http.Handler {
 	base := servicePrefix + name
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -51,6 +53,9 @@ func newServiceProxy(name string, target *url.URL, bar func(r *http.Request) str
 			// scopeSetCookies) are forwarded.
 			forwardServiceCookies(pr.In, pr.Out)
 			pr.Out.Header.Del("Authorization")
+			if token != "" {
+				pr.Out.Header.Set("Authorization", "Bearer "+token)
+			}
 			// Ask for an uncompressed body so HTML can be rewritten.
 			pr.Out.Header.Del("Accept-Encoding")
 			pr.SetXForwarded()

@@ -95,6 +95,11 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
 - **Access keys across services.** The Access keys page lists every access key once, with the services that hold it (read through each service's admin API). Creating a key
   there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The
   console never stores secrets.
+- **Service UI sign-in.** Every service UI requires a sign-in on its own port (see
+  [server-components.md](server-components.md#ui-sign-in)). The proxy replaces the browser's `Authorization` header
+  with `Bearer <openaws.token>`, so proxied UIs work without a second login. A service accepts its `openaws.token`
+  and its `openaws.console.token`. If the console's token matches neither, the proxied page explains the mismatch
+  (the service logs it too) and offers the access-key sign-in; fix it by setting the same token on both sides.
 - **Login.** The console password chosen during onboarding protects the console and every proxied UI. It is stored
   as a PBKDF2-SHA256 hash. To turn login off, set `console.login: false`; only do this when network access to the
   console is restricted. Sessions are kept in memory, so run a single replica.
@@ -165,7 +170,9 @@ need a running Docker daemon.
 ### Docker Compose
 
 [`examples/openaws/docker-compose.yml`](../examples/openaws/docker-compose.yml) runs the console, sqs, ssm and cloudwatch, wired
-together with the same environment variables. Comment out a service and it disappears from the console.
+together with the same environment variables. Comment out a service and it disappears from the console. Only the API
+ports and the console are published: the service UIs are reached through the console, and `UI__ALLOWEDHOSTS` rejects
+any other `Host` name.
 
 ### Configuration reference (services)
 

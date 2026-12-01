@@ -377,7 +377,7 @@ func (a *app) proxyFor(svc registered) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := newServiceProxy(svc.Name, target, func(r *http.Request) string { return a.consoleBar(r, svc.Name) })
+	h := newServiceProxy(svc.Name, target, a.cfg.OpenAWS.Token, func(r *http.Request) string { return a.consoleBar(r, svc.Name) })
 	a.proxies[svc.Name] = proxyEntry{uiURL: svc.UIURL, handler: h}
 	return h, nil
 }

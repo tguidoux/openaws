@@ -4,8 +4,8 @@
 #   docker compose -f examples/codedeploy/docker-compose/docker-compose.yml up
 #
 # Endpoints:
-#   API:     http://localhost:9390 (SigV4, create access keys in the Web UI)
-#   Web UI:  http://localhost:9391
+#   API:     http://localhost:9390 (SigV4; access keys from auth.initialCredentials or the openaws CLI)
+#   Web UI:  http://localhost:9391 (sign in with an access key; 127.0.0.1 only)
 #   Metrics: http://localhost:9392/metrics
 
 services:
@@ -13,7 +13,7 @@ services:
     image: ghcr.io/tguidoux/openaws/codedeploy-server:latest
     ports:
       - "9390:9390"  # API
-      - "9391:9391"  # Web UI
+      - "127.0.0.1:9391:9391"  # Web UI (sign-in required; loopback only)
       - "9392:9392"  # Metrics
     environment:
       CODEDEPLOY__NODEADDRESS: localhost:9390

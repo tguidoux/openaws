@@ -109,8 +109,9 @@ func main() {
 	if cfg.RequestLogging.IsEnabled() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "codedeploy", Account: cfg.Codedeploy.AccountID,
 			Map: resourceMapper(engine),
 		})
@@ -172,7 +173,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Codedeploy.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Codedeploy.Region,
-			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, log)
+			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "codedeploy", Title: "OpenCodeDeploy", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

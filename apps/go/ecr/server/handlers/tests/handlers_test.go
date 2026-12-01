@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -230,6 +232,66 @@ func TestRegistryEndpoint(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	catalogBody := decode(t, rec)
 	assert.Equal(t, []any{"app"}, catalogBody["repositories"])
+
+	// A blob referenced by an image is shared: it cannot be deleted.
+	rec = a.do(http.MethodDelete, "/v2/app/blobs/"+layerDigest, nil, "Authorization", auth)
+	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, rec.Body.String())
+	rec = a.do(http.MethodGet, "/v2/app/blobs/"+layerDigest, nil, "Authorization", auth)
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestRegistryRejectsTraversalDigests(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "a", "b", "blobs")
+	outside := filepath.Join(parent, "outside")
+	require.NoError(t, os.WriteFile(outside, []byte("secret"), 0o600))
+	store, err := blob.NewFilesystem(root)
+	require.NoError(t, err)
+	engine, err := ecr.New(memory.New(), ecr.Options{
+		Region: "us-east-1", AccountID: "123456789012",
+		Secret: []byte("test-secret"), NodeAddress: "localhost:9400",
+		Blobs: store,
+	})
+	require.NoError(t, err)
+	a := &api{t: t, h: handlers.NewHandler(engine, logger.New("test", logger.UncontextualLoggerType), handlers.Options{})}
+
+	tokenRec := a.action("GetAuthorizationToken", map[string]any{})
+	token := decode(t, tokenRec)["authorizationData"].([]any)[0].(map[string]any)["authorizationToken"].(string)
+	raw, err := base64.StdEncoding.DecodeString(token)
+	require.NoError(t, err)
+	auth := "Basic " + base64.StdEncoding.EncodeToString(raw)
+	a.action("CreateRepository", map[string]any{"repositoryName": "app"})
+
+	evil := "sha256:..%2F..%2F..%2Foutside"
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodDelete} {
+		rec := a.do(method, "/v2/app/blobs/"+evil, nil, "Authorization", auth)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, method)
+		if method != http.MethodHead {
+			assert.Contains(t, rec.Body.String(), "DIGEST_INVALID", method)
+		}
+	}
+	rec := a.do(http.MethodPost, "/v2/app/blobs/uploads/?mount="+evil+"&from=other", nil, "Authorization", auth)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	rec = a.do(http.MethodPost, "/v2/app/blobs/uploads/?digest="+evil, "x", "Authorization", auth)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	rec = a.do(http.MethodPost, "/v2/app/blobs/uploads/", nil, "Authorization", auth)
+	require.Equal(t, http.StatusAccepted, rec.Code)
+	rec = a.do(http.MethodPut, rec.Header().Get("Location")+"?digest="+evil, "x", "Authorization", auth)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	rec = a.action("BatchCheckLayerAvailability", map[string]any{
+		"repositoryName": "app", "layerDigests": []string{"sha256:../../../outside"},
+	})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	rec = a.action("GetDownloadUrlForLayer", map[string]any{
+		"repositoryName": "app", "layerDigest": "sha256:../../../outside",
+	})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	data, err := os.ReadFile(outside)
+	require.NoError(t, err, "a file outside the blob root must never be removed")
+	assert.Equal(t, "secret", string(data))
 }
 
 func TestLifecyclePolicyActions(t *testing.T) {
