@@ -2,8 +2,8 @@ apiVersion: v2
 name: openaws
 description: Umbrella chart installing any combination of openaws services (lightweight self-hosted AWS-compatible services) and the optional console.
 type: application
-version: "0.5.0"
-appVersion: "v0.5.0"
+version: "0.5.1"
+appVersion: "v0.5.1"
 home: https://github.com/tguidoux/openaws
 sources:
   - https://github.com/tguidoux/openaws
