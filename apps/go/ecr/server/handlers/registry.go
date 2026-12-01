@@ -19,9 +19,8 @@ func (h *Handler) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		h.handleRegistryBase(w, r)
 		return
 	}
-	if _, ok := h.registryAuth(r); !ok {
-		w.Header().Set("WWW-Authenticate", `Basic realm="ecr"`)
-		writeRegistryError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	_, principal, ok := h.registryCaller(w, r)
+	if !ok {
 		return
 	}
 	// Split /v2/<repo>/<resource...>: the resource starts at the last
@@ -34,6 +33,9 @@ func (h *Handler) handleRegistry(w http.ResponseWriter, r *http.Request) {
 			name, resource = path[:i-1], path[i:]
 			break
 		}
+	}
+	if checks := registryChecks(r, name, resource); !h.authorizeRegistry(w, r, principal, checks) {
+		return
 	}
 	switch {
 	case resource == "tags/list":
@@ -54,10 +56,11 @@ func (h *Handler) handleRegistry(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCatalog serves GET /v2/_catalog.
+// Only the repositories the caller may describe (ecr:DescribeRepositories)
+// are listed.
 func (h *Handler) handleCatalog(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.registryAuth(r); !ok {
-		w.Header().Set("WWW-Authenticate", `Basic realm="ecr"`)
-		writeRegistryError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	_, principal, ok := h.registryCaller(w, r)
+	if !ok {
 		return
 	}
 	repos, _, err := h.engine.ListRepositories(r.Context(), 1000, "", nil, "")
@@ -67,7 +70,9 @@ func (h *Handler) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	names := make([]string, 0, len(repos))
 	for _, repo := range repos {
-		names = append(names, repo.RepositoryName)
+		if principal.Authorize(r, "DescribeRepositories", repo.RepositoryName) == nil {
+			names = append(names, repo.RepositoryName)
+		}
 	}
 	writeJSONBody(w, map[string]any{"repositories": names})
 }
@@ -199,6 +204,17 @@ func (h *Handler) handleBlob(w http.ResponseWriter, r *http.Request, name, diges
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.Copy(w, rc)
 	case http.MethodDelete:
+		// Blobs are shared by every repository: one still referenced by an
+		// image (in any repository) is never deleted from the registry API.
+		referenced, err := h.engine.BlobReferenced(r.Context(), digest)
+		if err != nil {
+			writeRegistryError(w, http.StatusInternalServerError, "UNKNOWN", err.Error())
+			return
+		}
+		if referenced {
+			writeRegistryError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "the blob is referenced by an image; delete the images instead")
+			return
+		}
 		if err := h.engine.Blobs().Delete(digest); err != nil {
 			writeRegistryError(w, http.StatusInternalServerError, "UNKNOWN", err.Error())
 			return
@@ -220,8 +236,10 @@ func (h *Handler) handleUploadStart(w http.ResponseWriter, r *http.Request, name
 		writeRegistryError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
 		return
 	}
-	// Cross-repo mount: ?mount=<digest>&from=<repo>.
-	if mount := r.URL.Query().Get("mount"); mount != "" {
+	// Cross-repo mount: ?mount=<digest>&from=<repo> (authorized on both
+	// repositories). A mount without a source repository falls through to a
+	// normal upload session, as the OCI spec allows.
+	if mount, from := r.URL.Query().Get("mount"), r.URL.Query().Get("from"); mount != "" && from != "" {
 		if !validDigestParam(w, mount) {
 			return
 		}

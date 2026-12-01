@@ -16,8 +16,9 @@ import (
 // is the resource-based policy and the repository tags are the
 // aws:ResourceTag/<key> condition keys. Registry-level actions (DescribeRegistry,
 // PutRegistryPolicy, ...) are authorized on "*". The OCI Distribution
-// endpoint (/v2/) is not described here: it is authenticated by the ECR
-// authorization token and authorized per-request by the handler.
+// endpoint (/v2/) is not described here: it is exempt from SigV4,
+// authenticated by the ECR authorization token and authorized per request
+// with the same repository resources (registry_auth.go).
 func resourceMapper(engine *ecr.Engine) iamauth.Mapper {
 	return func(r *http.Request, body []byte) (*iamauth.Target, error) {
 		p := iamauth.ParseParams(r, body, handlers.TargetPrefix)
@@ -36,14 +37,7 @@ func resourceMapper(engine *ecr.Engine) iamauth.Mapper {
 
 		names := repositoryNames(p, in)
 		for _, name := range names {
-			res := iamauth.Resource{ARN: engine.RepositoryArn(name)}
-			if policy := engine.RepositoryPolicy(r.Context(), name); policy != "" {
-				res.Policy = policy
-			}
-			if tags, err := engine.ListTagsForResource(r.Context(), res.ARN); err == nil && len(tags) > 0 {
-				res.Tags = tags
-			}
-			t.Resources = append(t.Resources, res)
+			t.Resources = append(t.Resources, repositoryResource(r, engine, name))
 		}
 		if in.ResourceArn != "" {
 			res := iamauth.Resource{ARN: in.ResourceArn}
@@ -55,6 +49,19 @@ func resourceMapper(engine *ecr.Engine) iamauth.Mapper {
 		t.Context = iamauth.RequestTags(in.Tags)
 		return t, nil
 	}
+}
+
+// repositoryResource describes a repository for OpenIAM: its ARN, its
+// repository policy (resource-based policy) and its tags.
+func repositoryResource(r *http.Request, engine *ecr.Engine, name string) iamauth.Resource {
+	res := iamauth.Resource{ARN: engine.RepositoryArn(name)}
+	if policy := engine.RepositoryPolicy(r.Context(), name); policy != "" {
+		res.Policy = policy
+	}
+	if tags, err := engine.ListTagsForResource(r.Context(), res.ARN); err == nil && len(tags) > 0 {
+		res.Tags = tags
+	}
+	return res
 }
 
 // repositoryNames returns the repositories an action acts on.

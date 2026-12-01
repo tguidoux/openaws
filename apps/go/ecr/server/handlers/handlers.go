@@ -66,6 +66,10 @@ type Options struct {
 	// Upstreams are the pull-through upstream registry clients, keyed by
 	// the rule's ECR repository prefix.
 	Upstreams map[string]ecr.UpstreamRegistry
+	// RegistryAuth resolves and authorizes the caller of /v2/ requests from
+	// its authorization token. Nil accepts any valid token (authentication
+	// disabled).
+	RegistryAuth RegistryAuthenticator
 }
 
 // Handler serves the OpenECR API.
@@ -90,9 +94,7 @@ func NewHandler(engine *ecr.Engine, log logger.LoggerInterface, opts Options) *H
 // dispatched from handleRegistry (the wildcard pattern "/v2/{name...}"
 // matches "/v2/" too, so it cannot be registered separately).
 func (h *Handler) handleRegistryBase(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.registryAuth(r); !ok {
-		w.Header().Set("WWW-Authenticate", `Basic realm="ecr"`)
-		writeRegistryError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	if _, _, ok := h.registryCaller(w, r); !ok {
 		return
 	}
 	w.Header().Set("Docker-Distribution-API-Version", "registry/2.0")
@@ -130,7 +132,8 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request) {
 			"The requested operation %q is not implemented by OpenECR", action)
 		return
 	}
-	out, apiErr := fn(h, r.Context(), body)
+	ctx := withSessionToken(r.Context(), r.Header.Get("X-Amz-Security-Token"))
+	out, apiErr := fn(h, ctx, body)
 	if apiErr != nil {
 		observeRequest(action, "error")
 		if apiErr.Status >= 500 {

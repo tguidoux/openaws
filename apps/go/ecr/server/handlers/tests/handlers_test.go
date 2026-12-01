@@ -232,6 +232,12 @@ func TestRegistryEndpoint(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	catalogBody := decode(t, rec)
 	assert.Equal(t, []any{"app"}, catalogBody["repositories"])
+
+	// A blob referenced by an image is shared: it cannot be deleted.
+	rec = a.do(http.MethodDelete, "/v2/app/blobs/"+layerDigest, nil, "Authorization", auth)
+	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, rec.Body.String())
+	rec = a.do(http.MethodGet, "/v2/app/blobs/"+layerDigest, nil, "Authorization", auth)
+	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
 func TestRegistryRejectsTraversalDigests(t *testing.T) {

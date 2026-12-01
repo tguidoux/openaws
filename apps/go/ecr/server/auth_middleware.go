@@ -23,9 +23,11 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 // with the OpenECR wire format: AWS JSON 1.1 errors and the "ecr"
 // credential scope. The OCI Distribution endpoint (/v2/) is exempt from
 // SigV4: it is authenticated by the ECR authorization token
-// (GetAuthorizationToken) inside the handler. With OpenIAM (iam enabled),
-// access keys are authenticated by OpenIAM and every request is authorized
-// as ecr:<Action> on the repository ARNs (see iam_authorizer.go).
+// (GetAuthorizationToken, bound to the caller's access key through
+// WithCredential) and authorized per request (registry_auth.go). With
+// OpenIAM (iam enabled), access keys are authenticated by OpenIAM and every
+// request is authorized as ecr:<Action> on the repository ARNs (see
+// iam_authorizer.go).
 func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
 	opts := middleware.AuthOptions{
 		CredStore:         credStore,
@@ -34,6 +36,7 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam
 		ExemptPrefixes:    []string{handlers.RegistryPrefix},
 		WriteError:        writeAuthError,
 		StrictSigV4Checks: true,
+		WithCredential:    handlers.WithCredential,
 		Log:               log,
 	}
 	iam.Apply(&opts)

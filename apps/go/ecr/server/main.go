@@ -110,8 +110,18 @@ func main() {
 	stopGC := runBlobGC(engine, cfg.Ecr.GC, log)
 	defer stopGC()
 
+	// OpenIAM enforcement (nil without openaws.iam.url), shared by the SigV4
+	// middleware and the /v2/ registry authorization.
+	var iam *iamauth.Enforcement
+	if cfg.Auth.IsEnabled() {
+		iam = iamauth.Setup(iamauth.Options{
+			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ecr", Account: cfg.Ecr.AccountID,
+			Map: resourceMapper(engine),
+		})
+	}
 	handler := handlers.NewHandler(engine, log, handlers.Options{
-		Upstreams: upstreamRegistries(cfg.Ecr.PullThrough),
+		Upstreams:    upstreamRegistries(cfg.Ecr.PullThrough),
+		RegistryAuth: newRegistryAuthenticator(engine, credStore, iam, cfg.Ecr.Region, cfg.Auth.IsEnabled()),
 	})
 
 	// API middleware chain from the shared components (outermost first).
@@ -119,12 +129,7 @@ func main() {
 	if cfg.RequestLogging.IsEnabled() {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
-	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam = iamauth.Setup(iamauth.Options{
-			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ecr", Account: cfg.Ecr.AccountID,
-			Map: resourceMapper(engine),
-		})
 		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.Ecr.Region, iam, log))
 		if iam.Enabled() {
 			log.Infof("OpenIAM authentication and authorization enabled (%s)", cfg.OpenAWS.IAM.URL)
