@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tguidoux/openaws/pkgs/v1/ecr"
+	"github.com/tguidoux/openaws/pkgs/v1/ecr/blob"
 )
 
 // handleRegistry serves the OCI Distribution API under /v2/<name>/...:
@@ -173,6 +174,9 @@ func (h *Handler) deleteManifest(w http.ResponseWriter, r *http.Request, name, r
 
 // handleBlob serves GET/HEAD/DELETE /v2/<name>/blobs/<digest>.
 func (h *Handler) handleBlob(w http.ResponseWriter, r *http.Request, name, digest string) {
+	if !validDigestParam(w, digest) {
+		return
+	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		rc, err := h.engine.GetBlob(r.Context(), digest)
@@ -218,6 +222,9 @@ func (h *Handler) handleUploadStart(w http.ResponseWriter, r *http.Request, name
 	}
 	// Cross-repo mount: ?mount=<digest>&from=<repo>.
 	if mount := r.URL.Query().Get("mount"); mount != "" {
+		if !validDigestParam(w, mount) {
+			return
+		}
 		if err := h.engine.MountBlob(r.Context(), mount); err != nil {
 			// Fall back to a normal upload session.
 			uploadID, err := h.engine.InitiateLayerUpload(r.Context(), name)
@@ -235,6 +242,9 @@ func (h *Handler) handleUploadStart(w http.ResponseWriter, r *http.Request, name
 	}
 	// Monolithic upload: ?digest=<digest> with the body.
 	if digest := r.URL.Query().Get("digest"); digest != "" {
+		if !validDigestParam(w, digest) {
+			return
+		}
 		if err := h.engine.PutBlob(r.Context(), digest, r.Body); err != nil {
 			writeRegistryError(w, http.StatusBadRequest, "DIGEST_INVALID", ecr.AsError(err).Message)
 			return
@@ -275,6 +285,9 @@ func (h *Handler) uploadChunk(w http.ResponseWriter, r *http.Request, name, uplo
 	// PUT with a digest completes the upload (the body may carry the last
 	// chunk); PATCH appends a chunk.
 	digest := r.URL.Query().Get("digest")
+	if digest != "" && !validDigestParam(w, digest) {
+		return
+	}
 	if r.Method == http.MethodPatch || digest == "" {
 		part, err := h.engine.UploadLayerPart(r.Context(), ecr.UploadLayerPartInput{
 			Repository: name, UploadID: uploadID, PartNumber: 1, Data: r.Body,
@@ -322,6 +335,17 @@ func (h *Handler) pullThrough(r *http.Request, name, reference string) *ecr.Pull
 		return nil
 	}
 	return result
+}
+
+// validDigestParam writes DIGEST_INVALID and returns false when digest is not
+// a well-formed "sha256:<hex>": digests address the blob store, so they must
+// be validated before they reach it.
+func validDigestParam(w http.ResponseWriter, digest string) bool {
+	if blob.ValidDigest(digest) {
+		return true
+	}
+	writeRegistryError(w, http.StatusBadRequest, "DIGEST_INVALID", "provided digest is invalid")
+	return false
 }
 
 func uploadLocation(name, uploadID string) string {

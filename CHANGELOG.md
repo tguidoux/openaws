@@ -116,6 +116,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Compose: `examples/openaws` no longer publishes UI ports (UIs go through the console) and sets
     `UI__ALLOWEDHOSTS`; the dev stack and the per-service examples bind UI ports to `127.0.0.1`.
   - The Kubernetes examples bootstrap the first access key with the admin API (`OPENAWS__TOKEN`) instead of the UI.
+- **ecr**: fixed a path traversal through OCI blob digests. A digest such as `sha256:..%2F..%2Fetc%2Fpasswd`
+  on `/v2/<name>/blobs/<digest>` (GET/HEAD/DELETE) or in the `mount`/`digest` upload parameters reached the
+  filesystem blob store unvalidated, letting any registry token holder read, probe or delete files outside the
+  blob root. The registry now answers `400 DIGEST_INVALID` for any digest that is not `sha256:<64 lowercase hex>`,
+  the engine (`GetBlob`, `PutBlob`, `MountBlob`, `CompleteLayerUpload`, `BatchCheckLayerAvailability`,
+  `GetDownloadUrlForLayer`, pull-through) rejects it with `InvalidParameterException`, and the memory, filesystem
+  and S3 blob stores fail closed with `blob.ErrInvalidDigest`.
 
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 

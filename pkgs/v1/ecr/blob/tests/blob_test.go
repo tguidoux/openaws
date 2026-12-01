@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"os"
+	"path/filepath"
 	"bytes"
 	"io"
 	"strings"
@@ -107,4 +109,45 @@ func TestValidDigest(t *testing.T) {
 	assert.False(t, blob.ValidDigest("sha256:short"))
 	assert.False(t, blob.ValidDigest("md5:"+strings.Repeat("ab", 32)))
 	assert.False(t, blob.ValidDigest("sha256:"+strings.Repeat("xy", 32)))
+	assert.False(t, blob.ValidDigest("sha256:"+strings.Repeat("AB", 32)))
+	assert.False(t, blob.ValidDigest("sha256:../../../etc/passwd"))
+	assert.False(t, blob.ValidDigest(""))
+}
+
+var traversalDigests = []string{
+	"sha256:../../../outside",
+	"sha256:../outside",
+	"sha256:..",
+	"sha256:a",
+	"../../outside",
+	"sha256:" + strings.Repeat("a", 60) + "/../",
+}
+
+func TestStoresRejectInvalidDigests(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "a", "b", "c", "blobs")
+	outside := filepath.Join(parent, "outside")
+	require.NoError(t, os.WriteFile(outside, []byte("secret"), 0o600))
+
+	fs, err := blob.NewFilesystem(root)
+	require.NoError(t, err)
+	stores := map[string]blob.Store{"memory": blob.NewMemory(), "filesystem": fs}
+	for name, s := range stores {
+		for _, digest := range traversalDigests {
+			t.Run(name+"/"+digest, func(t *testing.T) {
+				_, err := s.Get(digest)
+				assert.ErrorIs(t, err, blob.ErrInvalidDigest)
+				_, err = s.Has(digest)
+				assert.ErrorIs(t, err, blob.ErrInvalidDigest)
+				_, err = s.Size(digest)
+				assert.ErrorIs(t, err, blob.ErrInvalidDigest)
+				assert.ErrorIs(t, s.Delete(digest), blob.ErrInvalidDigest)
+				_, _, err = s.Put(digest, strings.NewReader("x"))
+				assert.ErrorIs(t, err, blob.ErrInvalidDigest)
+			})
+		}
+	}
+	data, err := os.ReadFile(outside)
+	require.NoError(t, err, "a file outside the blob root must never be removed")
+	assert.Equal(t, "secret", string(data))
 }

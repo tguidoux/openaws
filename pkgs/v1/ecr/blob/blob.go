@@ -18,6 +18,11 @@ import (
 // ErrNotFound is returned when a blob does not exist.
 var ErrNotFound = errors.New("blob: not found")
 
+// ErrInvalidDigest is returned when a digest is not a well-formed
+// "sha256:<64 lowercase hex>". Stores reject such digests before touching
+// the backend, so a digest can never address anything outside the store.
+var ErrInvalidDigest = errors.New("blob: invalid digest")
+
 // Store stores blobs content-addressed by digest. Implementations must be
 // safe for concurrent use.
 type Store interface {
