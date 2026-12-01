@@ -274,7 +274,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     min-height: 100vh;
 }
 .oa-side-collapsed .oa-app:not(.oa-app-bare) { --side-w: 52px; }
-.oa-app-bare { grid-template-columns: minmax(0, 1fr); }
+.oa-app-bare { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 .oa-app-bare .oa-side { position: static; height: auto; flex-direction: row; padding: 8px 12px; }
 .oa-app-bare .oa-side-head { flex-direction: row; align-items: center; width: 100%; }
 .oa-app-bare .oa-side-toggle, .oa-app-bare .oa-search { display: none; }
