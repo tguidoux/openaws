@@ -3,7 +3,10 @@ package codedeploy
 import (
 	"encoding/json"
 	"math"
+	"sort"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 )
 
 // Time is a timestamp encoded as an epoch-seconds float, the CodeDeploy wire
@@ -16,6 +19,12 @@ func NewTime(t time.Time) *Time { return &Time{t.UTC().Truncate(time.Millisecond
 // MarshalJSON implements json.Marshaler.
 func (t Time) MarshalJSON() ([]byte, error) {
 	return json.Marshal(float64(t.UnixMilli()) / 1000)
+}
+
+// MarshalCBOR writes a tag 1 epoch time (double seconds), as Smithy RPCv2
+// CBOR requires.
+func (t Time) MarshalCBOR() ([]byte, error) {
+	return cbor.Marshal(cbor.Tag{Number: 1, Content: float64(t.UnixMilli()) / 1000})
 }
 
 // UnmarshalJSON implements json.Unmarshaler. It also accepts ISO 8601 strings.
@@ -36,6 +45,49 @@ func (t *Time) UnmarshalJSON(data []byte) error {
 	}
 	t.Time = parsed.UTC()
 	return nil
+}
+
+// Tags is a tag set. On the wire it is the AWS list of {Key, Value}; the
+// decoder also accepts a JSON object for older OpenCodeDeploy clients.
+type Tags map[string]string
+
+// tag is one AWS tag.
+type tag struct {
+	Key   string `json:"Key"`
+	Value string `json:"Value"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (t *Tags) UnmarshalJSON(data []byte) error {
+	var list []tag
+	if err := json.Unmarshal(data, &list); err == nil {
+		out := make(Tags, len(list))
+		for _, kv := range list {
+			out[kv.Key] = kv.Value
+		}
+		*t = out
+		return nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	*t = m
+	return nil
+}
+
+// List returns the tags as the sorted AWS {Key, Value} list.
+func (t Tags) List() []map[string]string {
+	keys := make([]string, 0, len(t))
+	for k := range t {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]map[string]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, map[string]string{"Key": k, "Value": t[k]})
+	}
+	return out
 }
 
 // Application states.
@@ -71,7 +123,38 @@ type DeploymentGroup struct {
 	AutoScalingGroups    []AutoScalingGroup  `json:"autoScalingGroups,omitempty"`
 	AlarmConfiguration   *AlarmConfiguration `json:"alarmConfiguration,omitempty"`
 	TriggerConfiguration *TriggerConfig      `json:"triggerConfiguration,omitempty"`
-	Tags                 map[string]string   `json:"tags,omitempty"`
+	// AutoRollbackConfiguration is the default rollback behavior of the
+	// group's deployments (a deployment can override it).
+	AutoRollbackConfiguration *AutoRollbackConfiguration `json:"autoRollbackConfiguration,omitempty"`
+	// BlueGreenDeploymentConfiguration carries the deploymentReadyOption that
+	// OpenCodeDeploy also honors for in-place deployments as an approval gate.
+	BlueGreenDeploymentConfiguration *BlueGreenDeploymentConfiguration `json:"blueGreenDeploymentConfiguration,omitempty"`
+	Tags                             map[string]string                 `json:"tags,omitempty"`
+}
+
+// BlueGreenDeploymentConfiguration is the blue/green settings of a deployment
+// group. OpenCodeDeploy only uses DeploymentReadyOption.
+type BlueGreenDeploymentConfiguration struct {
+	DeploymentReadyOption *DeploymentReadyOption `json:"deploymentReadyOption,omitempty"`
+}
+
+// Deployment ready actions (DeploymentReadyOption.ActionOnTimeout).
+const (
+	ReadyActionContinue = "CONTINUE_DEPLOYMENT"
+	ReadyActionStop     = "STOP_DEPLOYMENT"
+)
+
+// DeploymentReadyOption controls the wait before a deployment starts. With
+// ActionOnTimeout STOP_DEPLOYMENT, deployments stay Ready until
+// ContinueDeployment is called, and are stopped after WaitTimeInMinutes.
+type DeploymentReadyOption struct {
+	ActionOnTimeout   string `json:"actionOnTimeout,omitempty"`
+	WaitTimeInMinutes int    `json:"waitTimeInMinutes,omitempty"`
+}
+
+// gated reports whether deployments must wait for ContinueDeployment.
+func (o *DeploymentReadyOption) gated() bool {
+	return o != nil && o.ActionOnTimeout == ReadyActionStop
 }
 
 // EC2TagFilter selects instances by EC2 tag, key only or all instances.
@@ -231,7 +314,7 @@ type Deployment struct {
 	ApplicationName               string                     `json:"applicationName"`
 	DeploymentGroupName           string                     `json:"deploymentGroupName"`
 	DeploymentConfigName          string                     `json:"deploymentConfigName"`
-	DeploymentCreator             string                     `json:"deploymentCreator,omitempty"`
+	Creator                       string                     `json:"creator,omitempty"`
 	DeploymentType                string                     `json:"deploymentType,omitempty"`
 	Revision                      *Revision                  `json:"revision,omitempty"`
 	Status                        string                     `json:"status"`
@@ -276,18 +359,35 @@ type EC2TagSet struct {
 	EC2TagSetList [][]EC2TagFilter `json:"ec2TagSetList,omitempty"`
 }
 
-// RollbackInfo describes an automatic or user-initiated rollback.
+// RollbackInfo links a deployment and its automatic rollback deployment.
 type RollbackInfo struct {
-	RollbackDeploymentId        string   `json:"rollbackDeploymentId,omitempty"`
-	RollbackMessage             string   `json:"rollbackMessage,omitempty"`
-	RollbackTriggeringInstances []string `json:"rollbackTriggeringInstances,omitempty"`
+	RollbackDeploymentId           string `json:"rollbackDeploymentId,omitempty"`
+	RollbackMessage                string `json:"rollbackMessage,omitempty"`
+	RollbackTriggeringDeploymentId string `json:"rollbackTriggeringDeploymentId,omitempty"`
 }
+
+// Deployment creators.
+const (
+	CreatorUser     = "user"
+	CreatorRollback = "codeDeployRollback"
+)
+
+// Auto rollback events.
+const (
+	RollbackOnFailure       = "DEPLOYMENT_FAILURE"
+	RollbackOnStopOnRequest = "DEPLOYMENT_STOP_ON_REQUEST"
+)
 
 // AutoRollbackConfiguration enables automatic rollback on deployment failure
 // or on a stopped deployment.
 type AutoRollbackConfiguration struct {
 	Enabled bool     `json:"enabled"`
 	Events  []string `json:"events,omitempty"`
+}
+
+// triggers reports whether the configuration rolls back on event.
+func (c *AutoRollbackConfiguration) triggers(event string) bool {
+	return c != nil && c.Enabled && contains(c.Events, event)
 }
 
 // Instance states.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -137,6 +136,10 @@ func main() {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		handleAPIRequest(w, r, handler)
 	})
+	// The protocol is detected first so authentication errors use it too.
+	middlewares = append([]middleware.Middleware{func(next http.Handler) http.Handler {
+		return handlers.WithProtocol(next)
+	}}, middlewares...)
 
 	// Optional admin API (/openaws/admin/v1/) and openaws console registration.
 	uiURL := ""
@@ -208,41 +211,43 @@ func main() {
 	log.Info("server stopped")
 }
 
-// handleAPIRequest processes an incoming OpenCodeDeploy API request using the AWS
-// JSON 1.1 protocol: the action is taken from the X-Amz-Target header and the
-// parameters from a JSON body. Every action the handler does not implement
-// returns a valid AWS error response.
+// handleAPIRequest processes an incoming OpenCodeDeploy API request in AWS
+// JSON 1.1 (action from the X-Amz-Target header, JSON body) or Smithy RPCv2
+// CBOR (action from the /service/CodeDeploy_20141006/operation/ path, CBOR
+// body, what current AWS SDKs send). Every action the handler does not
+// implement returns a valid AWS error response.
 func handleAPIRequest(w http.ResponseWriter, r *http.Request, handler *handlers.Handler) {
 	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "InvalidAction",
-			"Unsupported method %s: use POST", r.Method)
+		handlers.WriteError(w, http.StatusMethodNotAllowed, "InvalidAction",
+			fmt.Sprintf("Unsupported method %s: use POST", r.Method))
 		return
 	}
 
-	action := handlers.ExtractAction(r.Header.Get(handlers.TargetHeader))
+	protocol, action := handlers.DetectRequest(r)
 	if action == "" {
-		writeJSONError(w, http.StatusBadRequest, "UnknownOperationException",
-			"Missing or invalid %s header", handlers.TargetHeader)
+		handlers.WriteError(w, http.StatusBadRequest, "UnknownOperationException",
+			fmt.Sprintf("Missing or invalid %s header or RPCv2 operation path", handlers.TargetHeader))
 		return
 	}
 
 	// Read the body (bounded) so it is available to action handlers.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
+		handlers.WriteError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
+		return
+	}
+	body, err = handlers.ToJSON(protocol, body)
+	if err != nil {
+		handlers.WriteError(w, http.StatusBadRequest, "SerializationException", err.Error())
 		return
 	}
 
 	resp, apiErr := handler.Handle(r.Context(), action, body)
 	if apiErr != nil {
-		writeJSONError(w, apiErr.Status, apiErr.Code, "%s", apiErr.Message)
+		handlers.WriteError(w, apiErr.Status, apiErr.Code, apiErr.Message)
 		return
 	}
-
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-RequestId", resp.RequestID)
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(resp.Body)
+	handlers.WriteResponse(w, protocol, resp.RequestID, resp.Body)
 }
 
 // maxRequestBodySize limits the request body to 1 MiB to prevent DoS via large bodies.
@@ -272,15 +277,4 @@ func runDeploymentTicker(engine *codedeploy.Engine, intervalSeconds int, log log
 		ticker.Stop()
 		close(done)
 	}
-}
-
-// writeJSONError writes an AWS JSON 1.1 error response.
-func writeJSONError(w http.ResponseWriter, status int, code, format string, args ...any) {
-	w.Header().Set("Content-Type", handlers.JSONContentType)
-	w.Header().Set("X-Amzn-ErrorType", code)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(handlers.ErrorBody{
-		Type:    code,
-		Message: fmt.Sprintf(format, args...),
-	})
 }

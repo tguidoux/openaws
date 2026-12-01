@@ -1,21 +1,19 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 
+	"github.com/tguidoux/openaws/apps/go/codedeploy/server/handlers"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
-// writeAuthError writes an AWS JSON 1.1 error response for auth failures.
+// writeAuthError writes an auth failure (HTTP 400) in the request's protocol
+// (AWS JSON 1.1 or RPCv2 CBOR).
 func writeAuthError(w http.ResponseWriter, code, message string) {
-	w.Header().Set("Content-Type", "application/x-amz-json-1.1")
-	w.Header().Set("X-Amzn-ErrorType", code)
-	w.WriteHeader(http.StatusBadRequest)
-	_ = json.NewEncoder(w).Encode(map[string]string{"__type": code, "message": message})
+	handlers.WriteError(w, http.StatusBadRequest, code, message)
 }
 
 // newAuthMiddleware wires the shared SigV4 middleware (pkgs/v1/server/middleware)

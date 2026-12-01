@@ -281,3 +281,206 @@ func TestDeploymentConfigs(t *testing.T) {
 	assert.Equal(t, codedeploy.CodeBadRequest, codedeploy.AsError(err).Code)
 	require.NoError(t, e.DeleteDeploymentConfig("custom-half"))
 }
+
+// newGatedGroup creates application "shop" and group "prod" with external
+// lifecycle hooks, a hook timeout, an optional approval gate and rollback on
+// failure.
+func newGatedGroup(t *testing.T, e *codedeploy.Engine, approval bool) {
+	t.Helper()
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	in := codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		AutoRollbackConfiguration: &codedeploy.AutoRollbackConfiguration{
+			Enabled: true, Events: []string{codedeploy.RollbackOnFailure},
+		},
+		Tags: codedeploy.Tags{codedeploy.TagLifecycleMode: codedeploy.LifecycleExternal, codedeploy.TagHookTimeout: "60"},
+	}
+	if approval {
+		in.BlueGreenDeploymentConfiguration = &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: codedeploy.ReadyActionStop, WaitTimeInMinutes: 10},
+		}
+	}
+	_, err = e.CreateDeploymentGroup(in)
+	require.NoError(t, err)
+}
+
+func deployString(t *testing.T, e *codedeploy.Engine, content string) *codedeploy.Deployment {
+	t.Helper()
+	d, err := e.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: content}},
+	})
+	require.NoError(t, err)
+	return d
+}
+
+// succeedAll reports every lifecycle event of the deployment's only instance.
+func succeedAll(t *testing.T, e *codedeploy.Engine, deploymentID string) {
+	t.Helper()
+	instances, err := e.ListDeploymentInstances(deploymentID)
+	require.NoError(t, err)
+	for _, ev := range instances[0].LifecycleEvents {
+		_, err := e.PutLifecycleEventHookExecution(deploymentID,
+			codedeploy.HookExecutionID(instances[0].InstanceId, ev.LifecycleEventName), codedeploy.EventSucceeded, "")
+		require.NoError(t, err, ev.LifecycleEventName)
+	}
+}
+
+func TestExternalHooksWaitForReports(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, false)
+	d := deployString(t, e, "v1")
+	assert.Equal(t, codedeploy.DeploymentInProgress, d.Status)
+
+	// The ticker does not simulate external events.
+	for range 10 {
+		*clock = clock.Add(time.Second)
+		require.NoError(t, e.Tick())
+	}
+	got, err := e.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, got.Status)
+
+	// Only the event in progress can be reported.
+	instances, err := e.ListDeploymentInstances(d.DeploymentId)
+	require.NoError(t, err)
+	_, err = e.PutLifecycleEvent(d.DeploymentId, instances[0].InstanceId, codedeploy.EventInstall, codedeploy.EventSucceeded, "")
+	assert.Equal(t, codedeploy.CodeBadRequest, codedeploy.AsError(err).Code)
+
+	succeedAll(t, e, d.DeploymentId)
+	got, err = e.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentSucceeded, got.Status)
+}
+
+func TestExternalHookTimeoutFailsDeployment(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, false)
+	d := deployString(t, e, "v1")
+
+	*clock = clock.Add(61 * time.Second)
+	require.NoError(t, e.Tick())
+	got, err := e.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentFailed, got.Status)
+	require.NotNil(t, got.ErrorInformation)
+	assert.Contains(t, got.ErrorInformation.Message, "ApplicationStop")
+	// No previous successful revision: nothing to roll back to.
+	require.NotNil(t, got.RollbackInfo)
+	assert.Empty(t, got.RollbackInfo.RollbackDeploymentId)
+}
+
+func TestApprovalGate(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, true)
+
+	d := deployString(t, e, "v1")
+	assert.Equal(t, codedeploy.DeploymentReady, d.Status)
+	instances, err := e.ListDeploymentInstances(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.InstancePending, instances[0].Status)
+
+	_, err = e.ContinueDeployment(d.DeploymentId, "TERMINATION_WAIT")
+	assert.Equal(t, codedeploy.CodeBadRequest, codedeploy.AsError(err).Code)
+
+	started, err := e.ContinueDeployment(d.DeploymentId, "")
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, started.Status)
+	assert.NotNil(t, started.StartTime)
+
+	// A second deployment is not approved in time and stops.
+	d2 := deployString(t, e, "v2")
+	*clock = clock.Add(11 * time.Minute)
+	require.NoError(t, e.Tick())
+	got, err := e.GetDeployment(d2.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentStopped, got.Status)
+	assert.Contains(t, got.StatusReason, "timed out")
+	_, err = e.ContinueDeployment(d2.DeploymentId, "")
+	assert.Equal(t, codedeploy.CodeNotReady, codedeploy.AsError(err).Code)
+
+	// A third one is rejected (stopped before approval).
+	d3 := deployString(t, e, "v3")
+	rejected, err := e.StopDeployment(d3.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentStopped, rejected.Status)
+	assert.Contains(t, rejected.StatusReason, "rejected")
+}
+
+func TestAutoRollbackOnFailure(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, true)
+
+	good := deployString(t, e, "v1")
+	_, err := e.ContinueDeployment(good.DeploymentId, "")
+	require.NoError(t, err)
+	succeedAll(t, e, good.DeploymentId)
+
+	bad := deployString(t, e, "v2")
+	_, err = e.ContinueDeployment(bad.DeploymentId, "")
+	require.NoError(t, err)
+	instances, err := e.ListDeploymentInstances(bad.DeploymentId)
+	require.NoError(t, err)
+	_, err = e.PutLifecycleEventHookExecution(bad.DeploymentId,
+		codedeploy.HookExecutionID(instances[0].InstanceId, codedeploy.EventApplicationStop), codedeploy.EventFailed, "boom")
+	require.NoError(t, err)
+
+	failed, err := e.GetDeployment(bad.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentFailed, failed.Status)
+	require.NotNil(t, failed.RollbackInfo)
+	require.NotEmpty(t, failed.RollbackInfo.RollbackDeploymentId)
+
+	// The rollback skips the approval gate and redeploys the last good revision.
+	rb, err := e.GetDeployment(failed.RollbackInfo.RollbackDeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, rb.Status)
+	assert.Equal(t, codedeploy.CreatorRollback, rb.Creator)
+	assert.Equal(t, "v1", rb.Revision.String.Content)
+	require.NotNil(t, rb.RollbackInfo)
+	assert.Equal(t, bad.DeploymentId, rb.RollbackInfo.RollbackTriggeringDeploymentId)
+
+	// A failed rollback does not roll back again.
+	rbInstances, err := e.ListDeploymentInstances(rb.DeploymentId)
+	require.NoError(t, err)
+	_, err = e.PutLifecycleEventHookExecution(rb.DeploymentId,
+		codedeploy.HookExecutionID(rbInstances[0].InstanceId, codedeploy.EventApplicationStop), codedeploy.EventFailed, "boom")
+	require.NoError(t, err)
+	rb, err = e.GetDeployment(rb.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentFailed, rb.Status)
+	assert.Equal(t, bad.DeploymentId, rb.RollbackInfo.RollbackTriggeringDeploymentId)
+	assert.Empty(t, rb.RollbackInfo.RollbackDeploymentId)
+}
+
+func TestInvalidReadyOptionRejected(t *testing.T) {
+	e, _ := newEngine(t)
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		BlueGreenDeploymentConfiguration: &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: "WAIT_FOREVER"},
+		},
+	})
+	assert.Equal(t, codedeploy.CodeBadRequest, codedeploy.AsError(err).Code)
+}
+
+func TestDeploymentGroupTags(t *testing.T) {
+	e, _ := newEngine(t)
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod", Tags: codedeploy.Tags{"team": "web"},
+	})
+	require.NoError(t, err)
+	arn := e.GroupArn("shop", "prod")
+	tags, err := e.ListTagsForResource(arn)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"team": "web"}, tags)
+	require.NoError(t, e.TagResource(arn, map[string]string{"env": "prod"}))
+	tags, err = e.ListTagsForResource(arn)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"team": "web", "env": "prod"}, tags)
+}

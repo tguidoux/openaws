@@ -51,6 +51,7 @@ use_repo(
     "com_github_aws_aws_sdk_go_v2_feature_s3_manager",
     "com_github_aws_aws_sdk_go_v2_service_appconfig",
     "com_github_aws_aws_sdk_go_v2_service_appconfigdata",
+    "com_github_aws_aws_sdk_go_v2_service_codedeploy",
     "com_github_aws_aws_sdk_go_v2_service_ecr",
     "com_github_aws_aws_sdk_go_v2_service_s3",
     "com_github_aws_smithy_go",

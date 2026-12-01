@@ -9,10 +9,29 @@
 {{if .V.Deployment.StatusReason}}<p class="muted">{{.V.Deployment.StatusReason}}</p>{{end}}
 {{if .V.Deployment.ErrorInformation}}<p class="muted">{{.V.Deployment.ErrorInformation.Code}}: {{.V.Deployment.ErrorInformation.Message}}</p>{{end}}
 
+{{if eq .V.Deployment.Status "Ready"}}
+<div class="card">
+    <h2>Waiting for approval</h2>
+    <p class="muted">This deployment starts only once approved (ContinueDeployment). Rejecting it stops it.</p>
+    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/approve" class="inline-form">
+        <button type="submit" class="btn btn-primary">Approve</button>
+    </form>
+    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form">
+        <button type="submit" class="btn btn-danger">Reject</button>
+    </form>
+</div>
+{{end}}
 {{if eq .V.Deployment.Status "InProgress"}}
 <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form">
     <button type="submit" class="btn btn-danger">Stop deployment</button>
 </form>
+{{end}}
+{{if .V.Deployment.RollbackInfo}}
+<p class="muted">
+    {{if .V.Deployment.RollbackInfo.RollbackMessage}}{{.V.Deployment.RollbackInfo.RollbackMessage}}{{end}}
+    {{if .V.Deployment.RollbackInfo.RollbackDeploymentId}} — rollback <a href="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.RollbackInfo.RollbackDeploymentId}}" class="mono">{{.V.Deployment.RollbackInfo.RollbackDeploymentId}}</a>{{end}}
+    {{if .V.Deployment.RollbackInfo.RollbackTriggeringDeploymentId}}Rollback of <a href="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.RollbackInfo.RollbackTriggeringDeploymentId}}" class="mono">{{.V.Deployment.RollbackInfo.RollbackTriggeringDeploymentId}}</a>{{end}}
+</p>
 {{end}}
 
 {{if .V.Deployment.Revision}}
@@ -21,6 +40,9 @@
     <p class="muted">{{.V.Deployment.Revision.RevisionType}}</p>
     {{if .V.Deployment.Revision.AppSpecContent}}
     <pre class="export-block">{{.V.Deployment.Revision.AppSpecContent.Content}}</pre>
+    {{end}}
+    {{if .V.Deployment.Revision.String}}
+    <pre class="export-block">{{.V.Deployment.Revision.String.Content}}</pre>
     {{end}}
 </div>
 {{end}}

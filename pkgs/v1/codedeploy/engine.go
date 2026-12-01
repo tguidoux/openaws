@@ -132,7 +132,7 @@ func IsPredefinedConfig(name string) bool {
 type ApplicationInput struct {
 	ApplicationName string
 	Description     *string
-	Tags            map[string]string
+	Tags            Tags
 }
 
 // CreateApplication creates an application.

@@ -85,7 +85,7 @@ func stateClass(state string) string {
 		return "badge-success"
 	case codedeploy.DeploymentFailed:
 		return "badge-danger"
-	case codedeploy.DeploymentInProgress, codedeploy.DeploymentStopped:
+	case codedeploy.DeploymentInProgress, codedeploy.DeploymentStopped, codedeploy.DeploymentReady:
 		return "badge-warning"
 	default:
 		return "badge-standard"
@@ -163,6 +163,7 @@ func NewServer(port int, engine *codedeploy.Engine, store credentials.Credential
 	mux.HandleFunc("POST /apps/{app}/groups/{group}/deployments", h.createDeployment)
 	mux.HandleFunc("GET /apps/{app}/groups/{group}/deployments/{id}", h.deploymentPage)
 	mux.HandleFunc("POST /apps/{app}/groups/{group}/deployments/{id}/stop", h.stopDeployment)
+	mux.HandleFunc("POST /apps/{app}/groups/{group}/deployments/{id}/approve", h.approveDeployment)
 	mux.HandleFunc("GET /configs", h.configsPage)
 
 	sharedui.NewCredentialHandler(store, log, endpointURL, region, accountID,
@@ -356,7 +357,7 @@ func (h *handler) deploymentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(instances, func(i, j int) bool { return instances[i].InstanceId < instances[j].InstanceId })
 	p := page(r, "Deployment "+id, "apps")
-	if d.Status == codedeploy.DeploymentInProgress {
+	if d.Status == codedeploy.DeploymentInProgress || d.Status == codedeploy.DeploymentReady {
 		p.Refresh = 5
 	}
 	h.render(w, "deployment.html", p, map[string]any{
@@ -376,6 +377,17 @@ func (h *handler) stopDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"/groups/"+url.PathEscape(groupName)+
 		"/deployments/"+url.PathEscape(id)+"?success=Deployment+stopped", http.StatusSeeOther)
+}
+
+// approveDeployment continues a deployment waiting for approval (Ready).
+func (h *handler) approveDeployment(w http.ResponseWriter, r *http.Request) {
+	appName, groupName, id := r.PathValue("app"), r.PathValue("group"), r.PathValue("id")
+	page := "/apps/" + url.PathEscape(appName) + "/groups/" + url.PathEscape(groupName) + "/deployments/" + url.PathEscape(id)
+	if _, err := h.engine.ContinueDeployment(id, ""); err != nil {
+		http.Redirect(w, r, page+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, page+"?success=Deployment+approved", http.StatusSeeOther)
 }
 
 func (h *handler) configsPage(w http.ResponseWriter, r *http.Request) {

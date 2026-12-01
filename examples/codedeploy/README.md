@@ -16,8 +16,9 @@ Ready-to-use examples for running OpenCodeDeploy in various environments.
 
 ## Calling the API
 
-OpenCodeDeploy speaks AWS JSON 1.1 signed with SigV4 (signing name `codedeploy`,
-`X-Amz-Target: OpenCodeDeploy.<Action>`). [commands/quick-start.sh](commands/quick-start.sh) sends a signed
+OpenCodeDeploy speaks AWS JSON 1.1 (`X-Amz-Target: OpenCodeDeploy.<Action>` or
+`CodeDeploy_20141006.<Action>`) and Smithy RPCv2 CBOR, signed with SigV4 (signing name
+`codedeploy`), so the AWS CLI and SDKs work with `AWS_ENDPOINT_URL`. [commands/quick-start.sh](commands/quick-start.sh) sends a signed
 request with `curl --aws-sigv4`, using the credential seeded by the local `config.yaml`:
 
 ```bash

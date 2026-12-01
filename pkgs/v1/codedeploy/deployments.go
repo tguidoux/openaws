@@ -3,9 +3,29 @@ package codedeploy
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
+)
+
+// Deployment group tags that change how OpenCodeDeploy runs deployments
+// (there is no CodeDeploy agent: tags select the lifecycle mode).
+const (
+	// TagLifecycleMode set to LifecycleExternal makes lifecycle events wait
+	// for PutLifecycleEventHookExecutionStatus instead of being simulated.
+	TagLifecycleMode = "openaws:lifecycle"
+	// LifecycleExternal is the TagLifecycleMode value for external hooks.
+	LifecycleExternal = "external"
+	// TagHookTimeout is the per-event timeout in seconds of external hooks
+	// (default DefaultHookTimeout). An event still in progress after it fails.
+	TagHookTimeout = "openaws:hook-timeout-seconds"
+	// DefaultHookTimeout is the default external hook timeout (the AWS
+	// CodeDeploy agent default).
+	DefaultHookTimeout = time.Hour
+	// maxReadyWaitMinutes is the longest deploymentReadyOption wait (AWS limit).
+	maxReadyWaitMinutes = 2880
 )
 
 // deploymentRecord is the stored deployment plus its per-instance state.
@@ -13,6 +33,29 @@ type deploymentRecord struct {
 	Deployment
 	// Instances is the per-instance lifecycle state of the deployment.
 	Instances []InstanceSummary `json:"instances"`
+	// ExternalHooks means lifecycle events advance only through
+	// PutLifecycleEventHookExecutionStatus (TagLifecycleMode).
+	ExternalHooks bool `json:"externalHooks,omitempty"`
+	// HookTimeoutSeconds fails an external event still running after it.
+	HookTimeoutSeconds int `json:"hookTimeoutSeconds,omitempty"`
+	// ReadyUntil stops a Ready deployment not continued by then (nil: wait
+	// forever).
+	ReadyUntil *Time `json:"readyUntil,omitempty"`
+}
+
+// HookExecutionID is the lifecycleEventHookExecutionId of an instance's
+// lifecycle event: "<instanceId>/<lifecycleEventName>".
+func HookExecutionID(instanceID, eventName string) string {
+	return instanceID + "/" + eventName
+}
+
+// parseHookExecutionID splits a lifecycleEventHookExecutionId.
+func parseHookExecutionID(id string) (instanceID, eventName string, ok bool) {
+	i := strings.LastIndex(id, "/")
+	if i <= 0 || i == len(id)-1 {
+		return "", "", false
+	}
+	return id[:i], id[i+1:], true
 }
 
 // DeploymentInput are the parameters of CreateDeployment.
@@ -36,10 +79,11 @@ var lifecycleEvents = []string{
 	EventAfterInstall, EventApplicationStart, EventValidateService,
 }
 
-// CreateDeployment deploys a revision to a deployment group. The deployment
-// starts immediately: each selected instance gets the full lifecycle event
-// list, and the deployment progresses with the deployment configuration's
-// minimum healthy hosts (the ticker advances it).
+// CreateDeployment deploys a revision to a deployment group. Each selected
+// instance gets the full lifecycle event list, and the deployment progresses
+// with the deployment configuration's minimum healthy hosts. When the group's
+// deploymentReadyOption is STOP_DEPLOYMENT the deployment waits in Ready
+// until ContinueDeployment (approval); otherwise it starts immediately.
 func (e *Engine) CreateDeployment(in DeploymentInput) (*Deployment, error) {
 	e.deployMu.Lock()
 	defer e.deployMu.Unlock()
@@ -53,50 +97,121 @@ func (e *Engine) CreateDeployment(in DeploymentInput) (*Deployment, error) {
 		if err != nil {
 			return err
 		}
-		configName := in.DeploymentConfigName
-		if configName == "" {
-			configName = group.DeploymentConfigName
-		}
-		if configName == "" {
-			configName = ConfigAllAtOnce
-		}
-		cfg, err := e.resolveConfig(tx, configName)
+		rec, err := e.newDeploymentRecord(tx, group, in, CreatorUser, now)
 		if err != nil {
 			return err
 		}
-		instances := e.groupInstances(tx, group)
-		rec := deploymentRecord{Instances: []InstanceSummary{}}
-		d := &rec.Deployment
-		d.DeploymentId = newID("d-")
-		d.ApplicationName = in.ApplicationName
-		d.DeploymentGroupName = in.DeploymentGroupName
-		d.DeploymentConfigName = configName
-		d.DeploymentCreator = "User"
-		d.DeploymentType = "IN_PLACE"
-		d.Revision = in.Revision
-		d.Status = DeploymentInProgress
-		d.CreateTime = NewTime(now)
-		d.StartTime = NewTime(now)
-		d.Description = deref(in.Description)
-		d.IgnoreApplicationStopFailures = in.IgnoreApplicationStopFailures
-		d.FileExistsBehavior = in.FileExistsBehavior
-		d.AutoRollbackConfiguration = in.AutoRollbackConfiguration
-		d.UpdateOutdatedInstancesOnly = in.UpdateOutdatedInstancesOnly
-		d.TargetInstances = in.TargetInstances
-		d.DeploymentStyle = &DeploymentStyle{DeploymentType: "IN_PLACE", DeploymentOption: "WITHOUT_TRAFFIC_CONTROL"}
-		for _, inst := range instances {
-			rec.Instances = append(rec.Instances, InstanceSummary{
-				DeploymentId:    d.DeploymentId,
-				InstanceId:      inst.InstanceId,
-				Status:          InstancePending,
-				LastUpdatedAt:   NewTime(now),
-				LifecycleEvents: pendingEvents(now),
-			})
+		out = &rec.Deployment
+		return kv.PutJSON(tx, bucketDeployments, rec.DeploymentId, rec)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// newDeploymentRecord builds a deployment of group. User deployments honor
+// the group's approval gate; rollbacks start immediately.
+func (e *Engine) newDeploymentRecord(tx kv.Tx, group *DeploymentGroup, in DeploymentInput, creator string, now time.Time) (*deploymentRecord, error) {
+	configName := in.DeploymentConfigName
+	if configName == "" {
+		configName = group.DeploymentConfigName
+	}
+	if configName == "" {
+		configName = ConfigAllAtOnce
+	}
+	cfg, err := e.resolveConfig(tx, configName)
+	if err != nil {
+		return nil, err
+	}
+	rec := &deploymentRecord{Instances: []InstanceSummary{}}
+	d := &rec.Deployment
+	d.DeploymentId = newID("d-")
+	d.ApplicationName = group.ApplicationName
+	d.DeploymentGroupName = group.DeploymentGroupName
+	d.DeploymentConfigName = configName
+	d.Creator = creator
+	d.DeploymentType = "IN_PLACE"
+	d.Revision = in.Revision
+	d.CreateTime = NewTime(now)
+	d.Description = deref(in.Description)
+	d.IgnoreApplicationStopFailures = in.IgnoreApplicationStopFailures
+	d.FileExistsBehavior = in.FileExistsBehavior
+	d.AutoRollbackConfiguration = in.AutoRollbackConfiguration
+	if d.AutoRollbackConfiguration == nil {
+		d.AutoRollbackConfiguration = group.AutoRollbackConfiguration
+	}
+	d.UpdateOutdatedInstancesOnly = in.UpdateOutdatedInstancesOnly
+	d.TargetInstances = in.TargetInstances
+	d.DeploymentStyle = &DeploymentStyle{DeploymentType: "IN_PLACE", DeploymentOption: "WITHOUT_TRAFFIC_CONTROL"}
+
+	tags := map[string]string{}
+	if err := kv.GetJSON(tx, bucketTags, e.GroupArn(group.ApplicationName, group.DeploymentGroupName), &tags); err != nil && err != kv.ErrNotFound {
+		return nil, err
+	}
+	rec.ExternalHooks = tags[TagLifecycleMode] == LifecycleExternal
+	rec.HookTimeoutSeconds = int(DefaultHookTimeout.Seconds())
+	if v, err := strconv.Atoi(tags[TagHookTimeout]); err == nil && v > 0 {
+		rec.HookTimeoutSeconds = v
+	}
+
+	for _, inst := range e.groupInstances(tx, group) {
+		rec.Instances = append(rec.Instances, InstanceSummary{
+			DeploymentId:    d.DeploymentId,
+			InstanceId:      inst.InstanceId,
+			Status:          InstancePending,
+			LastUpdatedAt:   NewTime(now),
+			LifecycleEvents: pendingEvents(now),
+		})
+	}
+
+	var ready *DeploymentReadyOption
+	if group.BlueGreenDeploymentConfiguration != nil {
+		ready = group.BlueGreenDeploymentConfiguration.DeploymentReadyOption
+	}
+	if creator == CreatorUser && ready.gated() {
+		d.Status = DeploymentReady
+		d.StatusReason = "Waiting for approval (ContinueDeployment)"
+		if ready.WaitTimeInMinutes > 0 {
+			rec.ReadyUntil = NewTime(now.Add(time.Duration(ready.WaitTimeInMinutes) * time.Minute))
 		}
-		// Seed the deployment with the configuration's batch size.
+		return rec, nil
+	}
+	d.Status = DeploymentInProgress
+	d.StartTime = NewTime(now)
+	e.startBatches(tx, rec, cfg, now)
+	return rec, nil
+}
+
+// ContinueDeployment approves a deployment waiting in Ready
+// (deploymentWaitType READY_WAIT, the default): it starts its first batch.
+func (e *Engine) ContinueDeployment(deploymentID, waitType string) (*Deployment, error) {
+	if waitType != "" && waitType != "READY_WAIT" {
+		return nil, badRequest("Unsupported deploymentWaitType %s: OpenCodeDeploy only waits with READY_WAIT", waitType)
+	}
+	e.deployMu.Lock()
+	defer e.deployMu.Unlock()
+	var out *Deployment
+	err := e.store.Update(func(tx kv.Tx) error {
+		var rec deploymentRecord
+		if err := getDeployment(tx, deploymentID, &rec); err != nil {
+			return err
+		}
+		if rec.Status != DeploymentReady {
+			return &Error{Code: CodeNotReady, Message: fmt.Sprintf("Deployment %s is not in a ready state (%s)", deploymentID, rec.Status)}
+		}
+		cfg, err := e.resolveConfig(tx, rec.DeploymentConfigName)
+		if err != nil {
+			return err
+		}
+		now := e.now()
+		rec.Status = DeploymentInProgress
+		rec.StatusReason = ""
+		rec.StartTime = NewTime(now)
+		rec.ReadyUntil = nil
 		e.startBatches(tx, &rec, cfg, now)
 		out = &rec.Deployment
-		return kv.PutJSON(tx, bucketDeployments, d.DeploymentId, rec)
+		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
 	})
 	if err != nil {
 		return nil, err
@@ -254,7 +369,9 @@ func (e *Engine) ListDeploymentInstances(deploymentID string) ([]InstanceSummary
 
 // PutLifecycleEvent records a lifecycle event reported for an instance of a
 // deployment (success or failure with a reason). A failed event fails the
-// instance and the deployment.
+// instance and the deployment. For external-hook deployments only the event
+// in progress can be reported, and the deployment finishes as soon as its
+// last event is reported.
 func (e *Engine) PutLifecycleEvent(deploymentID, instanceID, eventName, status, reason string) (*InstanceSummary, error) {
 	e.deployMu.Lock()
 	defer e.deployMu.Unlock()
@@ -264,50 +381,61 @@ func (e *Engine) PutLifecycleEvent(deploymentID, instanceID, eventName, status, 
 		if err := getDeployment(tx, deploymentID, &rec); err != nil {
 			return err
 		}
+		if rec.Status != DeploymentInProgress {
+			return &Error{Code: CodeAlreadyCompleted, Message: fmt.Sprintf("Deployment %s is not in progress (%s)", deploymentID, rec.Status)}
+		}
 		now := e.now()
+		var inst *InstanceSummary
 		for i := range rec.Instances {
-			inst := &rec.Instances[i]
-			if inst.InstanceId != instanceID {
-				continue
-			}
-			for j := range inst.LifecycleEvents {
-				ev := &inst.LifecycleEvents[j]
-				if ev.LifecycleEventName != eventName {
-					continue
-				}
-				switch status {
-				case EventSucceeded:
-					ev.Status = EventSucceeded
-					ev.EndTime = NewTime(now)
-					if ev.StartTime != nil {
-						ev.Duration = int(now.Sub(ev.StartTime.Time).Milliseconds())
-					}
-					// Start the next pending event, or finish the instance.
-					if j+1 < len(inst.LifecycleEvents) {
-						next := &inst.LifecycleEvents[j+1]
-						next.Status = EventInProgress
-						next.StartTime = NewTime(now)
-					} else {
-						inst.Status = InstanceSucceeded
-					}
-				case EventFailed:
-					ev.Status = EventFailed
-					ev.EndTime = NewTime(now)
-					ev.StatusReason = reason
-					inst.Status = InstanceFailed
-					inst.StatusReason = fmt.Sprintf("Lifecycle event %s failed: %s", eventName, reason)
-					failDeployment(&rec, now, inst.StatusReason)
-				default:
-					return badRequest("Invalid lifecycle event status %s", status)
-				}
-				inst.LastUpdatedAt = NewTime(now)
+			if rec.Instances[i].InstanceId == instanceID {
+				inst = &rec.Instances[i]
 				break
 			}
-			out = inst
+		}
+		if inst == nil {
+			return notFound(CodeInstanceNotFound, "Instance %s not part of deployment %s", instanceID, deploymentID)
+		}
+		found := false
+		for j := range inst.LifecycleEvents {
+			ev := &inst.LifecycleEvents[j]
+			if ev.LifecycleEventName != eventName {
+				continue
+			}
+			found = true
+			if rec.ExternalHooks && ev.Status != EventInProgress {
+				return badRequest("Lifecycle event %s of instance %s is %s, not InProgress", eventName, instanceID, ev.Status)
+			}
+			switch status {
+			case EventSucceeded:
+				ev.Status = EventSucceeded
+				ev.EndTime = NewTime(now)
+				if ev.StartTime != nil {
+					ev.Duration = int(now.Sub(ev.StartTime.Time).Milliseconds())
+				}
+				// Start the next pending event, or finish the instance.
+				if j+1 < len(inst.LifecycleEvents) {
+					next := &inst.LifecycleEvents[j+1]
+					next.Status = EventInProgress
+					next.StartTime = NewTime(now)
+				} else {
+					inst.Status = InstanceSucceeded
+				}
+			case EventFailed:
+				failEvent(inst, ev, now, reason)
+			default:
+				return badRequest("Invalid lifecycle event status %s", status)
+			}
+			inst.LastUpdatedAt = NewTime(now)
 			break
 		}
-		if out == nil {
-			return notFound(CodeInstanceNotFound, "Instance %s not part of deployment %s", instanceID, deploymentID)
+		if !found {
+			return badRequest("Unknown lifecycle event %s", eventName)
+		}
+		out = inst
+		if inst.Status == InstanceFailed {
+			e.failDeployment(tx, &rec, now, inst.StatusReason)
+		} else if rec.ExternalHooks {
+			e.advanceDeployment(tx, &rec, now)
 		}
 		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
 	})
@@ -317,8 +445,34 @@ func (e *Engine) PutLifecycleEvent(deploymentID, instanceID, eventName, status, 
 	return out, nil
 }
 
-// failDeployment marks a deployment failed.
-func failDeployment(rec *deploymentRecord, now time.Time, reason string) {
+// PutLifecycleEventHookExecution is PutLifecycleEvent addressed by a
+// lifecycleEventHookExecutionId ("<instanceId>/<lifecycleEventName>").
+func (e *Engine) PutLifecycleEventHookExecution(deploymentID, hookExecutionID, status, reason string) (*InstanceSummary, error) {
+	instanceID, eventName, ok := parseHookExecutionID(hookExecutionID)
+	if !ok {
+		return nil, &Error{Code: CodeInvalidHookExecutionID,
+			Message: fmt.Sprintf("Invalid lifecycleEventHookExecutionId %q: expected <targetId>/<lifecycleEventName>", hookExecutionID)}
+	}
+	return e.PutLifecycleEvent(deploymentID, instanceID, eventName, status, reason)
+}
+
+// failEvent fails a lifecycle event and its instance.
+func failEvent(inst *InstanceSummary, ev *LifecycleEvent, now time.Time, reason string) {
+	ev.Status = EventFailed
+	ev.EndTime = NewTime(now)
+	if ev.StartTime != nil {
+		ev.Duration = int(now.Sub(ev.StartTime.Time).Milliseconds())
+	}
+	ev.StatusReason = reason
+	inst.Status = InstanceFailed
+	inst.StatusReason = fmt.Sprintf("Lifecycle event %s failed: %s", ev.LifecycleEventName, reason)
+	inst.LastUpdatedAt = NewTime(now)
+}
+
+// failDeployment marks a deployment failed, fails its unfinished instances
+// and, when its auto-rollback configuration has DEPLOYMENT_FAILURE, starts a
+// rollback deployment.
+func (e *Engine) failDeployment(tx kv.Tx, rec *deploymentRecord, now time.Time, reason string) {
 	d := &rec.Deployment
 	if d.Status == DeploymentSucceeded || d.Status == DeploymentFailed || d.Status == DeploymentStopped {
 		return
@@ -326,9 +480,85 @@ func failDeployment(rec *deploymentRecord, now time.Time, reason string) {
 	d.Status = DeploymentFailed
 	d.CompleteTime = NewTime(now)
 	d.ErrorInformation = &ErrorInformation{Code: "ScriptFailed", Message: reason}
+	for i := range rec.Instances {
+		inst := &rec.Instances[i]
+		if inst.Status == InstancePending || inst.Status == InstanceRunning {
+			inst.Status = InstanceFailed
+			inst.StatusReason = "Deployment failed"
+			inst.LastUpdatedAt = NewTime(now)
+		}
+	}
+	if d.AutoRollbackConfiguration.triggers(RollbackOnFailure) {
+		e.rollback(tx, rec, now)
+	}
 }
 
-// StopDeployment stops an in-progress deployment.
+// rollback starts a deployment of the group's last successful revision and
+// links it to rec through rollbackInfo. Rollback deployments never roll back
+// themselves.
+func (e *Engine) rollback(tx kv.Tx, rec *deploymentRecord, now time.Time) {
+	d := &rec.Deployment
+	if d.Creator == CreatorRollback {
+		return
+	}
+	info := &RollbackInfo{}
+	d.RollbackInfo = info
+	previous, err := e.lastSuccessfulRevision(tx, d.ApplicationName, d.DeploymentGroupName, d.DeploymentId)
+	if err != nil || previous == nil {
+		info.RollbackMessage = "No previous successful revision to roll back to"
+		return
+	}
+	group, err := e.resolveGroup(tx, d.ApplicationName, d.DeploymentGroupName)
+	if err != nil {
+		info.RollbackMessage = "Rollback failed: " + err.Error()
+		return
+	}
+	rb, err := e.newDeploymentRecord(tx, group, DeploymentInput{
+		Revision:             previous,
+		DeploymentConfigName: d.DeploymentConfigName,
+		Description:          strPtr("Automatic rollback of " + d.DeploymentId),
+	}, CreatorRollback, now)
+	if err == nil {
+		rb.RollbackInfo = &RollbackInfo{RollbackTriggeringDeploymentId: d.DeploymentId}
+		err = kv.PutJSON(tx, bucketDeployments, rb.DeploymentId, rb)
+	}
+	if err != nil {
+		info.RollbackMessage = "Rollback failed: " + err.Error()
+		return
+	}
+	info.RollbackDeploymentId = rb.DeploymentId
+	info.RollbackMessage = "Automatic rollback to the last successful revision started"
+}
+
+// lastSuccessfulRevision returns the revision of the group's most recent
+// succeeded deployment other than exclude, or nil.
+func (e *Engine) lastSuccessfulRevision(r kv.Reader, appName, groupName, exclude string) (*Revision, error) {
+	records, err := kv.ListJSON[deploymentRecord](r, bucketDeployments, "")
+	if err != nil {
+		return nil, err
+	}
+	var best *Deployment
+	for i := range records {
+		d := &records[i].Deployment
+		if d.ApplicationName != appName || d.DeploymentGroupName != groupName ||
+			d.DeploymentId == exclude || d.Status != DeploymentSucceeded || d.CompleteTime == nil {
+			continue
+		}
+		if best == nil || d.CompleteTime.After(best.CompleteTime.Time) {
+			best = d
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	return best.Revision, nil
+}
+
+func strPtr(s string) *string { return &s }
+
+// StopDeployment stops a Ready (rejected) or in-progress deployment. An
+// in-progress deployment whose auto-rollback configuration has
+// DEPLOYMENT_STOP_ON_REQUEST rolls back.
 func (e *Engine) StopDeployment(deploymentID string) (*Deployment, error) {
 	e.deployMu.Lock()
 	defer e.deployMu.Unlock()
@@ -338,19 +568,16 @@ func (e *Engine) StopDeployment(deploymentID string) (*Deployment, error) {
 		if err := getDeployment(tx, deploymentID, &rec); err != nil {
 			return err
 		}
-		if rec.Status != DeploymentInProgress && rec.Status != DeploymentQueued && rec.Status != DeploymentReady {
-			return badRequest("Deployment %s is not in progress", deploymentID)
+		wasRunning := rec.Status == DeploymentInProgress
+		reason := "Deployment stopped by user"
+		if rec.Status == DeploymentReady {
+			reason = "Deployment rejected: stopped before approval"
 		}
-		now := e.now()
-		rec.Status = DeploymentStopped
-		rec.CompleteTime = NewTime(now)
-		rec.StatusReason = "Deployment stopped by user"
-		for i := range rec.Instances {
-			if rec.Instances[i].Status == InstancePending || rec.Instances[i].Status == InstanceRunning {
-				rec.Instances[i].Status = InstanceFailed
-				rec.Instances[i].StatusReason = "Deployment stopped"
-				rec.Instances[i].LastUpdatedAt = NewTime(now)
-			}
+		if err := stopDeployment(&rec, e.now(), reason); err != nil {
+			return err
+		}
+		if wasRunning && rec.AutoRollbackConfiguration.triggers(RollbackOnStopOnRequest) {
+			e.rollback(tx, &rec, e.now())
 		}
 		out = &rec.Deployment
 		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
@@ -359,6 +586,26 @@ func (e *Engine) StopDeployment(deploymentID string) (*Deployment, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// stopDeployment marks a deployment stopped and fails its unfinished
+// instances.
+func stopDeployment(rec *deploymentRecord, now time.Time, reason string) error {
+	if rec.Status != DeploymentInProgress && rec.Status != DeploymentQueued && rec.Status != DeploymentReady {
+		return badRequest("Deployment %s is not in progress", rec.DeploymentId)
+	}
+	rec.Status = DeploymentStopped
+	rec.CompleteTime = NewTime(now)
+	rec.StatusReason = reason
+	rec.ReadyUntil = nil
+	for i := range rec.Instances {
+		if rec.Instances[i].Status == InstancePending || rec.Instances[i].Status == InstanceRunning {
+			rec.Instances[i].Status = InstanceFailed
+			rec.Instances[i].StatusReason = "Deployment stopped"
+			rec.Instances[i].LastUpdatedAt = NewTime(now)
+		}
+	}
+	return nil
 }
 
 // BatchDeployInstance moves the next batch of instances of a deployment to
@@ -384,10 +631,11 @@ func (e *Engine) BatchDeployInstance(deploymentID, instanceID string) error {
 	})
 }
 
-// Tick advances every in-progress deployment to the current time: instances
-// complete their lifecycle events (each event takes one tick), new batches
-// start, and deployments finish when every instance is terminal. The server
-// calls it periodically.
+// Tick advances every in-progress deployment to the current time: simulated
+// instances complete their lifecycle events (each event takes one tick),
+// external-hook events that ran past their timeout fail, new batches start,
+// and deployments finish when every instance is terminal. Ready deployments
+// past their approval wait are stopped. The server calls it periodically.
 func (e *Engine) Tick() error {
 	e.deployMu.Lock()
 	defer e.deployMu.Unlock()
@@ -398,10 +646,20 @@ func (e *Engine) Tick() error {
 		}
 		now := e.now()
 		for _, rec := range records {
-			if rec.Status != DeploymentInProgress {
-				continue
+			changed := false
+			switch rec.Status {
+			case DeploymentReady:
+				if rec.ReadyUntil != nil && !now.Before(rec.ReadyUntil.Time) {
+					changed = stopDeployment(&rec, now, "Approval wait timed out") == nil
+				}
+			case DeploymentInProgress:
+				if rec.ExternalHooks {
+					changed = e.expireHooks(tx, &rec, now)
+				}
+				if rec.Status == DeploymentInProgress && e.advanceDeployment(tx, &rec, now) {
+					changed = true
+				}
 			}
-			changed := e.advanceDeployment(tx, &rec, now)
 			if changed {
 				if err := kv.PutJSON(tx, bucketDeployments, rec.DeploymentId, rec); err != nil {
 					return err
@@ -412,10 +670,35 @@ func (e *Engine) Tick() error {
 	})
 }
 
+// expireHooks fails the external lifecycle events running longer than the
+// deployment's hook timeout, and the deployment with them.
+func (e *Engine) expireHooks(tx kv.Tx, rec *deploymentRecord, now time.Time) bool {
+	timeout := time.Duration(rec.HookTimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = DefaultHookTimeout
+	}
+	for i := range rec.Instances {
+		inst := &rec.Instances[i]
+		if inst.Status != InstanceRunning {
+			continue
+		}
+		for j := range inst.LifecycleEvents {
+			ev := &inst.LifecycleEvents[j]
+			if ev.Status == EventInProgress && ev.StartTime != nil && now.Sub(ev.StartTime.Time) >= timeout {
+				failEvent(inst, ev, now, fmt.Sprintf("no status reported within %s", timeout))
+				e.failDeployment(tx, rec, now, inst.StatusReason)
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // advanceDeployment moves a deployment forward to now and returns true when
-// anything changed. Each running instance completes its current lifecycle
-// event; when a batch is done the next batch starts, respecting the
-// deployment configuration's minimum healthy hosts.
+// anything changed. Each running simulated instance completes its current
+// lifecycle event (external-hook instances wait for their reports); when a
+// batch is done the next batch starts, respecting the deployment
+// configuration's minimum healthy hosts.
 func (e *Engine) advanceDeployment(tx kv.Tx, rec *deploymentRecord, now time.Time) bool {
 	changed := false
 	done := 0
@@ -426,6 +709,9 @@ func (e *Engine) advanceDeployment(tx kv.Tx, rec *deploymentRecord, now time.Tim
 			done++
 			continue
 		case InstanceRunning:
+			if rec.ExternalHooks {
+				continue
+			}
 			// Complete the in-progress event.
 			for j := range inst.LifecycleEvents {
 				ev := &inst.LifecycleEvents[j]
@@ -477,7 +763,6 @@ func (e *Engine) advanceDeployment(tx kv.Tx, rec *deploymentRecord, now time.Tim
 	}
 	// Finish the deployment when every instance is terminal.
 	if done == len(rec.Instances) {
-		d := &rec.Deployment
 		failed := 0
 		for i := range rec.Instances {
 			if rec.Instances[i].Status == InstanceFailed {
@@ -485,13 +770,11 @@ func (e *Engine) advanceDeployment(tx kv.Tx, rec *deploymentRecord, now time.Tim
 			}
 		}
 		if failed > 0 {
-			d.Status = DeploymentFailed
-			d.ErrorInformation = &ErrorInformation{Code: "ScriptFailed",
-				Message: fmt.Sprintf("%d of %d instances failed", failed, len(rec.Instances))}
+			e.failDeployment(tx, rec, now, fmt.Sprintf("%d of %d instances failed", failed, len(rec.Instances)))
 		} else {
-			d.Status = DeploymentSucceeded
+			rec.Status = DeploymentSucceeded
+			rec.CompleteTime = NewTime(now)
 		}
-		d.CompleteTime = NewTime(now)
 		changed = true
 	}
 	return changed

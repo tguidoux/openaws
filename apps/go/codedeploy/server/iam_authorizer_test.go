@@ -54,6 +54,16 @@ func TestCodedeployResourceMapper(t *testing.T) {
 	require.NotEmpty(t, target.Resources)
 	assert.Equal(t, map[string]string{"team": "web"}, target.Resources[0].Tags)
 
+	// The AWS SDK target prefix maps to the same action.
+	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"applicationName":"shop"}`))
+	r.Header.Set("X-Amz-Target", "CodeDeploy_20141006.GetApplication")
+	target, err = mapper(r, []byte(`{"applicationName":"shop"}`))
+	require.NoError(t, err)
+	require.NotNil(t, target)
+	assert.Equal(t, "GetApplication", target.Action)
+	require.Len(t, target.Resources, 1)
+	assert.Equal(t, appARN, target.Resources[0].ARN)
+
 	// Requests without the target header are not API calls.
 	target, err = mapper(httptest.NewRequest(http.MethodGet, "/nope", nil), nil)
 	require.NoError(t, err)

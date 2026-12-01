@@ -30,7 +30,7 @@ apps/go/codedeploy/
     ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
     ├── iam_authorizer.go   # OpenIAM mapper: codedeploy:<Action> + application/group/config ARNs
     ├── storage.go          # Shared kv + credential stores (memory/sqlite/badger/postgres)
-    ├── handlers/           # AWS JSON 1.1 action dispatch (handlers.go + actions.go)
+    ├── handlers/           # Action dispatch (handlers.go + actions.go), AWS JSON 1.1 + RPCv2 CBOR (protocol.go)
     │   └── tests/          # Handler wire tests
     └── ui/                 # Web UI: applications, groups, deployments, configs pages
         └── tests/
@@ -70,7 +70,11 @@ examples/codedeploy/         # Compose, Kubernetes and quick-start examples
   `InstanceSummary` state with the full lifecycle event list. The engine's `Tick` (driven by
   `codedeploy.deploymentTickSeconds`) completes one event per instance per tick, starts the next
   batch respecting minimum healthy hosts, and finishes the deployment when every instance is
-  terminal.
+  terminal. Groups tagged `openaws:lifecycle=external` are never simulated: events advance only
+  through `PutLifecycleEvent` and `Tick` fails those running past `openaws:hook-timeout-seconds`.
+  A group `deploymentReadyOption` of `STOP_DEPLOYMENT` creates deployments in `Ready` until
+  `ContinueDeployment`; `Tick` stops them after `waitTimeInMinutes`. `failDeployment` starts the
+  auto-rollback deployment (last successful revision) when `autoRollbackConfiguration` asks for it.
 - **Instance** (`codedeploy.instances`): registered instances matched by group tag filters; a
   group with no match deploys to a single simulated instance.
 - **Revision** (`codedeploy.revisions`): S3 / GitHub / String / AppSpecContent locations keyed

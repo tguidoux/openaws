@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/tguidoux/openaws/apps/go/codedeploy/server/handlers"
 	"github.com/tguidoux/openaws/pkgs/v1/codedeploy"
@@ -15,16 +16,33 @@ import (
 // (ListApplications, CreateDeploymentConfig) are authorized on "*".
 func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 	return func(r *http.Request, body []byte) (*iamauth.Target, error) {
-		p := iamauth.ParseParams(r, body, handlers.TargetPrefix)
+		protocol, action := handlers.DetectRequest(r)
+		if action == "" {
+			return nil, nil
+		}
+		jsonBody, err := handlers.ToJSON(protocol, body)
+		if err != nil {
+			// The handler reports the malformed request.
+			return nil, nil
+		}
+		// ParseParams reads the action from X-Amz-Target: give RPCv2
+		// requests one so both protocols map the same way.
+		jr := r.Clone(r.Context())
+		jr.Header.Set(handlers.TargetHeader, handlers.TargetPrefix+action)
+		p := iamauth.ParseParams(jr, jsonBody, handlers.TargetPrefix)
 		if p.Action == "" {
 			return nil, nil
 		}
-		t := &iamauth.Target{Action: p.Action, Context: iamauth.RequestTags(p.StringMap("Tags"))}
-		app := p.String("ApplicationName")
-		group := p.String("DeploymentGroupName")
-		config := p.String("DeploymentConfigName")
-		deploymentID := p.String("DeploymentId")
-		arn := p.String("ResourceArn")
+		tags := p.StringMap("Tags")
+		if len(tags) == 0 {
+			tags = p.StringMap("tags")
+		}
+		t := &iamauth.Target{Action: p.Action, Context: iamauth.RequestTags(tags)}
+		app := param(p, "ApplicationName")
+		group := param(p, "DeploymentGroupName")
+		config := param(p, "DeploymentConfigName")
+		deploymentID := param(p, "DeploymentId")
+		arn := param(p, "ResourceArn")
 
 		var arns []string
 		switch {
@@ -52,4 +70,13 @@ func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 		}
 		return t, nil
 	}
+}
+
+// param returns a request member by its PascalCase name or the camelCase name
+// the AWS SDKs send (applicationName, deploymentId, ...).
+func param(p *iamauth.Params, name string) string {
+	if v := p.String(name); v != "" {
+		return v
+	}
+	return p.String(strings.ToLower(name[:1]) + name[1:])
 }

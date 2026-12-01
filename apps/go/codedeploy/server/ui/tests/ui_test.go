@@ -19,11 +19,53 @@ import (
 
 func newUIServer(t *testing.T) *ui.Server {
 	t.Helper()
+	srv, _ := newUIServerWithEngine(t)
+	return srv
+}
+
+func newUIServerWithEngine(t *testing.T) (*ui.Server, *codedeploy.Engine) {
+	t.Helper()
 	engine, err := codedeploy.New(memory.New(), codedeploy.Options{Region: "us-east-1", AccountID: "123456789012"})
 	require.NoError(t, err)
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
 	return openUI(ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9390",
-		"us-east-1", "123456789012", true, log))
+		"us-east-1", "123456789012", true, log)), engine
+}
+
+func TestApproveDeployment(t *testing.T) {
+	srv, engine := newUIServerWithEngine(t)
+	_, err := engine.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = engine.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		BlueGreenDeploymentConfiguration: &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: codedeploy.ReadyActionStop},
+		},
+	})
+	require.NoError(t, err)
+	d, err := engine.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: "sha=abc"}},
+	})
+	require.NoError(t, err)
+	path := "/apps/shop/groups/prod/deployments/" + d.DeploymentId
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Waiting for approval")
+	assert.Contains(t, rec.Body.String(), "sha=abc")
+
+	req := httptest.NewRequest(http.MethodPost, path+"/approve", nil)
+	req.Header.Set("Origin", "http://"+req.Host)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "success=")
+
+	got, err := engine.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, got.Status)
 }
 
 func TestPagesRender(t *testing.T) {

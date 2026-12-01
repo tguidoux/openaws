@@ -40,7 +40,7 @@ func (h *Handler) createApplication(_ context.Context, body json.RawMessage) (an
 	var in struct {
 		ApplicationName string
 		Description     *string
-		Tags            map[string]string
+		Tags            codedeploy.Tags
 	}
 	if apiErr := decode(body, &in); apiErr != nil {
 		return nil, apiErr
@@ -65,7 +65,18 @@ func (h *Handler) getApplication(_ context.Context, body json.RawMessage) (any, 
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return app, nil
+	return map[string]any{"application": applicationInfo(app)}, nil
+}
+
+// applicationInfo is the AWS ApplicationInfo shape of an application.
+func applicationInfo(app *codedeploy.Application) map[string]any {
+	return map[string]any{
+		"applicationId":   app.ApplicationId,
+		"applicationName": app.ApplicationName,
+		"createTime":      app.CreatedAt,
+		"linkedToGitHub":  app.LinkedToGitHub,
+		"computePlatform": "Server",
+	}
 }
 
 func (h *Handler) updateApplication(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -98,7 +109,11 @@ func (h *Handler) listApplications(_ context.Context, _ json.RawMessage) (any, *
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"applications": apps}, nil
+	names := make([]string, 0, len(apps))
+	for _, a := range apps {
+		names = append(names, a.ApplicationName)
+	}
+	return map[string]any{"applications": names}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +144,7 @@ func (h *Handler) getDeploymentGroup(_ context.Context, body json.RawMessage) (a
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return group, nil
+	return map[string]any{"deploymentGroupInfo": group}, nil
 }
 
 func (h *Handler) updateDeploymentGroup(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -173,7 +188,11 @@ func (h *Handler) listDeploymentGroups(_ context.Context, body json.RawMessage) 
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"deploymentGroups": groups}, nil
+	names := make([]string, 0, len(groups))
+	for _, g := range groups {
+		names = append(names, g.DeploymentGroupName)
+	}
+	return map[string]any{"applicationName": in.ApplicationName, "deploymentGroups": names}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +220,7 @@ func (h *Handler) getDeploymentConfig(_ context.Context, body json.RawMessage) (
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return cfg, nil
+	return map[string]any{"deploymentConfigInfo": cfg}, nil
 }
 
 func (h *Handler) deleteDeploymentConfig(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -220,7 +239,11 @@ func (h *Handler) listDeploymentConfigs(_ context.Context, _ json.RawMessage) (a
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"deploymentConfigsList": configs}, nil
+	names := make([]string, 0, len(configs))
+	for _, c := range configs {
+		names = append(names, c.DeploymentConfigName)
+	}
+	return map[string]any{"deploymentConfigsList": names}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +271,7 @@ func (h *Handler) getDeployment(_ context.Context, body json.RawMessage) (any, *
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return d, nil
+	return map[string]any{"deploymentInfo": d}, nil
 }
 
 func (h *Handler) stopDeployment(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -260,7 +283,7 @@ func (h *Handler) stopDeployment(_ context.Context, body json.RawMessage) (any, 
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return d, nil
+	return map[string]any{"status": "Succeeded", "statusMessage": d.StatusReason}, nil
 }
 
 func (h *Handler) listDeployments(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -308,6 +331,7 @@ func (h *Handler) getDeploymentTarget(_ context.Context, body json.RawMessage) (
 		return nil, toAPIError(err)
 	}
 	return map[string]any{"deploymentTarget": map[string]any{
+		"deploymentTargetType": "InstanceTarget",
 		"instanceTarget": &codedeploy.InstanceTarget{
 			DeploymentId:    summary.DeploymentId,
 			TargetId:        summary.InstanceId,
@@ -351,21 +375,47 @@ func (h *Handler) listDeploymentInstances(_ context.Context, body json.RawMessag
 	return map[string]any{"instancesList": ids}, nil
 }
 
-func (h *Handler) putLifecycleEventHookExecutionStatus(_ context.Context, body json.RawMessage) (any, *APIError) {
+func (h *Handler) continueDeployment(_ context.Context, body json.RawMessage) (any, *APIError) {
 	var in struct {
 		DeploymentId       string
-		TargetId           string
-		LifecycleEventName string
-		Status             string
+		DeploymentWaitType string
 	}
 	if apiErr := decode(body, &in); apiErr != nil {
 		return nil, apiErr
 	}
-	summary, err := h.engine.PutLifecycleEvent(in.DeploymentId, in.TargetId, in.LifecycleEventName, in.Status, "")
+	if _, err := h.engine.ContinueDeployment(in.DeploymentId, in.DeploymentWaitType); err != nil {
+		return nil, toAPIError(err)
+	}
+	return nil, nil
+}
+
+// putLifecycleEventHookExecutionStatus records a hook result. The AWS shape
+// addresses the event with lifecycleEventHookExecutionId
+// ("<targetId>/<lifecycleEventName>", see GetDeploymentTarget); the older
+// OpenCodeDeploy shape (targetId + lifecycleEventName) is still accepted.
+func (h *Handler) putLifecycleEventHookExecutionStatus(_ context.Context, body json.RawMessage) (any, *APIError) {
+	var in struct {
+		DeploymentId                  string
+		LifecycleEventHookExecutionId string
+		TargetId                      string
+		LifecycleEventName            string
+		Status                        string
+	}
+	if apiErr := decode(body, &in); apiErr != nil {
+		return nil, apiErr
+	}
+	hookID := in.LifecycleEventHookExecutionId
+	if hookID == "" {
+		hookID = codedeploy.HookExecutionID(in.TargetId, in.LifecycleEventName)
+	}
+	summary, err := h.engine.PutLifecycleEventHookExecution(in.DeploymentId, hookID, in.Status, "")
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"lifecycleEvents": summary.LifecycleEvents}, nil
+	return map[string]any{
+		"lifecycleEventHookExecutionId": hookID,
+		"lifecycleEvents":               summary.LifecycleEvents,
+	}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +449,15 @@ func (h *Handler) getApplicationRevision(_ context.Context, body json.RawMessage
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"revision": info}, nil
+	return map[string]any{
+		"applicationName": in.ApplicationName,
+		"revision":        info.RevisionLocation,
+		"revisionInfo": map[string]any{
+			"description":   info.Description,
+			"registerTime":  info.RegisterTime,
+			"firstUsedTime": info.FirstSeenTime,
+		},
+	}, nil
 }
 
 func (h *Handler) listApplicationRevisions(_ context.Context, body json.RawMessage) (any, *APIError) {
@@ -411,7 +469,11 @@ func (h *Handler) listApplicationRevisions(_ context.Context, body json.RawMessa
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"revisions": revisions}, nil
+	locations := make([]codedeploy.RevisionLocation, 0, len(revisions))
+	for _, r := range revisions {
+		locations = append(locations, r.RevisionLocation)
+	}
+	return map[string]any{"revisions": locations}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +483,7 @@ func (h *Handler) listApplicationRevisions(_ context.Context, body json.RawMessa
 func (h *Handler) tagResource(_ context.Context, body json.RawMessage) (any, *APIError) {
 	var in struct {
 		ResourceArn string
-		Tags        map[string]string
+		Tags        codedeploy.Tags
 	}
 	if apiErr := decode(body, &in); apiErr != nil {
 		return nil, apiErr
@@ -455,5 +517,5 @@ func (h *Handler) listTagsForResource(_ context.Context, body json.RawMessage) (
 	if err != nil {
 		return nil, toAPIError(err)
 	}
-	return map[string]any{"Tags": tags}, nil
+	return map[string]any{"Tags": codedeploy.Tags(tags).List()}, nil
 }
