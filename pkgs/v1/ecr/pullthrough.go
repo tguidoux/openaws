@@ -392,6 +392,9 @@ func (e *Engine) fetchUpstreamBlobs(ctx context.Context, upstream UpstreamRegist
 		return err
 	}
 	fetch := func(digest string) error {
+		if err := validateDigest(digest); err != nil {
+			return err
+		}
 		if ok, err := e.blobs.Has(digest); err != nil {
 			return err
 		} else if ok {

@@ -78,10 +78,14 @@ func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 	return &S3{client: client, bucket: cfg.Bucket, prefix: prefix}, nil
 }
 
-// key returns the object key of a digest.
-func (s *S3) key(digest string) string {
+// key returns the object key of a digest. It fails closed on anything but a
+// well-formed digest so a caller-supplied digest can never address another key.
+func (s *S3) key(digest string) (string, error) {
+	if !ValidDigest(digest) {
+		return "", ErrInvalidDigest
+	}
 	algo, hex := SplitDigest(digest)
-	return path.Join(s.prefix, algo, hex[:2], hex[2:])
+	return path.Join(s.prefix, algo, hex[:2], hex[2:]), nil
 }
 
 // Put implements Store.
@@ -93,12 +97,16 @@ func (s *S3) Put(expected string, r io.Reader) (string, int64, error) {
 		return "", 0, err
 	}
 	digest := Digest(data)
-	if expected != "" && expected != digest {
-		return "", 0, fmt.Errorf("blob: digest mismatch: got %s, want %s", digest, expected)
+	if err := checkExpected(expected, digest); err != nil {
+		return "", 0, err
+	}
+	key, err := s.key(digest)
+	if err != nil {
+		return "", 0, err
 	}
 	_, err = s.client.PutObject(context.Background(), &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
-		Key:           aws.String(s.key(digest)),
+		Key:           aws.String(key),
 		Body:          bytes.NewReader(data),
 		ContentLength: aws.Int64(int64(len(data))),
 	})
@@ -107,8 +115,12 @@ func (s *S3) Put(expected string, r io.Reader) (string, int64, error) {
 
 // Get implements Store.
 func (s *S3) Get(digest string) (io.ReadCloser, error) {
+	key, err := s.key(digest)
+	if err != nil {
+		return nil, err
+	}
 	out, err := s.client.GetObject(context.Background(), &s3.GetObjectInput{
-		Bucket: aws.String(s.bucket), Key: aws.String(s.key(digest)),
+		Bucket: aws.String(s.bucket), Key: aws.String(key),
 	})
 	var nf *types.NoSuchKey
 	if errors.As(err, &nf) {
@@ -122,8 +134,12 @@ func (s *S3) Get(digest string) (io.ReadCloser, error) {
 
 // Has implements Store.
 func (s *S3) Has(digest string) (bool, error) {
-	_, err := s.client.HeadObject(context.Background(), &s3.HeadObjectInput{
-		Bucket: aws.String(s.bucket), Key: aws.String(s.key(digest)),
+	key, err := s.key(digest)
+	if err != nil {
+		return false, err
+	}
+	_, err = s.client.HeadObject(context.Background(), &s3.HeadObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(key),
 	})
 	var nf *types.NotFound
 	if errors.As(err, &nf) {
@@ -134,8 +150,12 @@ func (s *S3) Has(digest string) (bool, error) {
 
 // Size implements Store.
 func (s *S3) Size(digest string) (int64, error) {
+	key, err := s.key(digest)
+	if err != nil {
+		return 0, err
+	}
 	out, err := s.client.HeadObject(context.Background(), &s3.HeadObjectInput{
-		Bucket: aws.String(s.bucket), Key: aws.String(s.key(digest)),
+		Bucket: aws.String(s.bucket), Key: aws.String(key),
 	})
 	var nf *types.NotFound
 	if errors.As(err, &nf) {
@@ -149,8 +169,12 @@ func (s *S3) Size(digest string) (int64, error) {
 
 // Delete implements Store.
 func (s *S3) Delete(digest string) error {
-	_, err := s.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
-		Bucket: aws.String(s.bucket), Key: aws.String(s.key(digest)),
+	key, err := s.key(digest)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(key),
 	})
 	var nf *types.NoSuchKey
 	if errors.As(err, &nf) {

@@ -28,8 +28,8 @@ func (m *Memory) Put(expected string, r io.Reader) (string, int64, error) {
 		return "", 0, err
 	}
 	digest := Digest(data)
-	if expected != "" && expected != digest {
-		return "", 0, fmt.Errorf("blob: digest mismatch: got %s, want %s", digest, expected)
+	if err := checkExpected(expected, digest); err != nil {
+		return "", 0, err
 	}
 	m.mu.Lock()
 	m.blobs[digest] = data
@@ -39,6 +39,9 @@ func (m *Memory) Put(expected string, r io.Reader) (string, int64, error) {
 
 // Get implements Store.
 func (m *Memory) Get(digest string) (io.ReadCloser, error) {
+	if !ValidDigest(digest) {
+		return nil, ErrInvalidDigest
+	}
 	m.mu.RLock()
 	data, ok := m.blobs[digest]
 	m.mu.RUnlock()
@@ -50,6 +53,9 @@ func (m *Memory) Get(digest string) (io.ReadCloser, error) {
 
 // Has implements Store.
 func (m *Memory) Has(digest string) (bool, error) {
+	if !ValidDigest(digest) {
+		return false, ErrInvalidDigest
+	}
 	m.mu.RLock()
 	_, ok := m.blobs[digest]
 	m.mu.RUnlock()
@@ -58,6 +64,9 @@ func (m *Memory) Has(digest string) (bool, error) {
 
 // Size implements Store.
 func (m *Memory) Size(digest string) (int64, error) {
+	if !ValidDigest(digest) {
+		return 0, ErrInvalidDigest
+	}
 	m.mu.RLock()
 	data, ok := m.blobs[digest]
 	m.mu.RUnlock()
@@ -69,6 +78,9 @@ func (m *Memory) Size(digest string) (int64, error) {
 
 // Delete implements Store.
 func (m *Memory) Delete(digest string) error {
+	if !ValidDigest(digest) {
+		return ErrInvalidDigest
+	}
 	m.mu.Lock()
 	delete(m.blobs, digest)
 	m.mu.Unlock()
@@ -105,20 +117,22 @@ func NewFilesystem(dir string) (*Filesystem, error) {
 	return &Filesystem{root: dir}, nil
 }
 
-// path returns the file path of a digest.
-func (f *Filesystem) path(digest string) string {
-	algo, hex := SplitDigest(digest)
-	if len(hex) < 3 {
-		// Not a valid digest: keep it out of the sharded tree so it can
-		// never collide with real content.
-		return filepath.Join(f.root, "invalid", digest)
+// path returns the file path of a digest. It fails closed on anything but a
+// well-formed digest so a caller-supplied digest can never escape the root.
+func (f *Filesystem) path(digest string) (string, error) {
+	if !ValidDigest(digest) {
+		return "", ErrInvalidDigest
 	}
-	return filepath.Join(f.root, algo, hex[:2], hex[2:])
+	algo, hex := SplitDigest(digest)
+	return filepath.Join(f.root, algo, hex[:2], hex[2:]), nil
 }
 
 // Put implements Store. The data is streamed to a temporary file and renamed
 // into place, so readers never see a partial blob.
 func (f *Filesystem) Put(expected string, r io.Reader) (string, int64, error) {
+	if expected != "" && !ValidDigest(expected) {
+		return "", 0, ErrInvalidDigest
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	tmpDir := filepath.Join(f.root, "tmp")
@@ -139,10 +153,13 @@ func (f *Filesystem) Put(expected string, r io.Reader) (string, int64, error) {
 		return "", 0, err
 	}
 	digest := "sha256:" + hex.EncodeToString(h.Sum(nil))
-	if expected != "" && expected != digest {
-		return "", 0, fmt.Errorf("blob: digest mismatch: got %s, want %s", digest, expected)
+	if err := checkExpected(expected, digest); err != nil {
+		return "", 0, err
 	}
-	dst := f.path(digest)
+	dst, err := f.path(digest)
+	if err != nil {
+		return "", 0, err
+	}
 	if _, err := os.Stat(dst); err == nil {
 		// Already present: the content is content-addressed, so an existing
 		// blob with the same digest is the same content.
@@ -159,7 +176,11 @@ func (f *Filesystem) Put(expected string, r io.Reader) (string, int64, error) {
 
 // Get implements Store.
 func (f *Filesystem) Get(digest string) (io.ReadCloser, error) {
-	file, err := os.Open(f.path(digest))
+	p, err := f.path(digest)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(p)
 	if os.IsNotExist(err) {
 		return nil, ErrNotFound
 	}
@@ -168,7 +189,11 @@ func (f *Filesystem) Get(digest string) (io.ReadCloser, error) {
 
 // Has implements Store.
 func (f *Filesystem) Has(digest string) (bool, error) {
-	_, err := os.Stat(f.path(digest))
+	p, err := f.path(digest)
+	if err != nil {
+		return false, err
+	}
+	_, err = os.Stat(p)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -177,7 +202,11 @@ func (f *Filesystem) Has(digest string) (bool, error) {
 
 // Size implements Store.
 func (f *Filesystem) Size(digest string) (int64, error) {
-	info, err := os.Stat(f.path(digest))
+	p, err := f.path(digest)
+	if err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(p)
 	if os.IsNotExist(err) {
 		return 0, ErrNotFound
 	}
@@ -189,7 +218,11 @@ func (f *Filesystem) Size(digest string) (int64, error) {
 
 // Delete implements Store.
 func (f *Filesystem) Delete(digest string) error {
-	err := os.Remove(f.path(digest))
+	p, err := f.path(digest)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(p)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -240,14 +273,31 @@ func SplitDigest(digest string) (algo, hex string) {
 	return algo, hex
 }
 
-// ValidDigest reports whether digest is a well-formed "<algo>:<64 hex>".
+// checkExpected verifies the digest a caller expects against the digest
+// computed from the content (an empty expected digest skips the check).
+func checkExpected(expected, digest string) error {
+	if expected == "" {
+		return nil
+	}
+	if !ValidDigest(expected) {
+		return ErrInvalidDigest
+	}
+	if expected != digest {
+		return fmt.Errorf("blob: digest mismatch: got %s, want %s", digest, expected)
+	}
+	return nil
+}
+
+// ValidDigest reports whether digest is a well-formed "sha256:<64 lowercase
+// hex>", the only algorithm the stores compute.
 func ValidDigest(digest string) bool {
 	algo, hex := SplitDigest(digest)
 	if algo != "sha256" || len(hex) != 64 {
 		return false
 	}
-	for _, c := range hex {
-		if !strings.ContainsRune("0123456789abcdef", c) {
+	for i := 0; i < len(hex); i++ {
+		c := hex[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
