@@ -2,8 +2,8 @@ apiVersion: v2
 name: ecr
 description: OpenECR - a self-hosted AWS-compatible EC2 Container Registry (Docker/OCI image registry) server
 type: application
-version: "0.5.0"
-appVersion: "v0.5.0"
+version: "0.5.1"
+appVersion: "v0.5.1"
 keywords:
   - ecr
   - aws
