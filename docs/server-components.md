@@ -185,6 +185,11 @@ OpenIAM root keys and the console token. Sign-ins, failures and credential chang
 the client address. A `ui.Server` without `SetAuth` denies every request, and `tools/services:check` requires
 `SetAuth(` in every `main.go`.
 
+With OpenIAM enforced, `iamauth.UIAuth` sets `ui.Auth.IAMManaged`. The gate stores it in the request context
+(`ui.IAMManagedFromContext`): the sign-in page asks for an OpenIAM key, and the shared Credentials page
+(`CredentialsPage.IAMManaged`) explains that the service's own keys are not used, lists them as unused, and refuses
+`POST /credentials`. Services built on `NewCredentialHandler` and the shared templates need no change.
+
 ## Adding a new server
 
 1. Load the config with `pkgs/v1/common/config` and build listeners with `serverbase`, `health` and `metrics`.

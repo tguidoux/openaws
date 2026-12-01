@@ -69,6 +69,10 @@ type Registration struct {
 	AccountID string `json:"accountId,omitempty"`
 	// AdminAPI reports whether the admin API is enabled on the service.
 	AdminAPI bool `json:"adminApi"`
+	// IAMManaged reports that OpenIAM authenticates the service
+	// (openaws.iam.url): its access keys live in OpenIAM, not in the
+	// service's own credential store.
+	IAMManaged bool `json:"iamManaged,omitempty"`
 	// Version is the service version, if known.
 	Version string `json:"version,omitempty"`
 }

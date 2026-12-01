@@ -91,7 +91,8 @@ func Setup(cfg Integration, svc Service, apiHandler http.Handler, log logger.Log
 		APIURL: apiURL, UIURL: uiURL,
 		PublicURL: firstNonEmpty(consoleCfg.PublicURL, svc.DefaultAPIURL),
 		Region:    svc.Region, AccountID: svc.AccountID,
-		AdminAPI: adminCfg.Enabled(),
+		AdminAPI:   adminCfg.Enabled(),
+		IAMManaged: cfg.IAM.Enabled() && svc.Name != "iam",
 	}, log)
 	return h.Wrap(apiHandler), stop
 }

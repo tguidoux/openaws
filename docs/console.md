@@ -95,6 +95,12 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
 - **Access keys across services.** The Access keys page lists every access key once, with the services that hold it (read through each service's admin API). Creating a key
   there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The
   console never stores secrets.
+- **CLI setup.** The CLI setup page (`/cli-setup`) generates an AWS CLI and SDK profile for the services connected
+  right now: `aws configure set` commands, the `~/.aws/config` / `~/.aws/credentials` blocks (a `services =`
+  section with an `endpoint_url` per AWS service ID) and the `AWS_ENDPOINT_URL_<SERVICE>` variables. OpenIAM fills
+  both `iam` and `sts`, OpenFlags both `appconfig` and `appconfigdata`; services with no AWS SDK counterpart
+  (OpenTickets) are listed apart. The form takes the profile name, region and access key ID; the secret is never
+  sent to the console (the snippets keep a `<secret-access-key>` placeholder).
 - **Service UI sign-in.** Every service UI requires a sign-in on its own port (see
   [server-components.md](server-components.md#ui-sign-in)). The proxy replaces the browser's `Authorization` header
   with `Bearer <openaws.token>`, so proxied UIs work without a second login. A service accepts its `openaws.token`
@@ -193,6 +199,12 @@ With OpenIAM enforced, access keys live in OpenIAM. Keys the console creates dur
 synced into every registered service, including iam-server, where they become the account's root
 access keys, so the onboarding key keeps working everywhere. Create users, roles and policies in the
 OpenIAM UI or with `aws iam`.
+
+A service with `openaws.iam.url` registers with `iamManaged: true`. Its own credential store is no longer
+used for authentication, so its UI says so: the sign-in page asks for an OpenIAM key, and the Credentials
+page explains that OpenIAM manages the keys, shows the service's unused keys and offers no create form
+(`POST /credentials` is refused). Through the console, `/services/<svc>/credentials` redirects to
+`/services/iam/credentials?from=<svc>`. The service tile shows "Keys managed by OpenIAM".
 
 ## Adding the console to a new service
 

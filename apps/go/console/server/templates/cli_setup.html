@@ -1,0 +1,78 @@
+{{define "content"}}
+<div class="oa-page-head">
+    <div>
+        <h1>CLI setup</h1>
+        <p>An AWS CLI and SDK profile with an <code>endpoint_url</code> for every connected service, so <code>aws s3 ls</code>, <code>aws sqs list-queues</code>, … reach this openaws without <code>--endpoint-url</code>. It follows the services that are connected right now.</p>
+    </div>
+    <a class="btn btn-secondary" href="/access-keys">Create access key</a>
+</div>
+
+{{with .CLI}}
+<div class="card">
+    <h2>Your profile</h2>
+    <form method="GET" action="/cli-setup" class="form-row" style="align-items:flex-end">
+        <div class="form-group">
+            <label for="profile">Profile name</label>
+            <input type="text" name="profile" id="profile" value="{{.Profile}}" spellcheck="false">
+        </div>
+        <div class="form-group">
+            <label for="region">Region</label>
+            <input type="text" name="region" id="region" value="{{.Region}}" spellcheck="false">
+        </div>
+        <div class="form-group">
+            <label for="accessKeyId">Access key ID (optional)</label>
+            <input type="text" name="accessKeyId" id="accessKeyId" value="{{.AccessKeyID}}" placeholder="AKIA…" spellcheck="false" autocomplete="off">
+        </div>
+        <button type="submit" class="btn btn-primary">Update</button>
+    </form>
+    <p class="hint">The secret access key is never sent to the console: replace <code>{{.SecretPlaceholder}}</code> in the snippets with the secret shown when the key was created.</p>
+    {{if .IAMManaged}}<p class="hint">OpenIAM authenticates these services: use an OpenIAM key (created on the <a href="/access-keys">Access keys</a> page, in OpenIAM's Credentials page, or for an IAM user). Keys from a service's own Credentials page are not accepted.</p>{{end}}
+</div>
+
+{{if .Endpoints}}
+<div class="card">
+    <h2>Option 1: commands</h2>
+    <p class="muted">Run once. Writes the profile with <code>aws configure set</code>, appends the endpoints section and checks the key.</p>
+    <pre class="export-block" id="cli-commands">{{.ConfigCommands}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-commands">Copy</button>
+</div>
+
+<div class="card">
+    <h2>Option 2: config files</h2>
+    <p class="muted">Paste into <code>~/.aws/config</code> and <code>~/.aws/credentials</code>, then <code>export AWS_PROFILE={{.Profile}}</code>.</p>
+    <pre class="export-block" id="cli-config">{{.ConfigFile}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-config">Copy</button>
+</div>
+
+<div class="card">
+    <h2>Option 3: environment variables</h2>
+    <p class="muted">For CI jobs and containers. Every AWS SDK reads <code>AWS_ENDPOINT_URL_&lt;SERVICE&gt;</code>.</p>
+    <pre class="export-block" id="cli-env">{{.EnvVars}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env">Copy</button>
+</div>
+
+<div class="card">
+    <h2>Endpoints</h2>
+    <table class="table">
+        <thead><tr><th>AWS service ID</th><th>openaws service</th><th>Endpoint</th><th>Variable</th></tr></thead>
+        <tbody>
+        {{range .Endpoints}}
+        <tr>
+            <td data-label="AWS service ID" class="mono">{{.ServiceID}}</td>
+            <td data-label="openaws service">{{.Service}}</td>
+            <td data-label="Endpoint" class="mono">{{.URL}}</td>
+            <td data-label="Variable" class="mono">{{.EnvVar}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{if .Skipped}}<p class="hint">Not in the AWS SDKs, so not in the profile: {{join .Skipped ", "}}. Use their endpoint from the Services page.</p>{{end}}
+</div>
+{{else}}
+<div class="card">
+    <h2>No service is connected yet</h2>
+    <p class="muted">Services appear here once they register with this console.</p>
+</div>
+{{end}}
+{{end}}
+{{end}}

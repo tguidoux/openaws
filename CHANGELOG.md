@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **console**: a CLI setup page (`/cli-setup`, also in the account menu and on the home page) that generates an AWS
+  CLI/SDK profile for the connected services: `aws configure set` commands, `~/.aws/config` and
+  `~/.aws/credentials` blocks with a `services` section (`endpoint_url` per AWS service ID: `iam` + `sts` for
+  OpenIAM, `appconfig` + `appconfigdata` for OpenFlags) and `AWS_ENDPOINT_URL_<SERVICE>` variables. The secret
+  access key never reaches the console.
+- **ui** (every service): when OpenIAM is enforced, the sign-in page asks for an OpenIAM key and the Credentials
+  page explains that OpenIAM manages access keys and the service's own keys are not used; it no longer offers to
+  create keys there (`POST /credentials` is refused with an explanation). Services register `iamManaged` with the
+  console, which redirects `/services/<svc>/credentials` to OpenIAM's Credentials page and labels the tile
+  "Keys managed by OpenIAM".
+
 ### Changed
 - **ui** (every service and the console): a cloud-console redesign of the shared Web UI. An app frame with a left
   sidebar (brand, search across every service and page with `/` or Ctrl/Cmd+K, the service's pages, every connected

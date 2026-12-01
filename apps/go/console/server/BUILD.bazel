@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "app.go",
+        "cli.go",
         "config.go",
         "main.go",
         "proxy.go",
@@ -13,6 +14,7 @@ openaws_go_library(
     embedsrcs = [
         "templates/_partials.html",
         "templates/access_keys.html",
+        "templates/cli_setup.html",
         "templates/home.html",
         "templates/login.html",
         "templates/onboarded.html",

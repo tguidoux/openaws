@@ -104,6 +104,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /login", a.handleLogin)
 	mux.HandleFunc("POST /logout", a.handleLogout)
 	mux.HandleFunc("GET /access-keys", a.page(a.handleAccessKeys))
+	mux.HandleFunc("GET /cli-setup", a.page(a.handleCLISetup))
 	mux.HandleFunc("POST /access-keys", a.page(a.handleCreateAccessKey))
 	mux.HandleFunc("GET /settings", a.page(a.handleSettings))
 	mux.HandleFunc("POST /settings", a.page(a.handleSaveSettings))
@@ -218,6 +219,7 @@ type serviceView struct {
 	Endpoint    string    `json:"endpoint"`
 	HasUI       bool      `json:"hasUi"`
 	AdminAPI    bool      `json:"adminApi"`
+	IAMManaged  bool      `json:"iamManaged,omitempty"`
 	Region      string    `json:"region,omitempty"`
 	LastSeen    time.Time `json:"lastSeen"`
 	Static      bool      `json:"static"`
@@ -234,7 +236,7 @@ func (a *app) views() []serviceView {
 		}
 		out = append(out, serviceView{
 			Name: s.Name, Title: title, Description: s.Description, Endpoint: firstNonEmpty(s.PublicURL, s.APIURL), apiURL: s.APIURL,
-			HasUI: s.UIURL != "", AdminAPI: s.AdminAPI, Region: s.Region, LastSeen: s.LastSeen, Static: s.Static,
+			HasUI: s.UIURL != "", AdminAPI: s.AdminAPI, IAMManaged: s.IAMManaged, Region: s.Region, LastSeen: s.LastSeen, Static: s.Static,
 		})
 	}
 	return out
@@ -263,6 +265,8 @@ type pageData struct {
 	// ServiceCount is the number of registered services (key coverage).
 	ServiceCount int
 	Created      *admin.Credential
+	// CLI is the AWS CLI / SDK setup generated for the registered services.
+	CLI *cliSetup
 }
 
 func (a *app) newPage(r *http.Request, title, nav string) *pageData {
@@ -286,6 +290,7 @@ func (a *app) newPage(r *http.Request, title, nav string) *pageData {
 			NavLinks: []sharedui.NavLink{
 				{Key: "home", Href: "/", Text: "Services"},
 				{Key: "keys", Href: "/access-keys", Text: "Access keys"},
+				{Key: "cli", Href: "/cli-setup", Text: "CLI setup"},
 				{Key: "settings", Href: "/settings", Text: "Settings"},
 			},
 		}
@@ -317,6 +322,7 @@ func (a *app) topBar(active string) sharedui.TopBar {
 		SignOut: a.cfg.Console.LoginEnabled(),
 		Links: []sharedui.NavLink{
 			{Key: "keys", Href: "/access-keys", Text: "Access keys"},
+			{Key: "cli", Href: "/cli-setup", Text: "CLI setup"},
 			{Key: "settings", Href: "/settings", Text: "Settings"},
 		},
 	}
@@ -359,12 +365,31 @@ func (a *app) handleService(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, servicePrefix+name+"/", http.StatusMovedPermanently)
 		return
 	}
+	if target, ok := a.iamCredentialsRedirect(svc, rest); ok {
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
 	h, err := a.proxyFor(svc)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	h.ServeHTTP(w, r)
+}
+
+// iamCredentialsRedirect sends the Credentials page of a service that
+// OpenIAM authenticates to OpenIAM's Credentials page: the service's own keys
+// are not used, so keys must be managed in OpenIAM. Only GET is redirected;
+// the service page itself also explains it when opened directly.
+func (a *app) iamCredentialsRedirect(svc registered, rest string) (string, bool) {
+	if !svc.IAMManaged || strings.TrimSuffix(strings.TrimPrefix(rest, svc.Name), "/") != "/credentials" {
+		return "", false
+	}
+	iam, ok := a.registry.get("iam")
+	if !ok || iam.UIURL == "" {
+		return "", false
+	}
+	return servicePrefix + "iam/credentials?from=" + url.QueryEscape(svc.Name), true
 }
 
 func (a *app) proxyFor(svc registered) (http.Handler, error) {

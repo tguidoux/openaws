@@ -165,3 +165,50 @@ func TestUIRejectsHostsOutsideTheAllowList(t *testing.T) {
 	assert.Equal(t, http.StatusMisdirectedRequest, do(h, http.MethodPost, "/items", url.Values{}, rebinding).Code,
 		"a DNS-rebinding page passes the Origin check but not the Host allow-list")
 }
+
+func TestUICredentialsExplainOpenIAMAndRefuseLocalKeys(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	var rendered *ui.CredentialsPage
+	mux := http.NewServeMux()
+	ui.NewCredentialHandler(store, log, "http://api", "us-east-1", "123456789012",
+		func(w http.ResponseWriter, p *ui.CredentialsPage) {
+			rendered = p
+			_, _ = w.Write([]byte("credentials"))
+		}).RegisterRoutes(mux)
+	h := ui.NewServer(0, mux, nil).SetAuth(ui.Auth{
+		Service: "sqs", Tokens: []string{token}, IAMManaged: true, Authenticate: ui.CredentialStoreAuthenticator(store),
+	}).Handler()
+	bearer := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	require.Equal(t, http.StatusOK, do(h, http.MethodGet, "/credentials", nil, bearer).Code)
+	require.NotNil(t, rendered)
+	assert.True(t, rendered.IAMManaged, "the page explains that OpenIAM manages the keys")
+
+	rec := do(h, http.MethodPost, "/credentials", url.Values{"label": {"unused"}}, bearer)
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "error=OpenIAM+is+enabled")
+	creds, err := store.List()
+	require.NoError(t, err)
+	assert.Empty(t, creds, "no key the API would reject is created")
+
+	login := do(h, http.MethodGet, "/login", nil, nil)
+	assert.Contains(t, login.Body.String(), "OpenIAM access key")
+}
+
+func TestUICredentialsShowTheRedirectSource(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	var rendered *ui.CredentialsPage
+	mux := http.NewServeMux()
+	ui.NewCredentialHandler(store, log, "http://api", "us-east-1", "123456789012",
+		func(w http.ResponseWriter, p *ui.CredentialsPage) { rendered = p }).RegisterRoutes(mux)
+	h := ui.NewServer(0, mux, nil).SetAuth(ui.Auth{Service: "iam", Tokens: []string{token}}).Handler()
+	bearer := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	do(h, http.MethodGet, "/credentials?from=sqs", nil, bearer)
+	assert.Equal(t, "sqs", rendered.RedirectedFrom)
+	assert.False(t, rendered.IAMManaged)
+	do(h, http.MethodGet, "/credentials?from=%3Cscript%3E", nil, bearer)
+	assert.Empty(t, rendered.RedirectedFrom, "only plain service names are echoed")
+}

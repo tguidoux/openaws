@@ -90,6 +90,11 @@ type Auth struct {
 	// It defeats DNS rebinding, which reuses a browser on the network to
 	// reach the UI through an attacker's domain name.
 	AllowedHosts []string
+	// IAMManaged reports that OpenIAM authenticates the service's API (the
+	// shared openaws.iam.url): access keys live in OpenIAM and the service's
+	// own credential store is not used. The UI then explains it on the
+	// sign-in and Credentials pages instead of offering to create keys there.
+	IAMManaged bool
 	// SessionTTL is the sign-in lifetime (default DefaultSessionTTL).
 	SessionTTL time.Duration
 	// Log records sign-ins and failures.
@@ -97,6 +102,20 @@ type Auth struct {
 }
 
 type principalKey struct{}
+
+type iamManagedKey struct{}
+
+// IAMManagedFromContext reports whether the UI request is served by a
+// service whose access keys are managed by OpenIAM (Auth.IAMManaged).
+func IAMManagedFromContext(ctx context.Context) bool {
+	v, _ := ctx.Value(iamManagedKey{}).(bool)
+	return v
+}
+
+// WithIAMManaged returns ctx marking the service as managed by OpenIAM.
+func WithIAMManaged(ctx context.Context, managed bool) context.Context {
+	return context.WithValue(ctx, iamManagedKey{}, managed)
+}
 
 // PrincipalFromContext returns the signed-in principal of a UI request
 // (false when the UI is open).
@@ -154,6 +173,7 @@ func (g *loginGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Misdirected request: host not allowed", http.StatusMisdirectedRequest)
 		return
 	}
+	r = r.WithContext(WithIAMManaged(r.Context(), a.IAMManaged))
 	if a.Open || strings.HasPrefix(r.URL.Path, "/static/") {
 		g.next.ServeHTTP(w, r)
 		return
@@ -319,8 +339,9 @@ func (g *loginGate) logout(w http.ResponseWriter, r *http.Request, a *Auth) {
 
 type loginPage struct {
 	*Page
-	Next      string
-	Available bool
+	Next       string
+	Available  bool
+	IAMManaged bool
 }
 
 func (g *loginGate) renderLogin(w http.ResponseWriter, r *http.Request, a *Auth, status int, errMsg string) {
@@ -334,7 +355,7 @@ func (g *loginGate) renderLogin(w http.ResponseWriter, r *http.Request, a *Auth,
 	}
 	data := loginPage{
 		Page: &Page{Base: Base{ServiceName: title, HideBuiltinLinks: true}, Title: "Sign in", Error: errMsg},
-		Next: safeNext(next), Available: a.Authenticate != nil,
+		Next: safeNext(next), Available: a.Authenticate != nil, IAMManaged: a.IAMManaged,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
