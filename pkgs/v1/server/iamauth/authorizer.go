@@ -213,6 +213,28 @@ func (e *Enforcement) CheckKey(ctx context.Context, r *http.Request, accessKeyID
 	return id, e.authorizer.Check(r, id, action, []Resource{{ARN: resource}}, extra)
 }
 
+// ResolveIdentity returns the current identity of an access key (with the
+// session token of temporary credentials) without a request signature, for
+// endpoints authenticated by a service-issued token bound to an access key
+// (the ECR registry token). It asks OpenIAM for the signing key of the key
+// in the service's credential scope and discards the key, so deleted or
+// deactivated keys, expired sessions and policy changes are honoured (after
+// the client cache delay).
+func (e *Enforcement) ResolveIdentity(ctx context.Context, accessKeyID, sessionToken, region, signingService string) (*iampolicy.Identity, error) {
+	date := e.authorizer.now().UTC().Format("20060102")
+	_, id, err := e.Resolver.SigningKey(ctx, accessKeyID, sessionToken, date, region, signingService)
+	if err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+// CheckIdentity authorizes one action (without the service prefix) on
+// resources for an identity resolved by ResolveIdentity. r may be nil.
+func (e *Enforcement) CheckIdentity(r *http.Request, id *iampolicy.Identity, action string, resources []Resource, extra iampolicy.Context) error {
+	return e.authorizer.Check(r, id, action, resources, extra)
+}
+
 // Enabled reports whether OpenIAM enforcement is configured.
 func (e *Enforcement) Enabled() bool { return e != nil && e.Resolver != nil }
 

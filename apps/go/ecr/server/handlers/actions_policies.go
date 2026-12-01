@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 
+	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/ecr"
 )
 
@@ -26,11 +27,10 @@ func getAuthorizationToken(h *Handler, ctx context.Context, body []byte) (any, *
 	if e := decode(body, &in); e != nil {
 		return nil, e
 	}
-	// The token is issued for the caller; the access key comes from the
-	// request context (set by the auth middleware) or defaults to the
-	// account root.
-	accessKeyID := callerAccessKey(ctx)
-	token, err := h.engine.NewAuthorizationToken(accessKeyID)
+	// The token is bound to the caller: the access key (and session token
+	// of temporary credentials) authenticated by the SigV4 middleware. Every
+	// /v2/ request resolves and authorizes that caller again.
+	token, err := h.engine.IssueAuthorizationToken(callerTokenInput(ctx))
 	if err != nil {
 		return nil, apiErr(err)
 	}
@@ -42,13 +42,19 @@ func getAuthorizationToken(h *Handler, ctx context.Context, body []byte) (any, *
 	}}}, nil
 }
 
-// callerAccessKey extracts the access key of the caller from the request
-// context (set by the SigV4 middleware via WithCredential).
-func callerAccessKey(ctx context.Context) string {
-	if cred := credentialFromContext(ctx); cred != nil {
-		return cred.AccessKeyID
+// callerTokenInput describes the caller of a request for an authorization
+// token: the credential set by the SigV4 middleware (WithCredential), the
+// session token of temporary credentials and their expiration. Without
+// authentication (auth disabled) the token is issued for "anonymous".
+func callerTokenInput(ctx context.Context) ecr.AuthorizationTokenInput {
+	in := ecr.AuthorizationTokenInput{AccessKeyID: "anonymous", SessionToken: sessionTokenFromContext(ctx)}
+	if cred := credentialFromContext(ctx); cred != nil && cred.AccessKeyID != "" {
+		in.AccessKeyID = cred.AccessKeyID
 	}
-	return "anonymous"
+	if id := iampolicy.IdentityFromContext(ctx); id != nil && id.Expiration != nil {
+		in.NotAfter = *id.Expiration
+	}
+	return in
 }
 
 func setRepositoryPolicy(h *Handler, ctx context.Context, body []byte) (any, *APIError) {

@@ -1,13 +1,15 @@
 package handlers
 
 import (
-	"encoding/json"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/ecr"
 )
 
 // credentialKey stores the authenticated credential in the request context.
@@ -25,35 +27,51 @@ func credentialFromContext(ctx context.Context) *credentials.Credential {
 	return cred
 }
 
+// sessionTokenKey stores the SigV4 session token (X-Amz-Security-Token) of
+// a request in its context.
+type sessionTokenKey struct{}
+
+// withSessionToken records the session token of temporary credentials.
+func withSessionToken(ctx context.Context, token string) context.Context {
+	if token == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionTokenKey{}, token)
+}
+
+// sessionTokenFromContext returns the session token of the request, or "".
+func sessionTokenFromContext(ctx context.Context) string {
+	token, _ := ctx.Value(sessionTokenKey{}).(string)
+	return token
+}
+
 // registryAuth authenticates a /v2/ request with the ECR authorization
 // token: HTTP Basic "AWS:<token>" (what `docker login` sends with the
-// password from `aws ecr get-login-password`). It returns the access key
-// the token was issued for.
-func (h *Handler) registryAuth(r *http.Request) (string, bool) {
+// password from `aws ecr get-login-password`) or a Bearer token from
+// /v2/token. It returns the token claims (the caller's access key).
+func (h *Handler) registryAuth(r *http.Request) (*ecr.AuthorizationClaims, bool) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
-		return "", false
+		return nil, false
 	}
-	if token := bearerToken(header); token != "" {
-		// Bearer flow (/v2/token).
-		accessKey, err := h.engine.VerifyAuthorizationToken(token)
-		return accessKey, err == nil
+	token := bearerToken(header)
+	if token == "" {
+		username, password, ok := r.BasicAuth()
+		if !ok {
+			return nil, false
+		}
+		// Docker sends the username as the token too (aws ecr get-login
+		// instructs `docker login -u AWS -p <token>`); accept both.
+		token = password
+		if !strings.HasPrefix(username, "AWS") && token == "" {
+			token = username
+		}
 	}
-	username, password, ok := r.BasicAuth()
-	if !ok {
-		return "", false
-	}
-	// Docker sends the username as the token too (aws ecr get-login
-	// instructs `docker login -u AWS -p <token>`); accept both.
-	token := password
-	if !strings.HasPrefix(username, "AWS") && token == "" {
-		token = username
-	}
-	accessKey, err := h.engine.VerifyAuthorizationToken(token)
+	claims, err := h.engine.ParseAuthorizationToken(token)
 	if err != nil {
-		return "", false
+		return nil, false
 	}
-	return accessKey, true
+	return claims, true
 }
 
 // bearerToken extracts the token of a Bearer Authorization header.
@@ -65,24 +83,25 @@ func bearerToken(header string) string {
 }
 
 // handleRegistryToken serves GET /v2/token: the Bearer flow of the OCI
-// Distribution auth spec. The token is the ECR authorization token.
+// Distribution auth spec. The Bearer token is a new ECR authorization token
+// for the same caller that never outlives the presented one.
 func (h *Handler) handleRegistryToken(w http.ResponseWriter, r *http.Request) {
-	// Authenticate with the ECR token as the basic password (docker sends
-	// the token it got from GetAuthorizationToken).
-	accessKey, ok := h.registryAuth(r)
+	claims, _, ok := h.registryCaller(w, r)
 	if !ok {
-		writeRegistryError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 		return
 	}
-	token, err := h.engine.NewAuthorizationToken(accessKey)
+	token, err := h.engine.IssueAuthorizationToken(ecr.AuthorizationTokenInput{
+		AccessKeyID: claims.AccessKeyID, SessionToken: claims.SessionToken, NotAfter: claims.ExpiresAt,
+	})
 	if err != nil {
 		writeRegistryError(w, http.StatusInternalServerError, "UNKNOWN", "failed to issue token")
 		return
 	}
+	now := time.Now().UTC()
 	writeJSONBody(w, map[string]any{
-		"token":       token.Token,
-		"expires_in":   token.ExpiresAt.Unix(),
-		"issued_at":   token.ExpiresAt,
+		"token":      token.Token,
+		"expires_in": int64(token.ExpiresAt.Sub(now).Seconds()),
+		"issued_at":  now.Format(time.RFC3339),
 	})
 }
 

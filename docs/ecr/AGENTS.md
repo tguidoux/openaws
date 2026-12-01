@@ -30,9 +30,11 @@ apps/go/ecr/
     ├── config.yaml         # Local dev configuration
     ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors (/v2/ exempt)
     ├── iam_authorizer.go   # OpenIAM resource mapper (ecr:<Action> on repository ARNs)
+    ├── registry_auth.go    # /v2/ caller resolution (credential store or OpenIAM) + per-request authorization
     ├── storage.go          # kv + credential + blob stores (memory/sqlite/badger/postgres; memory/filesystem/s3 blobs)
     ├── startup_repositories.go  # repositories seeded from config at startup
     ├── handlers/           # AWS JSON 1.1 dispatch + OCI Distribution /v2/ + registry tokens
+    │   ├── registry_authz.go  # /v2/ request -> ECR actions (RegistryAuthenticator hook)
     │   └── tests/          # Handler tests
     ├── integration/        # aws-sdk-go-v2/service/ecr tests behind the real SigV4 middleware
     └── ui/                 # Web UI pages on the shared UI base (credentials + metrics included)
@@ -82,7 +84,11 @@ examples/ecr/         # Compose, Kubernetes and quick-start examples
 - **Two wire protocols**: the AWS JSON 1.1 API (`POST /`, `X-Amz-Target:
   AmazonEC2ContainerRegistry_V20150921.<Action>`) and the OCI Distribution API (`/v2/`). The
   `/v2/` prefix is exempt from SigV4 (see `auth_middleware.go`) and authenticated by the ECR
-  authorization token inside the handlers.
+  authorization token inside the handlers. The token is bound to the caller's access key (the auth
+  middleware sets `WithCredential`); every `/v2/` request re-resolves that key
+  (`handlers.Options.RegistryAuth`, implemented in `registry_auth.go`) and authorizes the matching
+  ECR action on the repository (`registryChecks` in `handlers/registry_authz.go`). A new `/v2/` route
+  must add its actions there; never serve a registry route without an authorization check.
 - **Blobs are not in the kv store**: image layers and configs live in the pluggable
   `pkgs/v1/ecr/blob` store (memory, filesystem, S3). Only metadata (repositories, images, tags,
   policies, upload sessions) is in the kv store.

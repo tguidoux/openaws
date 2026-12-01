@@ -128,6 +128,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Before, only `s3:PutObject` on the destination was checked, so any writer could copy (and then read) objects
   from buckets it had no read access to.
 - **server/iamauth**: `Resource.Action` overrides the request action for one resource.
+- **ecr**: the OCI Distribution endpoint (`/v2/`) now authorizes every request. Authorization tokens
+  from `GetAuthorizationToken` are bound to the caller's access key (and STS session token; they no
+  longer outlive temporary credentials) instead of `anonymous`, and are sealed with AES-GCM. Each `/v2/`
+  request checks that the key still exists (local credential store, or OpenIAM) and, with OpenIAM, is
+  authorized like the ECR API on the repository ARN with the repository policy and tags:
+  `ecr:BatchGetImage` (manifest pulls), `ecr:GetDownloadUrlForLayer` / `ecr:BatchCheckLayerAvailability`
+  (blobs), `ecr:InitiateLayerUpload` / `ecr:UploadLayerPart` / `ecr:CompleteLayerUpload` (uploads; mounts
+  also need pull access to the source repository), `ecr:PutImage`, `ecr:BatchDeleteImage`,
+  `ecr:ListImages` (tags) and `ecr:DescribeRepositories` (`_catalog` is filtered). Denied requests get
+  OCI `DENIED` (403). Previously a principal allowed only `ecr:GetAuthorizationToken` could push,
+  overwrite and delete images in any repository. `DELETE /v2/<name>/blobs/<digest>` now refuses blobs
+  still referenced by an image. Tokens issued before the upgrade are invalid: run `docker login` again.
+- **server/iamauth**: `Enforcement.ResolveIdentity` / `CheckIdentity` resolve and authorize the current
+  identity of an access key for endpoints authenticated by a service-issued token.
 
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 
