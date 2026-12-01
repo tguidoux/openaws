@@ -443,3 +443,71 @@ func TestRewriteHTMLPutsTheBarInTheSidebarSlot(t *testing.T) {
 	plain := string(rewriteHTML([]byte(`<html><head></head><body><p>x</p></body></html>`), "/services/x", "<BAR>"))
 	assert.Contains(t, plain, `<body><BAR><p>x</p>`)
 }
+
+func TestCredentialsOfIAMManagedServicesRedirectToOpenIAM(t *testing.T) {
+	off := false
+	h := newHarness(t, func(c *ServerConfig) { c.Console.Login = &off })
+	sqs := newFakeService(t, "sqs")
+	iam := newFakeService(t, "iam")
+	for _, f := range []*fakeService{sqs, iam} {
+		managed := f.name == "sqs"
+		r := console.NewRegistrar(console.Config{URL: h.srv.URL, Token: testToken}, console.Registration{
+			Name: f.name, Title: "Open" + strings.ToUpper(f.name), APIURL: f.api.URL, UIURL: f.ui.URL, AdminAPI: true, IAMManaged: managed,
+		}, testLog())
+		require.NoError(t, r.Heartbeat(context.Background()))
+	}
+	_, err := h.app.onboard(context.Background(), onboardingRequest{})
+	require.NoError(t, err)
+
+	resp, _ := h.get(t, "/services/sqs/credentials")
+	assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	assert.Equal(t, "/services/iam/credentials?from=sqs", resp.Header.Get("Location"))
+
+	resp, _ = h.get(t, "/services/iam/credentials")
+	assert.NotEqual(t, http.StatusSeeOther, resp.StatusCode, "OpenIAM's own Credentials page is proxied")
+}
+
+func TestCLISetupListsAnEndpointPerAWSService(t *testing.T) {
+	c := buildCLISetup([]serviceView{
+		{Name: "sqs", Title: "OpenSQS", Endpoint: "http://sqs-api.example", IAMManaged: true},
+		{Name: "iam", Title: "OpenIAM", Endpoint: "http://iam-api.example"},
+		{Name: "flags", Title: "OpenFlags", Endpoint: "http://flags-api.example"},
+		{Name: "tickets", Title: "OpenTickets", Endpoint: "http://tickets-api.example"},
+	}, "dev", "eu-west-1", "AKIAEXAMPLE000001")
+
+	var ids []string
+	for _, e := range c.Endpoints {
+		ids = append(ids, e.ServiceID)
+	}
+	assert.Equal(t, []string{"appconfig", "appconfigdata", "iam", "sqs", "sts"}, ids)
+	assert.Equal(t, []string{"OpenTickets"}, c.Skipped, "services without an AWS SDK counterpart are listed apart")
+	assert.True(t, c.IAMManaged)
+
+	assert.Contains(t, c.ConfigFile, "[profile dev]\nregion = eu-west-1\nservices = dev-services\n")
+	assert.Contains(t, c.ConfigFile, "[services dev-services]\n")
+	assert.Contains(t, c.ConfigFile, "sts =\n  endpoint_url = http://iam-api.example\n")
+	assert.Contains(t, c.ConfigFile, "aws_access_key_id = AKIAEXAMPLE000001")
+	assert.Contains(t, c.ConfigCommands, "aws configure set services dev-services --profile dev")
+	assert.Contains(t, c.ConfigCommands, "sqs =\n  endpoint_url = http://sqs-api.example\n")
+	assert.Contains(t, c.EnvVars, "export AWS_ENDPOINT_URL_SQS=http://sqs-api.example")
+	assert.NotContains(t, c.ConfigFile+c.ConfigCommands+c.EnvVars, "tickets-api", "no endpoint for tickets")
+}
+
+func TestCLISetupPageRendersAndValidatesInput(t *testing.T) {
+	off := false
+	h := newHarness(t, func(c *ServerConfig) { c.Console.Login = &off })
+	newFakeService(t, "sqs").register(t, h.srv.URL)
+	_, err := h.app.onboard(context.Background(), onboardingRequest{})
+	require.NoError(t, err)
+
+	resp, body := h.get(t, "/cli-setup?profile=work&accessKeyId=AKIAEXAMPLE000001")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, body, "[profile work]")
+	assert.Contains(t, body, "AWS_ENDPOINT_URL_SQS=")
+	assert.Contains(t, body, "aws_access_key_id = AKIAEXAMPLE000001")
+
+	_, body = h.get(t, "/cli-setup?profile=bad%0Aname&accessKeyId=not-a-key")
+	assert.Contains(t, body, "[profile openaws]", "an invalid profile name falls back to the default")
+	assert.NotContains(t, body, "bad\nname")
+	assert.NotContains(t, body, "not-a-key")
+}

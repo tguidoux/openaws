@@ -2,7 +2,11 @@
 <div class="oa-auth"><div class="oa-auth-card">
 <h1>Sign in</h1>
 {{if .Available}}
+{{if .IAMManaged}}
+<p class="muted">Sign in with an OpenIAM access key: a root key, or an IAM user allowed full access to this service. Keys created on this service's own Credentials page are not accepted while OpenIAM is enabled.</p>
+{{else}}
 <p class="muted">Sign in with an access key accepted by this service's API.</p>
+{{end}}
 <form method="POST" action="/login" class="card">
     <input type="hidden" name="next" value="{{.Next}}">
     <div class="form-group">

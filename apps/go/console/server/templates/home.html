@@ -4,7 +4,10 @@
         <h1>Services</h1>
         <p>{{if .Services}}{{len .Services}} {{if eq (len .Services) 1}}service is{{else}}services are{{end}} connected to this console. Open one to manage its resources.{{else}}Services appear here once they connect to this console.{{end}}</p>
     </div>
-    <a class="btn btn-primary" href="/access-keys">Create access key</a>
+    <div class="actions-bar" style="margin:0">
+        <a class="btn btn-secondary" href="/cli-setup">CLI setup</a>
+        <a class="btn btn-primary" href="/access-keys">Create access key</a>
+    </div>
 </div>
 
 {{if .Services}}
@@ -21,7 +24,7 @@
         <span class="oa-tile-meta">
             <span class="mono">{{.Endpoint}}</span>
             {{if and .Region (ne .Region $.Settings.Region)}}<span>{{.Region}}</span>{{end}}
-            {{if not .AdminAPI}}<span>Keys managed by the service</span>{{end}}
+            {{if .IAMManaged}}<span>Keys managed by OpenIAM</span>{{else if not .AdminAPI}}<span>Keys managed by the service</span>{{end}}
             {{if not .HasUI}}<span>API only</span>{{end}}
         </span>
         {{if .HasUI}}<svg class="oa-tile-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 10.5l5-5M6 5.5h4.5V10"/></svg>

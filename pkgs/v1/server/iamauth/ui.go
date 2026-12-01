@@ -41,7 +41,9 @@ type UIOptions struct {
 // UIAuth returns the sign-in configuration of a service web UI:
 //   - auth disabled: the UI is open, like the API;
 //   - OpenIAM enforced: OpenIAM access keys whose principal is allowed every
-//     action of the service (see UIAuthenticator);
+//     action of the service (see UIAuthenticator); the UI is marked
+//     IAMManaged, so its Credentials page explains that the service's own
+//     keys are not used;
 //   - otherwise: the access keys of the local credential store.
 //
 // The openaws console always signs in with the shared token.
@@ -51,6 +53,7 @@ func UIAuth(o UIOptions) ui.Auth {
 		Tokens: o.Tokens, AllowedHosts: o.AllowedHosts, Log: o.Log,
 	}
 	if o.IAM.Enabled() {
+		a.IAMManaged = true
 		services := append([]string{o.IAM.authorizer.Service}, o.ExtraServices...)
 		a.Authenticate = UIAuthenticator(o.IAM.Resolver, o.IAM.authorizer.Account, services...)
 	} else {

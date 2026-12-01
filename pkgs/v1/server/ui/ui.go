@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
@@ -143,6 +144,13 @@ type CredentialsPage struct {
 	// Region and AccountID are the defaults offered in the create form.
 	Region    string
 	AccountID string
+	// IAMManaged is set when OpenIAM authenticates the service: the page
+	// explains that these keys are not used and offers no create form.
+	IAMManaged bool
+	// RedirectedFrom is the title of the service whose Credentials page sent
+	// the user here (the openaws console redirects IAM-managed services to
+	// OpenIAM's Credentials page with ?from=<service>).
+	RedirectedFrom string
 }
 
 // NewCredentialView builds a CredentialView from a stored credential.
@@ -209,9 +217,11 @@ func (h *CredentialHandler) RegisterRoutes(mux *http.ServeMux) {
 func (h *CredentialHandler) page(r *http.Request, created *credentials.Credential) (*CredentialsPage, error) {
 	creds, err := h.store.List()
 	p := &CredentialsPage{
-		Page:      &Page{Title: "Credentials", Nav: "credentials"},
-		Region:    h.region,
-		AccountID: h.accountID,
+		Page:           &Page{Title: "Credentials", Nav: "credentials"},
+		Region:         h.region,
+		AccountID:      h.accountID,
+		IAMManaged:     IAMManagedFromContext(r.Context()),
+		RedirectedFrom: redirectedFrom(r.URL.Query().Get("from")),
 	}
 	for _, c := range creds {
 		p.Credentials = append(p.Credentials, NewCredentialView(c, h.endpointURL, false))
@@ -252,6 +262,11 @@ func (h *CredentialHandler) List(w http.ResponseWriter, r *http.Request) {
 // and re-renders the page with the secret shown once.
 func (h *CredentialHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !RequireRoot(w, r) {
+		return
+	}
+	if IAMManagedFromContext(r.Context()) {
+		// The API would reject the key: OpenIAM authenticates every request.
+		http.Redirect(w, r, "/credentials?error="+url.QueryEscape(iamManagedCreateError), http.StatusSeeOther)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -311,6 +326,24 @@ func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
 		items = append(items, NewCredentialView(c, h.endpointURL, false))
 	}
 	writeJSON(w, items)
+}
+
+// iamManagedCreateError explains why an IAM-managed service refuses to
+// create keys in its own store.
+const iamManagedCreateError = "OpenIAM is enabled: this service only accepts OpenIAM access keys. Create keys in OpenIAM (Credentials for root keys, Users for IAM users) or on the openaws console's Access keys page."
+
+// redirectedFrom validates the ?from= service name set by the console
+// redirect, so only a plain service name is echoed on the page.
+func redirectedFrom(name string) string {
+	if name == "" || len(name) > 32 {
+		return ""
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return ""
+		}
+	}
+	return name
 }
 
 func principalName(r *http.Request) string {
