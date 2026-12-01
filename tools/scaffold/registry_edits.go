@@ -125,9 +125,10 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 	stackImage := fmt.Sprintf("//apps/go/%s/server:%s_server_image_platform_transition_load_docker", opts.Name, opts.Name)
 	for _, c := range []struct {
 		path, image string
+		devStack    bool
 	}{
-		{filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"), opts.Name + "-server:latest"},
-		{filepath.Join("examples", "openaws", "docker-compose.yml"), "ghcr.io/tguidoux/openaws/" + opts.Name + "-server:latest"},
+		{filepath.Join("apps", "docker_compose", "openaws", "docker-compose.yml"), opts.Name + "-server:latest", true},
+		{filepath.Join("examples", "openaws", "docker-compose.yml"), "ghcr.io/tguidoux/openaws/" + opts.Name + "-server:latest", false},
 	} {
 		data, err := os.ReadFile(filepath.Join(root, c.path))
 		if os.IsNotExist(err) {
@@ -137,7 +138,7 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 			return nil, fmt.Errorf("reading %s: %w", c.path, err)
 		}
 		if !bytes.Contains(data, []byte("\n  "+opts.Name+":\n")) {
-			if data, err = addComposeService(data, opts, c.image); err != nil {
+			if data, err = addComposeService(data, opts, c.image, c.devStack); err != nil {
 				return nil, fmt.Errorf("editing %s: %w", c.path, err)
 			}
 		}
@@ -160,15 +161,21 @@ func RegistryEdits(root string, registry *services.Registry, opts *NewOpts) (map
 
 // addComposeService adds a service registered with the console (shared
 // x-openaws environment) before the top-level volumes: key of a compose file,
-// and its data volume at the end of the file.
-func addComposeService(data []byte, opts *NewOpts, image string) ([]byte, error) {
+// and its data volume at the end of the file. The web UI is reached through
+// the console: the dev stack binds its port to 127.0.0.1, the published
+// example does not publish it, and both restrict its Host names.
+func addComposeService(data []byte, opts *NewOpts, image string, devStack bool) ([]byte, error) {
 	env := strings.ToUpper(opts.Name)
+	uiPort, allowedHosts := "", opts.Name
+	if devStack {
+		uiPort = fmt.Sprintf("      - \"127.0.0.1:%[1]d:%[1]d\"\n", opts.Ports.UI)
+		allowedHosts += ",localhost,127.0.0.1"
+	}
 	svc := fmt.Sprintf(`  %[1]s:
     image: %[2]s
     ports:
       - "%[3]d:%[3]d"
-      - "%[4]d:%[4]d"
-    environment:
+%[6]s    environment:
       <<: *openaws
       %[5]s__NODEADDRESS: localhost:%[3]d
       %[5]s__SERVERSECRET: ${%[5]s_SERVER_SECRET:-change-me-%[1]s-secret}
@@ -176,10 +183,11 @@ func addComposeService(data []byte, opts *NewOpts, image string) ([]byte, error)
       %[5]s__SQLITEPATH: /data/%[1]s.db
       OPENAWS__CONSOLE__APIURL: http://%[1]s:%[3]d
       OPENAWS__CONSOLE__UIURL: http://%[1]s:%[4]d
+      UI__ALLOWEDHOSTS: %[7]s
     volumes:
       - %[1]s-data:/data
 
-`, opts.Name, image, opts.Ports.API, opts.Ports.UI, env)
+`, opts.Name, image, opts.Ports.API, opts.Ports.UI, env, uiPort, allowedHosts)
 	loc := regexp.MustCompile(`(?m)^volumes:\s*$`).FindIndex(data)
 	if loc == nil {
 		return nil, fmt.Errorf("cannot find the top-level volumes: key")

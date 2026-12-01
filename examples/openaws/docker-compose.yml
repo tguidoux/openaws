@@ -21,6 +21,9 @@
 #   OTLP/gRPC: localhost:4317, DogStatsD: udp://localhost:8125
 #   Tickets API: http://localhost:9350 (OpenTickets, AWS JSON 1.1)
 #   Flags API: http://localhost:9370 (AppConfig + AppConfigData)
+#
+# Service web UIs are only reachable through the console (http://localhost:9320/services/<name>/):
+# their ports are not published, and UI__ALLOWEDHOSTS rejects any other Host name.
 
 x-openaws: &openaws
   OPENAWS__TOKEN: ${OPENAWS_TOKEN:?set OPENAWS_TOKEN (openssl rand -hex 32)}
@@ -54,6 +57,8 @@ services:
       # defaults to http://<nodeAddress> (localhost:9324).
       OPENAWS__CONSOLE__APIURL: http://sqs:9324
       OPENAWS__CONSOLE__UIURL: http://sqs:9325
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: sqs
     restart: unless-stopped
 
   ssm:
@@ -66,6 +71,8 @@ services:
       SSM__SERVERSECRET: ${SSM_SERVER_SECRET:-change-me-ssm-secret}
       OPENAWS__CONSOLE__APIURL: http://ssm:9330
       OPENAWS__CONSOLE__UIURL: http://ssm:9331
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: ssm
     restart: unless-stopped
 
   cloudwatch:
@@ -81,6 +88,8 @@ services:
       CLOUDWATCH__SQLITEPATH: /data/cloudwatch.db
       OPENAWS__CONSOLE__APIURL: http://cloudwatch:9340
       OPENAWS__CONSOLE__UIURL: http://cloudwatch:9341
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: cloudwatch
     volumes:
       - cloudwatch-data:/data
 
@@ -96,6 +105,8 @@ services:
       TICKETS__SQLITEPATH: /data/tickets.db
       OPENAWS__CONSOLE__APIURL: http://tickets:9350
       OPENAWS__CONSOLE__UIURL: http://tickets:9351
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: tickets
     volumes:
       - tickets-data:/data
     restart: unless-stopped
@@ -110,13 +121,14 @@ services:
       FLAGS__SERVERSECRET: ${FLAGS_SERVER_SECRET:-change-me-flags-secret}
       OPENAWS__CONSOLE__APIURL: http://flags:9370
       OPENAWS__CONSOLE__UIURL: http://flags:9371
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: flags
     restart: unless-stopped
 
   iam:
     image: ghcr.io/tguidoux/openaws/iam-server:latest
     ports:
       - "9380:9380"
-      - "9381:9381"
     environment:
       <<: *openaws
       IAM__NODEADDRESS: localhost:9380
@@ -125,6 +137,8 @@ services:
       IAM__SQLITEPATH: /data/iam.db
       OPENAWS__CONSOLE__APIURL: http://iam:9380
       OPENAWS__CONSOLE__UIURL: http://iam:9381
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: iam
     volumes:
       - iam-data:/data
 
@@ -132,7 +146,6 @@ services:
     image: ghcr.io/tguidoux/openaws/ecr-server:latest
     ports:
       - "9400:9400"
-      - "9401:9401"
     environment:
       <<: *openaws
       ECR__NODEADDRESS: localhost:9400
@@ -141,6 +154,8 @@ services:
       ECR__SQLITEPATH: /data/ecr.db
       OPENAWS__CONSOLE__APIURL: http://ecr:9400
       OPENAWS__CONSOLE__UIURL: http://ecr:9401
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: ecr
     volumes:
       - ecr-data:/data
 
@@ -148,7 +163,6 @@ services:
     image: ghcr.io/tguidoux/openaws/codedeploy-server:latest
     ports:
       - "9390:9390"
-      - "9391:9391"
     environment:
       <<: *openaws
       CODEDEPLOY__NODEADDRESS: localhost:9390
@@ -157,6 +171,8 @@ services:
       CODEDEPLOY__SQLITEPATH: /data/codedeploy.db
       OPENAWS__CONSOLE__APIURL: http://codedeploy:9390
       OPENAWS__CONSOLE__UIURL: http://codedeploy:9391
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: codedeploy
     volumes:
       - codedeploy-data:/data
 
@@ -164,7 +180,6 @@ services:
     image: ghcr.io/tguidoux/openaws/s3-server:latest
     ports:
       - "9410:9410"
-      - "9411:9411"
     environment:
       <<: *openaws
       S3__NODEADDRESS: localhost:9410
@@ -173,6 +188,8 @@ services:
       S3__SQLITEPATH: /data/s3.db
       OPENAWS__CONSOLE__APIURL: http://s3:9410
       OPENAWS__CONSOLE__UIURL: http://s3:9411
+      # Only the console reaches the UI (port not published); reject other Host names.
+      UI__ALLOWEDHOSTS: s3
     volumes:
       - s3-data:/data
 

@@ -3,13 +3,13 @@
 #   docker compose -f examples/tickets/docker-compose/docker-compose.yml up
 #
 #   API:    http://localhost:9350 (SigV4, access key below)
-#   Web UI: http://localhost:9351
+#   Web UI: http://localhost:9351 (sign in with an access key; 127.0.0.1 only)
 services:
   tickets:
     image: ghcr.io/tguidoux/openaws/tickets-server:latest
     ports:
       - "9350:9350"
-      - "9351:9351"
+      - "127.0.0.1:9351:9351"  # Web UI (sign-in required; loopback only)
     environment:
       TICKETS__NODEADDRESS: localhost:9350
       TICKETS__SERVERSECRET: ${TICKETS_SERVER_SECRET:-change-me-tickets-secret}

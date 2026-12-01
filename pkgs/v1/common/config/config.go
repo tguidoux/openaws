@@ -85,8 +85,9 @@ const EnvSeparator = "__"
 // SECTION__KEY[__SUBKEY]=value onto cfg (a pointer to a struct). Segments are
 // matched case-insensitively against yaml struct tags. Variables whose first
 // segment doesn't match a top-level field are ignored, so unrelated
-// environment variables are harmless. Only scalar fields (string, bool,
-// integers, floats, and pointers to them) can be overridden.
+// environment variables are harmless. Scalar fields (string, bool, integers,
+// floats, and pointers to them) and string lists (comma-separated) can be
+// overridden.
 func ApplyEnvOverrides(cfg any, environ []string) error {
 	root := reflect.ValueOf(cfg)
 	if root.Kind() != reflect.Pointer || root.Elem().Kind() != reflect.Struct {
@@ -158,6 +159,17 @@ func setScalar(f reflect.Value, value string) error {
 		return nil
 	}
 	switch f.Kind() {
+	case reflect.Slice:
+		if f.Type().Elem().Kind() != reflect.String {
+			return fmt.Errorf("cannot override %s field from environment", f.Type())
+		}
+		items := reflect.MakeSlice(f.Type(), 0, 0)
+		for _, item := range strings.Split(value, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				items = reflect.Append(items, reflect.ValueOf(item).Convert(f.Type().Elem()))
+			}
+		}
+		f.Set(items)
 	case reflect.String:
 		f.SetString(value)
 	case reflect.Bool:

@@ -149,3 +149,14 @@ console automatically.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+Whether the web UI port is published on the Service: when the UI is enabled
+and either the console proxies it (console registration configured) or
+service.exposeUI is true. The UI requires a sign-in, but it gives full access
+to the service's data, so it is not published by default.
+*/}}
+{{- define "openaws.exposeUI" -}}
+{{- $i := include "openaws.integration" . | fromYaml -}}
+{{- if and .Values.config.ui.enabled (or .Values.service.exposeUI $i.console.url) -}}true{{- end -}}
+{{- end }}

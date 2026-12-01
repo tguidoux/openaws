@@ -521,13 +521,8 @@ func (h *handler) handleCredentialRoutes(w http.ResponseWriter, r *http.Request)
 
 	// POST /credentials/{id}/delete
 	if len(parts) == 2 && parts[1] == "delete" && r.Method == http.MethodPost {
-		if err := h.credStore.Delete(credID); err != nil {
-			h.log.Errorf("failed to delete credential %q: %v", credID, err)
-			http.Redirect(w, r, "/credentials?error=Failed+to+delete+credential", http.StatusSeeOther)
-			return
-		}
-		h.log.Infof("deleted credential %q", credID)
-		http.Redirect(w, r, "/credentials?success=Credential+deleted", http.StatusSeeOther)
+		r.SetPathValue("id", credID)
+		h.creds.Delete(w, r)
 		return
 	}
 

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/parameters"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
@@ -78,6 +79,9 @@ func (h *handler) handleParameterDetail(w http.ResponseWriter, r *http.Request) 
 		redirect(w, r, "/parameters", "error", errorMessage(err))
 		return
 	}
+	if reveal && meta.Type == parameters.TypeSecureString {
+		h.logSecretAccess(r, "revealed", name)
+	}
 	var history []*parameters.ParameterHistory
 	in := &parameters.GetParameterHistoryInput{Name: name, WithDecryption: reveal, MaxResults: 50}
 	for {
@@ -134,6 +138,9 @@ func (h *handler) handleParameterEdit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		redirect(w, r, "/parameters", "error", errorMessage(err))
 		return
+	}
+	if meta.Type == parameters.TypeSecureString {
+		h.logSecretAccess(r, "decrypted for editing", name)
 	}
 	h.render(w, "parameter_form.html", h.newPage(r, "Edit "+name, "parameters", &parameterFormData{
 		Edit: true, Name: name, Description: meta.Description, Type: meta.Type, Tier: meta.Tier,
@@ -264,4 +271,13 @@ func shellQuote(s string) string {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}
 	return s
+}
+
+// logSecretAccess records who decrypted a SecureString from the UI.
+func (h *handler) logSecretAccess(r *http.Request, what, name string) {
+	who := "anonymous (UI auth disabled)"
+	if p, ok := sharedui.PrincipalFromContext(r.Context()); ok {
+		who = p.Name
+	}
+	h.log.Infof("SecureString %q %s on the UI by %s (%s)", name, what, who, r.RemoteAddr)
 }

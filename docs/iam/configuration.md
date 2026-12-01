@@ -56,7 +56,12 @@ health:
 ui:
   enabled: true
   port: 9381
+  allowedHosts: []     # e.g. ["iam", "localhost"]; empty = any Host
 ```
+
+The UI requires a sign-in (an access key; see
+[server-components.md](../server-components.md#ui-sign-in)). `allowedHosts` (env `UI__ALLOWEDHOSTS=a,b`) restricts the
+`Host` names the UI answers to; set it when browsers can reach the UI, to defeat DNS rebinding.
 
 ### Metrics (`metrics`)
 
@@ -100,7 +105,7 @@ auth:
 When enabled (the default), every IAM and STS request must be signed with AWS Signature Version 4 (the
 credential scope service is `iam` or `sts`), exactly like AWS. Valid keys are:
 
-- **root access keys**: the credential store (`initialCredentials`, the UI's *Root access keys* page,
+- **root access keys**: the credential store (`initialCredentials`, the UI's *Root access keys* page (root sign-in only),
   the console onboarding and the admin API). Root is allowed everything in the account.
 - **IAM user access keys** (`CreateAccessKey`), limited by the user's policies.
 - **temporary credentials** from STS (`AssumeRole`, `GetSessionToken`, `GetFederationToken`), sent

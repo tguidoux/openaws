@@ -14,6 +14,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/parameters"
@@ -37,11 +38,11 @@ func newFixture(t *testing.T, metrics bool) *fixture {
 	p := parameters.New(store, k, tg, account, parameters.Options{})
 	d, err := documents.New(store, tg, account)
 	require.NoError(t, err)
-	srv := ui.NewServer(0, ui.Deps{
+	srv := openUI(ui.NewServer(0, ui.Deps{
 		Parameters: p, Documents: d, KMS: k, Tags: tg, Credentials: credentials.NewMemoryCredentialStore(),
 		EndpointURL: "http://localhost:9330", Region: "us-east-1", AccountID: "123456789012",
 		MetricsEnabled: metrics,
-	}, logger.New("ui-test", logger.UncontextualLoggerType), nil)
+	}, logger.New("ui-test", logger.UncontextualLoggerType), nil))
 	return &fixture{srv: srv, params: p, docs: d}
 }
 
@@ -270,4 +271,13 @@ func TestAmazonDocumentIsReadOnlyInUI(t *testing.T) {
 	w := f.get("/document?name=AWS-RunShellScript")
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, w.Body.String(), "Create new version")
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

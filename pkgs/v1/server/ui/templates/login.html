@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Sign in</h1>
+{{if .Available}}
+<p class="muted">Sign in with an access key accepted by this service's API.</p>
+<form method="POST" action="/login" class="card">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <div class="form-group">
+        <label for="accessKeyId">Access key ID</label>
+        <input type="text" name="accessKeyId" id="accessKeyId" required autofocus autocomplete="username" spellcheck="false">
+    </div>
+    <div class="form-group">
+        <label for="secretAccessKey">Secret access key</label>
+        <input type="password" name="secretAccessKey" id="secretAccessKey" required autocomplete="current-password">
+    </div>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+</form>
+{{else}}
+<p class="muted">Open this UI through the openaws console.</p>
+{{end}}
+{{end}}

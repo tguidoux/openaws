@@ -51,24 +51,37 @@ func jsonEncode(w io.Writer, v any) error {
 }
 
 // Server is the shared web UI HTTP server. It serves the embedded static
-// assets and wraps the mux with security headers and CSRF protection;
-// services construct it with their own mux of pages.
+// assets and wraps the mux with security headers, CSRF protection and the
+// sign-in gate; services construct it with their own mux of pages.
 type Server struct {
 	*serverbase.Server
+	gate *loginGate
 }
 
 // NewServer creates a UI server on the given port with the service's route
 // mux. The shared static assets are mounted at /static/; the mux is wrapped
-// with security headers and CSRF protection. If tlsCfg is non-nil, the server
-// uses HTTPS.
+// with security headers, CSRF protection and a sign-in gate. If tlsCfg is
+// non-nil, the server uses HTTPS.
+//
+// The UI denies every request until SetAuth configures who may use it: the
+// pages give full access to the service's data and credentials.
 func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
 	mux.Handle("/static/", StaticHandler())
 
-	securedMux := WithCSRFProtection(WithSecurityHeaders(mux))
+	gate := newLoginGate(mux)
+	securedMux := WithCSRFProtection(WithSecurityHeaders(gate))
 
 	return &Server{
 		Server: serverbase.New(port, securedMux, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second),
+		gate:   gate,
 	}
+}
+
+// SetAuth configures the sign-in required by the UI (see Auth and
+// ServiceAuth). It returns the server for chaining.
+func (s *Server) SetAuth(a Auth) *Server {
+	s.gate.auth.Store(&a)
+	return s
 }
 
 // StaticHandler serves the shared static assets (style.css, app.js) for a

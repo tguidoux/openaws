@@ -37,6 +37,19 @@ type Integration struct {
 	IAM iamauth.Config `yaml:"iam"`
 }
 
+// UITokens are the tokens the openaws console may use to sign in to the
+// service web UI: openaws.token and, when set, openaws.console.token (the
+// registration token the console shares).
+func (i Integration) UITokens() []string {
+	var out []string
+	for _, t := range []string{i.Token, i.Console.Token} {
+		if t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // Service is what a service passes to Setup.
 type Service struct {
 	Name        string

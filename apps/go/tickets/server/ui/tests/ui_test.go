@@ -16,6 +16,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets"
 )
 
@@ -28,10 +29,10 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
 	engine := tickets.New(memory.New(), tickets.Options{})
-	srv := ui.NewServer(0, ui.Deps{
+	srv := openUI(ui.NewServer(0, ui.Deps{
 		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9350",
 		Region: "us-east-1", AccountID: "123456789012", MetricsEnabled: true,
-	}, log)
+	}, log))
 	return &fixture{srv: srv.Handler(), engine: engine}
 }
 
@@ -117,4 +118,13 @@ func wsID(t *testing.T, f *fixture) string {
 	ws, err := f.engine.GetWorkspace(context.Background(), &tickets.GetWorkspaceInput{WorkspaceId: "acme"})
 	require.NoError(t, err)
 	return ws.Workspace.WorkspaceId
+}
+
+// openUI serves the UI without sign-in (auth.enabled: false) so tests can
+// exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
+func openUI[T interface {
+	SetAuth(sharedui.Auth) *sharedui.Server
+}](s T) T {
+	s.SetAuth(sharedui.Auth{Open: true})
+	return s
 }

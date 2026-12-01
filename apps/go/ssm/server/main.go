@@ -159,8 +159,9 @@ func main() {
 	if cfg.RequestLogging.Enabled {
 		middlewares = append(middlewares, middleware.RequestLogger(log))
 	}
+	var iam *iamauth.Enforcement
 	if cfg.Auth.IsEnabled() {
-		iam := iamauth.Setup(iamauth.Options{
+		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "ssm", Account: cfg.SSM.AccountID,
 			Map: ssmResourceMapper(account, tagSvc),
 		})
@@ -259,6 +260,7 @@ func main() {
 			AccountID:      cfg.SSM.AccountID,
 			MetricsEnabled: cfg.Metrics.Enabled,
 		}, log, uiTLS)
+		uiServer.SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "ssm", Title: "OpenSSM", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: store.credentials, IAM: iam, ExtraServices: []string{"kms"}, Log: log}))
 		if uiTLS != nil {
 			uiServer.SetCertFiles(cfg.UI.TLS.CertFile, cfg.UI.TLS.KeyFile)
 		}

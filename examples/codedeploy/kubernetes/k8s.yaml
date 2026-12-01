@@ -5,11 +5,15 @@
 #
 # Usage:
 #   kubectl create namespace opencodedeploy
-#   kubectl -n opencodedeploy create secret generic opencodedeploy --from-literal=serverSecret=$(openssl rand -hex 32)
+#   kubectl -n opencodedeploy create secret generic opencodedeploy --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
 #   kubectl apply -f examples/codedeploy/kubernetes/k8s.yaml
 #   kubectl -n opencodedeploy port-forward svc/opencodedeploy 9390:9390 9391:9391
 #
-# Then create access keys in the web UI (http://localhost:9391/credentials).
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9391):
+#   export OPENAWS_TOKEN=$(kubectl -n opencodedeploy get secret opencodedeploy -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9390 --label admin
 
 ---
 apiVersion: v1
@@ -87,6 +91,11 @@ spec:
                 secretKeyRef:
                   name: opencodedeploy
                   key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: opencodedeploy
+                  key: openawsToken
           ports:
             - {name: api, containerPort: 9390}
             - {name: ui, containerPort: 9391}
