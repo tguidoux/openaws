@@ -12,13 +12,28 @@ function uiPath(path) {
 (function() {
 'use strict';
 
-// Theme toggle (persisted). One key for every service so the console and the
-// service UIs it proxies (same origin) always share the theme.
-const THEME_KEY = 'openaws-theme';
-const savedTheme = localStorage.getItem(THEME_KEY);
-if (savedTheme) {
-    document.documentElement.setAttribute('data-theme', savedTheme);
+// Sidebar collapse (persisted; theme.js applies it before paint).
+const SIDEBAR_KEY = 'openaws-sidebar';
+function syncSidebarToggles() {
+    const collapsed = document.documentElement.classList.contains('oa-side-collapsed');
+    document.querySelectorAll('[data-sidebar-toggle]').forEach(function(btn) {
+        btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+        const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+    });
 }
+document.querySelectorAll('[data-sidebar-toggle]').forEach(function(btn) { btn.addEventListener('click', function() {
+    const collapsed = document.documentElement.classList.toggle('oa-side-collapsed');
+    try { localStorage.setItem(SIDEBAR_KEY, collapsed ? 'collapsed' : 'expanded'); } catch (e) { /* storage disabled */ }
+    syncSidebarToggles();
+}); });
+syncSidebarToggles();
+
+// Theme toggle (persisted; theme.js applies the saved theme before paint).
+// One key for every service so the console and the service UIs it proxies
+// (same origin) always share the theme.
+const THEME_KEY = 'openaws-theme';
 document.querySelectorAll('[data-theme-toggle]').forEach(function(btn) { btn.addEventListener('click', function() {
     const root = document.documentElement;
     const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
@@ -29,30 +44,73 @@ document.querySelectorAll('[data-theme-toggle]').forEach(function(btn) { btn.add
     requestAnimationFrame(function() {
         requestAnimationFrame(function() { root.classList.remove('theme-switching'); });
     });
-    localStorage.setItem(THEME_KEY, next);
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* storage disabled */ }
 }); });
 
 // Confirmation dialogs for destructive forms: <form data-confirm="...">
-// Delegated so forms re-rendered by auto-refresh are covered too.
+// Delegated so forms re-rendered by auto-refresh are covered too. A form that
+// is going ahead marks its submit button busy so it can't be sent twice.
 document.addEventListener('submit', function(e) {
-    const form = e.target.closest ? e.target.closest('form[data-confirm]') : null;
-    if (form && !confirm(form.getAttribute('data-confirm'))) {
+    const form = e.target.closest ? e.target.closest('form') : null;
+    if (!form) return;
+    if (form.hasAttribute('data-confirm') && !confirm(form.getAttribute('data-confirm'))) {
         e.preventDefault();
+        return;
     }
+    if (e.defaultPrevented || form.method.toLowerCase() !== 'post') return;
+    const btn = e.submitter || form.querySelector('button[type="submit"], button:not([type])');
+    if (!btn || btn.getAttribute('aria-busy') === 'true') {
+        if (btn) e.preventDefault();
+        return;
+    }
+    btn.setAttribute('aria-busy', 'true');
+    btn.style.minWidth = btn.offsetWidth + 'px';
+    // Re-enable if the page is restored from the back-forward cache.
+    window.addEventListener('pageshow', function() { btn.removeAttribute('aria-busy'); btn.style.minWidth = ''; }, { once: true });
 });
+
+// announce reads a short status to screen readers (polite live region).
+function announce(text) {
+    let region = document.getElementById('oa-live');
+    if (!region) {
+        region = document.createElement('div');
+        region.id = 'oa-live';
+        region.className = 'sr-only';
+        region.setAttribute('aria-live', 'polite');
+        document.body.appendChild(region);
+    }
+    region.textContent = '';
+    setTimeout(function() { region.textContent = text; }, 30);
+}
+window.openawsAnnounce = announce;
 
 // Copy buttons: <button data-copy="element-id">
 document.querySelectorAll('[data-copy]').forEach(function(btn) {
     btn.addEventListener('click', function() {
         const el = document.getElementById(btn.getAttribute('data-copy'));
         if (!el || !navigator.clipboard) return;
-        navigator.clipboard.writeText(el.textContent).then(function() {
-            const original = btn.textContent;
-            btn.textContent = 'Copied!';
-            setTimeout(function() { btn.textContent = original; }, 2000);
-        });
+        navigator.clipboard.writeText(el.textContent).then(function() { copiedFeedback(btn); });
     });
 });
+
+// copiedFeedback swaps the button label for "Copied" without changing its
+// width, announces it to screen readers, then swaps it back. Exposed on
+// window for service scripts (tickets "Copy ARN").
+window.copiedFeedback = copiedFeedback;
+function copiedFeedback(btn) {
+    if (btn.dataset.copying) return;
+    btn.dataset.copying = '1';
+    const original = btn.textContent;
+    btn.style.minWidth = btn.offsetWidth + 'px';
+    btn.textContent = 'Copied';
+    announce('Copied to clipboard');
+    if (window.openawsMotion) window.openawsMotion.pop(btn);
+    setTimeout(function() {
+        btn.textContent = original;
+        btn.style.minWidth = '';
+        delete btn.dataset.copying;
+    }, 1600);
+}
 
 // Auto-refresh (services with dynamic tables set the refresh toggle in the layout).
 let refreshInterval = 5000;
@@ -200,22 +258,43 @@ document.getElementById('refresh-toggle')?.addEventListener('click', function() 
 });
 
 updateRefreshUI();
-// Only auto-start refresh on pages with dynamic content (credential table,
-// queue/message tables or a service-registered refresh handler).
-if (document.getElementById('credential-table') || document.getElementById('queue-table') || document.getElementById('message-table') || document.getElementById('metrics-dashboard')) {
+// Only pages with something to refresh (credential table, metrics dashboard
+// or a service-registered handler) show the toggle and auto-refresh; elsewhere
+// the toggle would promise live data that never comes.
+const refreshToggle = document.getElementById('refresh-toggle');
+if (typeof window.openawsRefresh === 'function' || document.getElementById('credential-table') || document.getElementById('metrics-dashboard')) {
     startRefresh();
+} else if (refreshToggle) {
+    refreshToggle.hidden = true;
 }
+
+// Create forms collapsed in <details class="oa-create" id="create">: the
+// header "Create …" button (and a #create link) opens the form and focuses
+// its first field. Without JavaScript the #create anchor still scrolls to it.
+function openCreate() {
+    const d = document.getElementById('create');
+    if (!d || d.tagName !== 'DETAILS') return false;
+    d.open = true;
+    d.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const field = d.querySelector('input:not([type="hidden"]), select, textarea');
+    if (field) field.focus({ preventScroll: true });
+    return true;
+}
+document.querySelectorAll('[data-open-create]').forEach(function(a) {
+    a.addEventListener('click', function(e) { if (openCreate()) e.preventDefault(); });
+});
+if (location.hash === '#create') openCreate();
+// A create form re-rendered with an error stays open.
+document.querySelectorAll('details.oa-create').forEach(function(d) {
+    if (d.querySelector('[aria-invalid="true"]')) d.open = true;
+});
 
 // --- Global helpers for inline onclick handlers ---
 
 // copyToClipboard copies text from an element and shows feedback on the button.
 window.copyToClipboard = function(elementId, btn) {
     const text = document.getElementById(elementId).textContent;
-    navigator.clipboard.writeText(text).then(function() {
-        const original = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(function() { btn.textContent = original; }, 2000);
-    });
+    navigator.clipboard.writeText(text).then(function() { copiedFeedback(btn); });
 };
 
 // toggleCreateForm shows/hides the create credential form.

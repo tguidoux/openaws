@@ -1,10 +1,5 @@
 {{define "content"}}
-<h1>Queues</h1>
-<p class="muted">Standard and FIFO queues served by this OpenSQS instance.</p>
-
-<div class="actions-bar">
-    <a href="/queues/new" class="btn btn-primary">+ Create queue</a>
-</div>
+<div class="oa-page-head"><h1>Queues</h1><a href="/queues/new" class="btn btn-primary">{{icon "plus"}}Create queue</a></div>
 
 {{if .Queues}}
 <table class="table" id="queue-table">
@@ -24,9 +19,9 @@
         <tr data-queue="{{.Name}}">
             <td data-label="Name"><a href="/queues/{{.Name}}">{{.Name}}</a></td>
             <td data-label="Type">{{if .IsFifo}}<span class="badge badge-fifo">FIFO</span>{{else}}<span class="badge badge-standard">Standard</span>{{end}}</td>
-            <td data-label="Available" class="num">{{.Available}}</td>
-            <td data-label="In-flight" class="num">{{.InFlight}}</td>
-            <td data-label="Delayed" class="num">{{.Delayed}}</td>
+            <td data-label="Available" class="num" data-field="Available">{{.Available}}</td>
+            <td data-label="In-flight" class="num" data-field="InFlight">{{.InFlight}}</td>
+            <td data-label="Delayed" class="num" data-field="Delayed">{{.Delayed}}</td>
             <td data-label="URL" class="url-cell">{{.URL}}</td>
             <td data-label="Actions" class="action-cell">
                 <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages from {{.Name}}?">
@@ -40,14 +35,32 @@
         {{end}}
     </tbody>
 </table>
+<script>
+// Auto-refresh: update the message counts in place; reload when queues
+// were added or removed.
+window.openawsRefresh = function() {
+    fetch(uiPath('/api/queues')).then(function(r) { return r.ok ? r.json() : Promise.reject(); }).then(function(items) {
+        var rows = document.querySelectorAll('#queue-table tbody tr[data-queue]');
+        if (items.length !== rows.length) { window.location.reload(); return; }
+        items.forEach(function(q) {
+            var row = document.querySelector('#queue-table tr[data-queue="' + CSS.escape(q.Name) + '"]');
+            if (!row) { window.location.reload(); return; }
+            ['Available', 'InFlight', 'Delayed'].forEach(function(f) {
+                var cell = row.querySelector('[data-field="' + f + '"]');
+                if (cell && cell.textContent !== String(q[f])) cell.textContent = q[f];
+            });
+        });
+    }).catch(function() {});
+};
+</script>
 {{else}}
 <p class="empty-state">No queues found. <a href="/queues/new">Create one</a>.</p>
 {{end}}
 
-<div class="card">
-    <h2>AWS CLI</h2>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <p class="hint">Point the AWS CLI or SDKs at this OpenSQS instance.</p>
     <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
-</div>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
+</details>
 {{end}}

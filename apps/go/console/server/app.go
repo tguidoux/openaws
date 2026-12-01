@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -256,48 +257,77 @@ type pageData struct {
 	Next     string
 	Form     map[string]string
 	Results  []syncResult
-	Keys     []serviceKeys
-	Created  *admin.Credential
+	Keys     []sharedKey
+	// KeyErrors are the services whose keys could not be listed.
+	KeyErrors []serviceKeys
+	// ServiceCount is the number of registered services (key coverage).
+	ServiceCount int
+	Created      *admin.Credential
 }
 
 func (a *app) newPage(r *http.Request, title, nav string) *pageData {
 	st := a.state.snapshot()
-	name := st.Settings.DisplayName
-	if name == "" {
-		name = "openaws"
+	name := displayName(st.Settings)
+	page := sharedui.Page{
+		Title:   title,
+		Nav:     nav,
+		Error:   r.URL.Query().Get("error"),
+		Success: r.URL.Query().Get("success"),
 	}
 	// Before onboarding/login, show no navigation.
 	if !st.Onboarded || (a.cfg.Console.LoginEnabled() && !a.loggedIn(r)) {
-		return &pageData{
-			Page: sharedui.Page{
-				Base:  sharedui.Base{ServiceName: name, HideBuiltinLinks: true},
-				Title: title, Nav: nav,
-				Error: r.URL.Query().Get("error"), Success: r.URL.Query().Get("success"),
+		page.Base = sharedui.Base{ServiceName: name, HideBuiltinLinks: true, TopBar: &sharedui.TopBar{Brand: name}}
+	} else {
+		bar := a.topBar(nav)
+		page.Base = sharedui.Base{
+			ServiceName:      name,
+			HideBuiltinLinks: true,
+			TopBar:           &bar,
+			NavLinks: []sharedui.NavLink{
+				{Key: "home", Href: "/", Text: "Services"},
+				{Key: "keys", Href: "/access-keys", Text: "Access keys"},
+				{Key: "settings", Href: "/settings", Text: "Settings"},
 			},
-			Services: a.views(), Settings: st.Settings, Login: a.cfg.Console.LoginEnabled(),
 		}
 	}
-	links := []sharedui.NavLink{{Key: "home", Href: "/", Text: "Services"}}
-	for _, s := range a.views() {
-		if s.HasUI {
-			links = append(links, sharedui.NavLink{Key: "svc:" + s.Name, Href: servicePrefix + s.Name + "/", Text: s.Title})
-		}
-	}
-	links = append(links,
-		sharedui.NavLink{Key: "keys", Href: "/access-keys", Text: "Access keys"},
-		sharedui.NavLink{Key: "settings", Href: "/settings", Text: "Settings"})
 	return &pageData{
-		Page: sharedui.Page{
-			Base:    sharedui.Base{ServiceName: name, NavLinks: links, HideBuiltinLinks: true},
-			Title:   title,
-			Nav:     nav,
-			Error:   r.URL.Query().Get("error"),
-			Success: r.URL.Query().Get("success"),
-		},
+		Page:     page,
 		Services: a.views(),
 		Settings: st.Settings,
 		Login:    a.cfg.Console.LoginEnabled(),
 	}
+}
+
+func displayName(s settings) string {
+	if s.DisplayName == "" {
+		return "openaws"
+	}
+	return s.DisplayName
+}
+
+// topBar is the global console bar: every registered service with a UI in
+// the Services menu, the account menu and the default region.
+func (a *app) topBar(active string) sharedui.TopBar {
+	st := a.state.snapshot()
+	bar := sharedui.TopBar{
+		Brand:   displayName(st.Settings),
+		Active:  active,
+		Region:  st.Settings.Region,
+		Account: st.Settings.AccountID,
+		SignOut: a.cfg.Console.LoginEnabled(),
+		Links: []sharedui.NavLink{
+			{Key: "keys", Href: "/access-keys", Text: "Access keys"},
+			{Key: "settings", Href: "/settings", Text: "Settings"},
+		},
+	}
+	for _, s := range a.views() {
+		if s.HasUI {
+			bar.Services = append(bar.Services, sharedui.ServiceLink{
+				Name: s.Name, Title: s.Title, Description: s.Description, Href: servicePrefix + s.Name + "/",
+			})
+		}
+	}
+	return bar
 }
 
 func (a *app) render(w http.ResponseWriter, name string, d *pageData) {
@@ -352,35 +382,13 @@ func (a *app) proxyFor(svc registered) (http.Handler, error) {
 	return h, nil
 }
 
-// consoleBar is the strip injected at the top of every proxied service page.
+// consoleBar is the global console bar injected at the top of every proxied
+// service page. It is the same bar as on the console's own pages; the shared
+// stylesheet hides the service's standalone bar that follows it.
 func (a *app) consoleBar(_ *http.Request, current string) string {
-	st := a.state.snapshot()
-	name := st.Settings.DisplayName
-	if name == "" {
-		name = "openaws"
-	}
-	// The bar reuses the shared navbar markup, so it is identical to the
-	// console's own navbar; the shared stylesheet turns the service's navbar
-	// that follows it into a secondary tab bar.
-	link := func(href, text string, active bool) string {
-		cls := "nav-link"
-		if active {
-			cls += " active"
-		}
-		return `<a href="` + template.HTMLEscapeString(href) + `" class="` + cls + `">` + template.HTMLEscapeString(text) + `</a>`
-	}
-	var b strings.Builder
-	b.WriteString(`<nav class="navbar openaws-console-bar"><div class="nav-brand"><a href="/">` + template.HTMLEscapeString(name) + `</a></div><div class="nav-links">`)
-	b.WriteString(link("/", "Services", false))
-	for _, s := range a.views() {
-		if s.HasUI {
-			b.WriteString(link(servicePrefix+s.Name+"/", s.Title, s.Name == current))
-		}
-	}
-	b.WriteString(link("/access-keys", "Access keys", false))
-	b.WriteString(link("/settings", "Settings", false))
-	b.WriteString(`</div><div class="nav-actions">` + sharedui.ThemeToggle + `</div></nav>`)
-	return b.String()
+	bar := a.topBar(current)
+	bar.Console = true
+	return sharedui.RenderTopBar(bar)
 }
 
 // ---------------------------------------------------------------------------
@@ -685,9 +693,45 @@ type serviceKeys struct {
 	Keys    []admin.Credential
 }
 
+// sharedKey is one access key and the services that hold it.
+type sharedKey struct {
+	admin.Credential
+	// Services are the titles of the services holding the key, in registry order.
+	Services []string
+}
+
+// groupKeys lists every access key once with the services that hold it,
+// newest first, and returns the services whose keys could not be listed.
+func groupKeys(per []serviceKeys) (keys []sharedKey, errs []serviceKeys) {
+	index := map[string]int{}
+	for _, sk := range per {
+		if sk.Error != "" {
+			errs = append(errs, sk)
+		}
+		for _, c := range sk.Keys {
+			i, ok := index[c.AccessKeyID]
+			if !ok {
+				index[c.AccessKeyID] = len(keys)
+				keys = append(keys, sharedKey{Credential: c})
+				i = len(keys) - 1
+			} else if c.CreatedAt.Before(keys[i].CreatedAt) {
+				keys[i].CreatedAt = c.CreatedAt
+			}
+			keys[i].Services = append(keys[i].Services, sk.Title)
+		}
+	}
+	sort.SliceStable(keys, func(i, j int) bool { return keys[i].CreatedAt.After(keys[j].CreatedAt) })
+	return keys, errs
+}
+
+func (d *pageData) setKeys(per []serviceKeys) {
+	d.Keys, d.KeyErrors = groupKeys(per)
+	d.ServiceCount = len(per)
+}
+
 func (a *app) handleAccessKeys(w http.ResponseWriter, r *http.Request) {
 	d := a.newPage(r, "Access keys", "keys")
-	d.Keys = a.listKeys(r.Context())
+	d.setKeys(a.listKeys(r.Context()))
 	a.render(w, "access_keys.html", d)
 }
 
@@ -722,7 +766,7 @@ func (a *app) handleCreateAccessKey(w http.ResponseWriter, r *http.Request) {
 	d := a.newPage(r, "Access keys", "keys")
 	d.Created = cred
 	d.Results = a.syncCredential(r.Context(), *cred)
-	d.Keys = a.listKeys(r.Context())
+	d.setKeys(a.listKeys(r.Context()))
 	a.render(w, "access_keys.html", d)
 }
 
@@ -764,4 +808,30 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// serviceGroup is one category of the console home page.
+type serviceGroup struct {
+	Category string
+	Services []serviceView
+}
+
+// ServiceGroups groups the registered services by console category, in the
+// order of the Services menu.
+func (d *pageData) ServiceGroups() []serviceGroup {
+	links := make([]sharedui.ServiceLink, 0, len(d.Services))
+	byName := map[string]serviceView{}
+	for _, s := range d.Services {
+		links = append(links, sharedui.ServiceLink{Name: s.Name, Title: s.Title})
+		byName[s.Name] = s
+	}
+	var out []serviceGroup
+	for _, g := range sharedui.GroupServices(links) {
+		grp := serviceGroup{Category: g.Category}
+		for _, l := range g.Services {
+			grp.Services = append(grp.Services, byName[l.Name])
+		}
+		out = append(out, grp)
+	}
+	return out
 }

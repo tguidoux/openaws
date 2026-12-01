@@ -16,7 +16,7 @@
   -server {{.ServerURL}} \
   -activation-id {{.Created.ActivationID}} \
   -activation-code {{.Created.ActivationCode}}</pre>
-    <button type="button" class="btn btn-primary btn-copy btn-sm" data-copy="agent-cmd">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy btn-sm" data-copy="agent-cmd">Copy</button>
 </div>
 {{end}}
 
@@ -44,7 +44,7 @@
                 <input type="hidden" name="id" value="{{$iid}}">
                 <input type="hidden" name="key" value="{{.Key}}">
                 <input type="hidden" name="action" value="remove">
-                <span class="badge badge-standard">{{.Key}}={{.Value}} <button type="submit" class="badge-x" title="Remove tag {{.Key}}" aria-label="Remove tag {{.Key}}">×</button></span>
+                <span class="badge badge-standard">{{.Key}}={{.Value}} <button type="submit" class="badge-x" title="Remove tag {{.Key}}" aria-label="Remove tag {{.Key}}">{{icon "close"}}</button></span>
             </form>
             {{end}}
             <form method="POST" action="/instances/tags" class="inline">

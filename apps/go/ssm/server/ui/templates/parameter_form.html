@@ -1,6 +1,6 @@
 {{define "content"}}
 {{with .Data}}
-<a href="/parameters" class="back-link">← Parameters</a>
+<a href="/parameters" class="back-link">{{icon "back"}}Parameters</a>
 <h1>{{if .Edit}}Edit parameter{{else}}Create parameter{{end}}</h1>
 <div class="card">
 <form method="POST" action="/parameters">

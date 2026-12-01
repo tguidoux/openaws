@@ -1,7 +1,6 @@
 {{define "content"}}
 {{template "s3styles"}}
 <h1>{{.V.Object.Key}}</h1>
-<p class="crumbs"><a href="/">Buckets</a><span class="sep">/</span><a href="/buckets/{{.V.Bucket}}">{{.V.Bucket}}</a>{{range .V.Crumbs}}<span class="sep">/</span><a href="/buckets/{{$.V.Bucket}}?prefix={{q .Prefix}}">{{.Name}}</a>{{end}}</p>
 
 <div class="card">
     <table class="table">
@@ -18,11 +17,13 @@
         {{range $k, $v := .V.Object.Tags}}<tr><th>Tag {{$k}}</th><td>{{$v}}</td></tr>{{end}}
         </tbody>
     </table>
-    <a class="btn btn-primary" href="/buckets/{{.V.Bucket}}/download?key={{q .V.Object.Key}}">Download</a>
-    <form method="POST" action="/buckets/{{.V.Bucket}}/object/delete" style="display:inline" onsubmit="return confirm('Delete this object?')">
-        <input type="hidden" name="key" value="{{.V.Object.Key}}">
-        <button type="submit" class="btn btn-danger">Delete</button>
-    </form>
+    <div class="actions-bar" style="margin:16px 0 0">
+        <a class="btn btn-primary" href="/buckets/{{.V.Bucket}}/download?key={{q .V.Object.Key}}">Download</a>
+        <form method="POST" action="/buckets/{{.V.Bucket}}/object/delete" class="inline" data-confirm="Delete this object?">
+            <input type="hidden" name="key" value="{{.V.Object.Key}}">
+            <button type="submit" class="btn btn-danger">Delete</button>
+        </form>
+    </div>
 </div>
 
 {{if gt (len .V.Versions) 1}}
@@ -37,8 +38,8 @@
             <td class="num">{{if not .DeleteMarker}}{{bytes .Size}}{{end}}</td>
             <td>{{fmtTime .LastModified}}</td>
             <td>
-                {{if not .DeleteMarker}}<a class="btn" href="/buckets/{{$.V.Bucket}}/download?key={{q .Key}}&versionId={{q .VersionID}}">Download</a>{{end}}
-                <form method="POST" action="/buckets/{{$.V.Bucket}}/object/delete" style="display:inline" onsubmit="return confirm('Permanently delete this version?')">
+                {{if not .DeleteMarker}}<a class="btn btn-secondary btn-sm" href="/buckets/{{$.V.Bucket}}/download?key={{q .Key}}&versionId={{q .VersionID}}">Download</a>{{end}}
+                <form method="POST" action="/buckets/{{$.V.Bucket}}/object/delete" class="inline" data-confirm="Permanently delete this version?">
                     <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="versionId" value="{{.VersionID}}">
                     <button type="submit" class="btn btn-danger">Delete version</button>
                 </form>

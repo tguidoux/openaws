@@ -27,7 +27,7 @@
 
         <section class="ot-section">
             <div class="ot-section-head"><h3>Sub-issues</h3>{{if $v.Children}}<span class="ot-count">{{len $v.Children}}</span>{{end}}
-                <button type="button" class="btn btn-sm btn-secondary" data-open-dialog="new-issue">+ Add sub-issue</button></div>
+                <button type="button" class="btn btn-sm btn-secondary" data-open-dialog="new-issue">{{icon "plus"}}Add sub-issue</button></div>
             {{if $v.Children}}<div class="ot-list ot-list-flat">{{range $v.Children}}{{template "issueRow" (dict "App" $app "Issue" .)}}{{end}}</div>{{end}}
         </section>
 
@@ -37,7 +37,7 @@
             <div class="ot-relation">
                 <span class="ot-rel-type">{{relationName .Type}}</span>
                 {{with .Related}}<a href="{{$app.Base}}/issue/{{.Identifier}}">{{stateIcon (index $app.StateByID .StateId)}} <span class="ot-row-id">{{.Identifier}}</span> {{.Title}}</a>{{end}}
-                <form method="POST" action="{{$v.Path}}/relations/{{.RelationId}}/delete" class="inline"><button class="btn btn-icon btn-sm" title="Remove relation" aria-label="Remove relation">✕</button></form>
+                <form method="POST" action="{{$v.Path}}/relations/{{.RelationId}}/delete" class="inline"><button class="btn btn-icon btn-sm" title="Remove relation" aria-label="Remove relation">{{icon "close"}}</button></form>
             </div>
             {{end}}
             <form method="POST" action="{{$v.Path}}/relations" class="inline-form ot-rel-form">
@@ -66,7 +66,7 @@
                         {{template "avatar" (index $app.MemberByID .AuthorId)}}
                         <strong>{{with index $app.MemberByID .AuthorId}}{{.DisplayName}}{{else}}Account{{end}}</strong>
                         <span class="muted small">{{ago .CreatedAt}}{{if .EditedAt}} (edited){{end}}</span>
-                        <form method="POST" action="{{$v.Path}}/comments/{{.CommentId}}/delete" class="inline ot-comment-del" data-confirm="Delete this comment and its replies?"><button class="btn btn-icon btn-sm" aria-label="Delete comment">✕</button></form>
+                        <form method="POST" action="{{$v.Path}}/comments/{{.CommentId}}/delete" class="inline ot-comment-del" data-confirm="Delete this comment and its replies?"><button class="btn btn-icon btn-sm" aria-label="Delete comment">{{icon "close"}}</button></form>
                     </div>
                     <div class="ot-comment-body">{{.Body}}</div>
                     {{range index $v.Replies .CommentId}}

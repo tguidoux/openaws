@@ -1,9 +1,14 @@
 {{define "content"}}
 {{template "flagstyles"}}
 {{$base := printf "/apps/%s/profiles/%s/flags/%s" .V.App.Id .V.Profile.Id .V.Key}}
-<a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}" class="back-link">← {{.V.Profile.Name}}</a>
-<h1 class="mono">{{.V.Key}}</h1>
+<a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}" class="back-link">{{icon "back"}}{{.V.Profile.Name}}</a>
+<h1 class="h1-mono">{{.V.Key}}</h1>
 {{if .V.Def.Name}}<p class="muted">{{.V.Def.Name}}{{if .V.Def.Description}} — {{.V.Def.Description}}{{end}}</p>{{end}}
+<div class="actions-bar">
+    <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete flag {{.V.Key}}? Deploy afterwards to remove it from environments.">
+        <button type="submit" class="btn btn-danger">Delete flag</button>
+    </form>
+</div>
 
 <div class="card">
     <h2>Environments</h2>
@@ -54,8 +59,8 @@
             {{if $r.Rule.Environments}}<span class="small muted">only in {{join $r.Rule.Environments ", "}}</span>{{end}}
             {{if $r.Rule.Coverage}}<span class="small muted">{{mul100 $r.Rule.Coverage}}% of {{if $r.Rule.HashAttribute}}{{$r.Rule.HashAttribute}}{{else}}id{{end}}</span>{{end}}
             <span class="spacer"></span>
-            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/up" class="inline"><button type="submit" class="btn btn-sm btn-secondary" aria-label="Move rule up">↑</button></form>
-            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/down" class="inline"><button type="submit" class="btn btn-sm btn-secondary" aria-label="Move rule down">↓</button></form>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/up" class="inline"><button type="submit" class="btn btn-sm btn-secondary btn-icon" aria-label="Move rule up">{{icon "up"}}</button></form>
+            <form method="POST" action="{{$base}}/rules/{{$r.Index}}/down" class="inline"><button type="submit" class="btn btn-sm btn-secondary btn-icon" aria-label="Move rule down">{{icon "down"}}</button></form>
             <form method="POST" action="{{$base}}/rules/{{$r.Index}}/toggle" class="inline"><button type="submit" class="btn btn-sm btn-secondary">{{if $r.Rule.Disabled}}Enable{{else}}Disable{{end}}</button></form>
             <form method="POST" action="{{$base}}/rules/{{$r.Index}}/delete" class="inline" data-confirm="Delete this rule?"><button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
         </div>
@@ -151,7 +156,7 @@
                 {{range .V.Environments}}<label class="checkbox-row"><input type="checkbox" name="environments" value="{{.Name}}"> {{.Name}}</label>{{end}}
             </fieldset>
             {{end}}
-            <button type="submit" class="btn btn-primary">Add rule</button>
+            <button type="submit" class="btn btn-secondary">Add rule</button>
         </form>
     </details>
 </div>
@@ -177,7 +182,7 @@
                 </select>
             </div>
         </div>
-        <button type="submit" class="btn btn-primary" {{if not .V.Environments}}disabled{{end}}>Evaluate</button>
+        <button type="submit" class="btn btn-secondary" {{if not .V.Environments}}disabled{{end}}>Evaluate</button>
     </form>
     {{with .V.Evaluation}}
     {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
@@ -220,10 +225,7 @@
             <div class="form-group">
                 <textarea name="json" rows="18" class="mono" aria-label="Flag JSON">{{.V.FlagJSON}}</textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Save JSON</button>
-        </form>
-        <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete flag {{.V.Key}}? Deploy afterwards to remove it from environments.">
-            <button type="submit" class="btn btn-danger">Delete flag</button>
+            <button type="submit" class="btn btn-secondary">Save JSON</button>
         </form>
     </div>
 </div>

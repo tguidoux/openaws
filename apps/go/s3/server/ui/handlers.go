@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -123,7 +124,17 @@ func (h *handler) bucketPage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "bucket.html", page(r, bucket), map[string]any{
+	bp := page(r, bucket)
+	bp.Crumbs = []sharedui.NavLink{{Href: "/", Text: "Buckets"}}
+	if prefix != "" {
+		bp.Crumbs = append(bp.Crumbs, sharedui.NavLink{Href: "/buckets/" + bucket, Text: bucket})
+		cs := crumbs(prefix)
+		for _, c := range cs[:len(cs)-1] {
+			bp.Crumbs = append(bp.Crumbs, sharedui.NavLink{Href: "/buckets/" + bucket + "?prefix=" + url.QueryEscape(c.Prefix), Text: c.Name})
+		}
+		bp.Title = cs[len(cs)-1].Name
+	}
+	h.render(w, "bucket.html", bp, map[string]any{
 		"Bucket": b, "Prefix": prefix, "Crumbs": crumbs(prefix), "List": list, "Endpoint": h.endpoint,
 	})
 }
@@ -217,7 +228,12 @@ func (h *handler) objectPage(w http.ResponseWriter, r *http.Request) {
 	if i := strings.LastIndex(key, "/"); i >= 0 {
 		parent = key[:i+1]
 	}
-	h.render(w, "object.html", page(r, key), map[string]any{
+	op := page(r, strings.TrimPrefix(key, parent))
+	op.Crumbs = []sharedui.NavLink{{Href: "/", Text: "Buckets"}, {Href: "/buckets/" + bucket, Text: bucket}}
+	for _, c := range crumbs(parent) {
+		op.Crumbs = append(op.Crumbs, sharedui.NavLink{Href: "/buckets/" + bucket + "?prefix=" + url.QueryEscape(c.Prefix), Text: c.Name})
+	}
+	h.render(w, "object.html", op, map[string]any{
 		"Bucket": bucket, "Object": obj, "Versions": mine, "Parent": parent, "Crumbs": crumbs(parent),
 		"URI": "s3://" + bucket + "/" + key,
 	})

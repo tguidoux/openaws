@@ -64,7 +64,7 @@ type Server struct {
 func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
 	mux.Handle("/static/", StaticHandler())
 
-	securedMux := WithCSRFProtection(WithSecurityHeaders(mux))
+	securedMux := WithCSRFProtection(WithSecurityHeaders(WithNotFoundPage(mux)))
 
 	return &Server{
 		Server: serverbase.New(port, securedMux, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second),

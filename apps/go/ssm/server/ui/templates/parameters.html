@@ -7,11 +7,11 @@
         <input type="text" name="q" value="{{.Data.Filter}}" placeholder="Filter by name…" aria-label="Filter parameters by name">
         <button type="submit" class="btn btn-secondary">Search</button>
     </form>
-    <a href="/parameters/new" class="btn btn-primary">+ Create parameter</a>
+    <a href="/parameters/new" class="btn btn-primary">{{icon "plus"}}Create parameter</a>
 </div>
 
 {{if .Data.Parameters}}
-<p class="muted small">{{.Data.Count}} parameter(s)</p>
+<p class="muted small">{{plural .Data.Count "parameter"}}</p>
 <table class="table" id="parameter-table">
     <thead>
         <tr>
@@ -38,10 +38,10 @@
 <p class="empty-state">No parameters found. <a href="/parameters/new">Create one</a>.</p>
 {{end}}
 
-<div class="card">
-    <h2>AWS CLI</h2>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <p class="hint">Point the AWS CLI or SDKs at this OpenSSM instance.</p>
     <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
-</div>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
+</details>
 {{end}}

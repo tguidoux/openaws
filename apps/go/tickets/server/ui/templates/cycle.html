@@ -3,7 +3,7 @@
 <header class="ot-header">
     <nav class="ot-crumbs">{{with $v.Team}}<a href="{{$app.Base}}/team/{{.Key}}/cycles">{{.Name}} cycles</a> ›{{end}} <span>Cycle {{$c.Number}}{{with $c.Name}} · {{.}}{{end}}</span></nav>
     <div class="ot-header-actions">
-        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">+ New issue</button>
+        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">{{icon "plus"}}New issue</button>
         <form method="POST" action="{{$app.Base}}/cycle/{{$c.CycleId}}/delete" class="inline" data-confirm="Delete this cycle? Its issues are kept."><button class="btn btn-sm btn-danger">Delete</button></form>
     </div>
 </header>

@@ -29,6 +29,16 @@ type Store interface {
 	// Returns an error if the store is closed or the context is cancelled.
 	ReceiveMessages(ctx context.Context, maxMessages int, visibilityTimeout int, waitTimeSeconds int) ([]*types.Message, error)
 
+	// PeekMessages returns up to maxMessages visible messages without
+	// receiving them: no receive count, visibility, receipt handle or
+	// redrive change. Used by the web UI to display queue contents.
+	PeekMessages(ctx context.Context, maxMessages int) ([]*types.Message, error)
+
+	// DeleteMessageByID removes a visible or in-flight message by its message
+	// ID (web UI deletion of a peeked message). Returns an error if the
+	// message does not exist.
+	DeleteMessageByID(ctx context.Context, messageID string) error
+
 	// DeleteMessage removes a message from the queue by its receipt handle.
 	// Returns an error if the receipt handle is invalid or the store fails.
 	DeleteMessage(ctx context.Context, receiptHandle string) error

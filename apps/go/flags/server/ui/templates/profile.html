@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "flagstyles"}}
-<a href="/apps/{{.V.App.Id}}" class="back-link">← {{.V.App.Name}}</a>
+<a href="/apps/{{.V.App.Id}}" class="back-link">{{icon "back"}}{{.V.App.Name}}</a>
 <h1>{{.V.Profile.Name}} {{if .V.IsFlags}}<span class="badge badge-success">Feature flags</span>{{else}}<span class="badge badge-standard">Freeform</span>{{end}}</h1>
 <dl class="details">
     <dt>Profile ID</dt><dd class="mono">{{.V.Profile.Id}}</dd>
@@ -124,7 +124,7 @@
             </div>
         </div>
         <label class="checkbox-row"><input type="checkbox" name="enabled"> Enabled by default</label>
-        <button type="submit" class="btn btn-primary">Create flag</button>
+        <button type="submit" class="btn btn-secondary">Create flag</button>
     </form>
 </div>
 
@@ -136,7 +136,7 @@
 
 curl -X POST {{.V.Endpoint}}/openflags/v1/evaluate (SigV4 signed) \
   -d '{"application":"{{.V.App.Name}}","environment":"ENV","profile":"{{.V.Profile.Name}}","attributes":{"id":"user-1"}}'</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-usage">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-usage">Copy</button>
 </div>
 {{else}}
 <div class="card">
@@ -159,7 +159,7 @@ curl -X POST {{.V.Endpoint}}/openflags/v1/evaluate (SigV4 signed) \
                 <input type="text" id="vd" name="description" maxlength="1024">
             </div>
         </div>
-        <button type="submit" class="btn btn-primary">Save new version</button>
+        <button type="submit" class="btn btn-secondary">Save new version</button>
     </form>
 </div>
 {{end}}

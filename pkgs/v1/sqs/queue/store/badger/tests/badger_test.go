@@ -331,3 +331,25 @@ func TestBadgerVisibilityTimeout(t *testing.T) {
 	require.Len(t, msgs, 1)
 	assert.Equal(t, 2, msgs[0].ApproximateReceiveCount)
 }
+
+func TestPeekMessagesDoesNotReceive(t *testing.T) {
+	s, cleanup := newTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+	require.NoError(t, s.SendMessage(ctx, &types.Message{MessageID: "msg-1", Body: "hello"}, 0))
+
+	for i := 0; i < 3; i++ {
+		msgs, err := s.PeekMessages(ctx, 10)
+		require.NoError(t, err)
+		require.Len(t, msgs, 1)
+		assert.Equal(t, "hello", msgs[0].Body)
+		assert.Equal(t, 0, msgs[0].ApproximateReceiveCount)
+	}
+	received, err := s.ReceiveMessages(ctx, 10, 30, 0)
+	require.NoError(t, err)
+	require.Len(t, received, 1)
+	assert.Equal(t, 1, received[0].ApproximateReceiveCount, "peeks never counted as receives")
+	msgs, err := s.PeekMessages(ctx, 10)
+	require.NoError(t, err)
+	assert.Empty(t, msgs, "in-flight messages are not peeked")
+}

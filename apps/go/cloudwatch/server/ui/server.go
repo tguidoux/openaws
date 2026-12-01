@@ -32,7 +32,7 @@ var (
 var base = sharedui.Base{
 	ServiceName: "OpenCloudWatch",
 	NavLinks: []sharedui.NavLink{
-		{Key: "home", Href: "/", Text: "Browse"},
+		{Key: "home", Href: "/", Text: "Namespaces"},
 		{Key: "intake", Href: "/intake", Text: "Intake setup"},
 	},
 }

@@ -31,9 +31,7 @@
         const copy = e.target.closest('[data-copy-text]');
         if (copy && navigator.clipboard) {
             navigator.clipboard.writeText(copy.getAttribute('data-copy-text')).then(function () {
-                const t = copy.textContent;
-                copy.textContent = 'Copied!';
-                setTimeout(function () { copy.textContent = t; }, 1500);
+                if (window.copiedFeedback) window.copiedFeedback(copy);
             });
         }
     });

@@ -26,7 +26,7 @@ type namespaceRow struct {
 
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	account, accounts := s.account(r)
-	p := &page{Page: &sharedui.Page{Title: "Metrics", Nav: "home"}, Account: account, Accounts: accounts}
+	p := &page{Page: &sharedui.Page{Title: "Namespaces", Nav: "home"}, Account: account, Accounts: accounts}
 	all, err := s.opts.Engine.AllSeries(account)
 	if err != nil {
 		p.Error = err.Error()
@@ -74,7 +74,7 @@ func (s *server) namespace(w http.ResponseWriter, r *http.Request) {
 	account, accounts := s.account(r)
 	ns := r.PathValue("ns")
 	filter := strings.TrimSpace(r.URL.Query().Get("q"))
-	p := &page{Page: &sharedui.Page{Title: ns, Nav: "home"}, Account: account, Accounts: accounts}
+	p := &page{Page: &sharedui.Page{Title: ns, Nav: "home", Crumbs: []sharedui.NavLink{{Href: "/", Text: "Namespaces"}}}, Account: account, Accounts: accounts}
 	all, err := s.opts.Engine.AllSeries(account)
 	if err != nil {
 		p.Error = err.Error()
@@ -130,6 +130,10 @@ func (s *server) series(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Title = ser.Metric.MetricName
+	p.Crumbs = []sharedui.NavLink{
+		{Href: "/", Text: "Namespaces"},
+		{Href: "/namespaces/" + url.PathEscape(ser.Metric.Namespace) + "?account=" + url.QueryEscape(account), Text: ser.Metric.Namespace},
+	}
 	keys := make([]string, len(chartRanges))
 	for i, rg := range chartRanges {
 		keys[i] = rg.Key

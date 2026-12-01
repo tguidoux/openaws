@@ -3,42 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.ServiceName}} — {{.Title}}</title>
+    <title>{{.Title}} · {{.ServiceName}}</title>
+    <meta name="description" content="{{.ServiceName}} console: {{.Title}}">
+    <meta name="theme-color" content="#18191b">
     <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/theme.js"></script>
     {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 </head>
-<body>
-    <nav class="navbar">
-        <div class="nav-brand">
-            <a href="/">{{.ServiceName}}</a>
-        </div>
-        <div class="nav-links">
-            {{range .NavLinks}}
-            <a href="{{.Href}}" class="nav-link{{if eq $.Nav .Key}} active{{end}}">{{.Text}}</a>
-            {{end}}
-            {{if not .HideBuiltinLinks}}
-            <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}">Credentials</a>
-            {{if .MetricsEnabled}}
-            <a href="/metrics" class="nav-link{{if eq .Nav "metrics"}} active{{end}}">Metrics</a>
-            {{end}}
-            {{end}}
-        </div>
-        <div class="nav-actions">
+<body class="oa-app{{if not .ShowSideNav}} oa-app-bare{{end}}">
+    <aside class="oa-side" data-oa-bar-slot>
+        {{.TopBarHTML}}
+        {{if .ShowSideNav}}
+        <nav class="oa-sidenav" aria-label="{{.ServiceName}}">
+            {{if .ShowNavTitle}}<a class="oa-sidenav-title" href="/">{{.ServiceName}}</a>{{end}}
+            {{template "oa-navlists" .}}
             {{if .ShowRefreshToggle}}
-            <button id="refresh-toggle" class="btn btn-icon" title="Auto-refresh">
+            <button id="refresh-toggle" type="button" class="btn btn-secondary btn-sm oa-refresh" title="Auto-refresh interval" aria-label="Auto-refresh interval">
                 <span class="refresh-dot"></span>
+                <span>Auto-refresh</span>
                 <span class="refresh-label">5s</span>
             </button>
             {{end}}
-            {{themeToggle}}
+        </nav>
+        {{end}}
+    </aside>
+    <main class="oa-panel" id="main" tabindex="-1">
+        {{if .ShowSideNav}}
+        <nav class="oa-panel-tabs" aria-label="{{.ServiceName}} pages">{{template "oa-navlists" .}}</nav>
+        {{end}}
+        {{if and .ShowSideNav .Title}}
+        <header class="oa-panel-head">
+            <nav class="oa-crumbs" aria-label="Breadcrumb">
+                <a href="/">{{.ServiceName}}</a>
+                {{range .Crumbs}}<span class="oa-crumb-sep" aria-hidden="true">/</span><a href="{{.Href}}">{{.Text}}</a>{{end}}
+                {{if ne .Title .ServiceName}}<span class="oa-crumb-sep" aria-hidden="true">/</span><span aria-current="page">{{.Title}}</span>{{end}}
+            </nav>
+        </header>
+        {{end}}
+        <div class="container">
+            {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+            {{if .Success}}<div class="alert alert-success" role="status">{{.Success}}</div>{{end}}
+            <div class="oa-page">
+            {{template "content" .}}
+            </div>
         </div>
-    </nav>
-    <main class="container">
-        {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
-        {{if .Success}}<div class="alert alert-success">{{.Success}}</div>{{end}}
-        {{template "content" .}}
     </main>
+    <div class="oa-cmd" data-cmd-dialog hidden>
+        <div class="oa-cmd-scrim" data-cmd-close></div>
+        <div class="oa-cmd-panel" role="dialog" aria-modal="true" aria-label="Search services and pages">
+            <div class="oa-cmd-input">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                <input type="text" placeholder="Search services and pages" aria-label="Search services and pages" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="oa-cmd-list">
+                <kbd>Esc</kbd>
+            </div>
+            <div class="oa-cmd-list" id="oa-cmd-list" role="listbox" data-fluid></div>
+            <p class="oa-cmd-empty" hidden>No service or page matches.</p>
+            <p class="sr-only" data-cmd-status aria-live="polite"></p>
+        </div>
+    </div>
+    <script src="/static/lib/gsap.min.js"></script>
+    <script src="/static/motion.js"></script>
     <script src="/static/app.js"></script>
 </body>
 </html>
 {{end}}
+{{define "oa-navlists"}}<div class="oa-sidenav-list" data-fluid>
+                {{range .NavLinks}}<a href="{{.Href}}" class="nav-link{{if eq $.Nav .Key}} active{{end}}" data-cmd="{{.Text}}" data-cmd-group="{{$.ServiceName}}"{{if eq $.Nav .Key}} aria-current="page"{{end}}><span class="oa-weight" data-text="{{.Text}}">{{.Text}}</span></a>
+                {{end}}</div>
+            {{if not .HideBuiltinLinks}}{{if .NavLinks}}<div class="oa-sidenav-sep" role="presentation"></div>{{end}}
+            <div class="oa-sidenav-list" data-fluid>
+                <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}" data-cmd="Credentials" data-cmd-group="{{.ServiceName}}"{{if eq .Nav "credentials"}} aria-current="page"{{end}}><span class="oa-weight" data-text="Credentials">Credentials</span></a>
+                {{if .MetricsEnabled}}<a href="/metrics" class="nav-link{{if eq .Nav "metrics"}} active{{end}}" data-cmd="Metrics" data-cmd-group="{{.ServiceName}}"{{if eq .Nav "metrics"}} aria-current="page"{{end}}><span class="oa-weight" data-text="Metrics">Metrics</span></a>{{end}}
+            </div>{{end}}{{end}}

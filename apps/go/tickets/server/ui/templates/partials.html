@@ -33,7 +33,7 @@
             <a href="{{$.App.Base}}/team/{{.Key}}/settings" class="ot-side-link ot-sub">Team settings</a>
         </details>
         {{else}}
-        <a href="{{.App.Base}}/settings#teams" class="ot-side-link muted">+ Create a team</a>
+        <a href="{{.App.Base}}/settings#teams" class="ot-side-link muted">{{icon "plus"}}Create a team</a>
         {{end}}
     </nav>
     <div class="ot-side-footer">
@@ -42,7 +42,7 @@
             <input type="hidden" name="back" value="{{.App.Path}}">
             {{template "avatar" .App.Actor}}
             <select name="member" aria-label="Acting as" data-autosubmit>
-                <option value="">Account (no member)</option>
+                <option value="">Account owner</option>
                 {{range .App.ActiveMembers}}<option value="{{.MemberId}}"{{if and $.App.Actor (eq .MemberId $.App.Actor.MemberId)}} selected{{end}}>{{.DisplayName}}</option>{{end}}
             </select>
         </form>
@@ -69,7 +69,7 @@
                 {{range $app.Teams}}<option value="{{.TeamId}}"{{if eq .TeamId $app.NewIssue.TeamId}} selected{{end}}>{{.Key}}</option>{{end}}
             </select>
             <span class="muted">› {{if $app.NewIssue.ParentRef}}New sub-issue of {{$app.NewIssue.ParentRef}}{{else}}New issue{{end}}</span>
-            <button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">✕</button>
+            <button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">{{icon "close"}}</button>
         </div>
         <input type="text" name="Title" class="ot-title-input" placeholder="Issue title" required maxlength="512" autofocus>
         <textarea name="Description" class="ot-desc-input" placeholder="Add description… (Markdown)" rows="5"></textarea>

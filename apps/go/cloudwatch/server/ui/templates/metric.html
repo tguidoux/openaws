@@ -1,35 +1,40 @@
 {{define "content"}}
 {{with .Data}}
 {{$s := index . "Series"}}
-<a class="back-link" href="/namespaces/{{pathEscape $s.Metric.Namespace}}?account={{queryEscape $.Account}}">&larr; {{$s.Metric.Namespace}}</a>
+<a class="back-link" href="/namespaces/{{pathEscape $s.Metric.Namespace}}?account={{queryEscape $.Account}}">{{icon "back"}}{{$s.Metric.Namespace}}</a>
 <h1>{{$s.Metric.MetricName}}</h1>
 <p class="muted">
     {{range $s.Metric.Dimensions}}<span class="badge badge-standard">{{.Name}}={{.Value}}</span> {{end}}
-    &middot; unit <strong>{{index . "Unit"}}</strong> &middot; {{index . "Kind"}}
+    {{if $s.Metric.Dimensions}}&middot; {{end}}unit <strong>{{index . "Unit"}}</strong> &middot; {{index . "Kind"}}
     &middot; first write {{index . "FirstSeen"}} &middot; last write {{index . "LastSeen"}}
 </p>
 
 <div class="card">
     <div class="form-row">
-        <label>Range
+        <label for="chart-range">Range
             <select id="chart-range">{{range index . "Ranges"}}<option value="{{.}}"{{if eq . "1h"}} selected{{end}}>{{.}}</option>{{end}}</select>
         </label>
-        <label>Statistic
+        <label for="chart-stat">Statistic
             <select id="chart-stat">{{range index . "Stats"}}<option value="{{.}}"{{if and (eq . "Sum") (eq (index $.Data "Kind") "counter")}} selected{{else if and (eq . "Average") (ne (index $.Data "Kind") "counter")}} selected{{end}}>{{.}}</option>{{end}}</select>
         </label>
         <span class="hint" id="chart-info"></span>
     </div>
-    <div id="chart" data-series="{{$s.ID}}" data-account="{{$.Account}}" style="width:100%;height:280px"></div>
+    <div id="chart" class="cw-chart" role="img" aria-label="Chart of {{$s.Metric.MetricName}}" data-series="{{$s.ID}}" data-account="{{$.Account}}" style="width:100%;height:280px"></div>
+    <p class="sr-only" id="chart-summary" aria-live="polite"></p>
+    <details class="cw-data" id="chart-data" hidden>
+        <summary>Show data as a table</summary>
+        <div class="table-wrap" style="max-height:320px;overflow:auto;overscroll-behavior:contain"><table class="table table-compact"><caption class="sr-only">Data points</caption><thead><tr><th scope="col">Time</th><th scope="col" class="num">Value</th></tr></thead><tbody></tbody></table></div>
+    </details>
 </div>
 
 <div class="card">
     <h2>Read it</h2>
     <p class="hint">AWS CLI</p>
     <pre class="export-block" id="cli-example">{{index . "CLIExample"}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-example">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-example">Copy</button>
     <p class="hint">PromQL (Grafana, Prometheus data source pointed at the API endpoint)</p>
     <pre class="export-block" id="promql-example">{{index . "PromQL"}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="promql-example">Copy</button>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="promql-example">Copy</button>
 </div>
 
 <form method="POST" action="/series/{{$s.ID}}/delete?account={{queryEscape $.Account}}" class="inline" data-confirm="Delete this metric and all its data points? This cannot be undone.">
@@ -44,6 +49,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const statSel = document.getElementById('chart-stat');
     const info = document.getElementById('chart-info');
     const NS = 'http://www.w3.org/2000/svg';
+    const summary = document.getElementById('chart-summary');
+    const dataBox = document.getElementById('chart-data');
+    let last = null;
+
+    // Range and statistic live in the URL, so reload, back and shared links keep them.
+    const params = new URLSearchParams(location.search);
+    if (params.get('range') && [...rangeSel.options].some(o => o.value === params.get('range'))) rangeSel.value = params.get('range');
+    if (params.get('stat') && [...statSel.options].some(o => o.value === params.get('stat'))) statSel.value = params.get('stat');
+    function syncURL() {
+        const p = new URLSearchParams(location.search);
+        p.set('range', rangeSel.value);
+        p.set('stat', statSel.value);
+        history.replaceState(null, '', location.pathname + '?' + p);
+    }
+    function accent() { return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || 'currentColor'; }
 
     function svg(tag, attrs, parent) {
         const n = document.createElementNS(NS, tag);
@@ -56,11 +76,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return Math.round(v * 1000) / 1000;
     }
     function draw(data) {
+        el.setAttribute('role', 'img');
         el.innerHTML = '';
         const w = el.clientWidth || 800, h = el.clientHeight || 280, pad = {l: 60, r: 10, t: 10, b: 30};
         const root = svg('svg', {width: w, height: h, viewBox: `0 0 ${w} ${h}`}, el);
         if (!data.timestamps.length) {
-            svg('text', {x: w / 2, y: h / 2, 'text-anchor': 'middle', fill: 'currentColor'}, root).textContent = 'No data points in this range';
+            svg('text', {x: w / 2, y: h / 2, 'text-anchor': 'middle', fill: 'currentColor'}, root).textContent = 'No data points in this range. Try a longer range.';
+            summary.textContent = 'No data points in this range.';
+            dataBox.hidden = true;
             return;
         }
         const ts = data.timestamps, vs = data.values;
@@ -84,26 +107,64 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? {hour: '2-digit', minute: '2-digit'}
                     : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
         }
+        svg('text', {x: 4, y: pad.t + 4, 'font-size': 11, fill: 'currentColor', 'fill-opacity': 0.7}, root).textContent = data.unit || '';
+        const color = accent();
         const d = ts.map((t, i) => (i ? 'L' : 'M') + x(t).toFixed(1) + ',' + y(vs[i]).toFixed(1)).join('');
-        svg('path', {d: d, fill: 'none', stroke: '#4f8cff', 'stroke-width': 2}, root);
+        svg('path', {d: d, fill: 'none', stroke: color, 'stroke-width': 2}, root);
         ts.forEach((t, i) => {
-            const c = svg('circle', {cx: x(t), cy: y(vs[i]), r: ts.length > 120 ? 1.5 : 3, fill: '#4f8cff'}, root);
+            const c = svg('circle', {cx: x(t), cy: y(vs[i]), r: ts.length > 120 ? 1.5 : 3, fill: color}, root);
             svg('title', {}, c).textContent = new Date(t * 1000).toISOString() + ' — ' + vs[i];
         });
+        const lo = Math.min(...vs), hi = Math.max(...vs);
+        summary.textContent = `${data.stat} of ${ts.length} points from ${new Date(t0 * 1000).toLocaleString()} to ${new Date(t1 * 1000).toLocaleString()}: minimum ${fmt(lo)}, maximum ${fmt(hi)}, latest ${fmt(vs[vs.length - 1])} ${data.unit || ''}.`;
+        el.setAttribute('aria-label', summary.textContent);
+        const body = dataBox.querySelector('tbody');
+        body.innerHTML = '';
+        ts.slice().reverse().forEach((t, i) => {
+            const tr = document.createElement('tr');
+            const a = document.createElement('td'); a.textContent = new Date(t * 1000).toLocaleString();
+            const b = document.createElement('td'); b.className = 'num'; b.textContent = vs[vs.length - 1 - i];
+            tr.append(a, b); body.appendChild(tr);
+        });
+        dataBox.hidden = false;
     }
     function load() {
+        el.setAttribute('aria-busy', 'true');
         const q = new URLSearchParams({range: rangeSel.value, stat: statSel.value, account: el.dataset.account});
         fetch(uiPath('/api/series/' + encodeURIComponent(el.dataset.series) + '/data?' + q))
             .then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(t)))
             .then(data => {
+                last = data;
                 info.textContent = `${data.stat} per ${data.period}s · ${data.timestamps.length} points · ${data.unit}`;
                 draw(data);
             })
-            .catch(err => { info.textContent = 'Error: ' + err; });
+            .catch(err => {
+                el.removeAttribute('role');
+                el.innerHTML = '';
+                info.textContent = '';
+                const p = document.createElement('p');
+                p.className = 'alert alert-error';
+                p.setAttribute('role', 'alert');
+                p.textContent = 'Could not load the data: ' + String(err).trim() + ' ';
+                const retry = document.createElement('button');
+                retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = 'Try again';
+                retry.addEventListener('click', load);
+                p.appendChild(retry);
+                el.appendChild(p);
+            })
+            .finally(() => el.removeAttribute('aria-busy'));
     }
-    rangeSel.addEventListener('change', load);
-    statSel.addEventListener('change', load);
-    window.addEventListener('resize', load);
+    rangeSel.addEventListener('change', () => { syncURL(); load(); });
+    statSel.addEventListener('change', () => { syncURL(); load(); });
+    // Redraw from the loaded data when the chart's width changes; no refetch.
+    let lastWidth = el.clientWidth;
+    new ResizeObserver(() => {
+        if (el.clientWidth === lastWidth || !last) return;
+        lastWidth = el.clientWidth;
+        draw(last);
+    }).observe(el);
+    // Follow the theme's accent when the theme is switched.
+    new MutationObserver(() => { if (last) draw(last); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
     load();
 });
 </script>

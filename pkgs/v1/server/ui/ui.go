@@ -73,6 +73,9 @@ type Base struct {
 	// HideBuiltinLinks hides the built-in Credentials and Metrics nav links
 	// (used by the openaws console, which has its own pages).
 	HideBuiltinLinks bool
+	// TopBar, when set, replaces the standalone top bar (the openaws console
+	// lists its registered services there).
+	TopBar *TopBar
 }
 
 // Page is the data for one rendered page. It embeds the service Base so the
@@ -89,6 +92,28 @@ type Page struct {
 	// Refresh, when > 0, reloads the page every N seconds (live status pages).
 	Refresh int
 	Data    any
+	// Crumbs are the ancestor pages between the service home and this page
+	// (e.g. a metric's namespace), rendered in the breadcrumb.
+	Crumbs []NavLink
+	// Form holds the submitted values when a form is re-rendered after a
+	// validation error, so the user keeps what they typed.
+	Form map[string]string
+	// FieldErrors maps a form field name to its error, rendered under the
+	// field by the shared "fieldError" template.
+	FieldErrors map[string]string
+}
+
+// FormValue returns the re-rendered value of a form field, or def.
+func (p Page) FormValue(name, def string) string {
+	if v, ok := p.Form[name]; ok {
+		return v
+	}
+	return def
+}
+
+// FieldError returns the validation error of a form field ("" when none).
+func (p Page) FieldError(name string) string {
+	return p.FieldErrors[name]
 }
 
 // CredentialView is the view-model for a credential in the shared
@@ -271,8 +296,8 @@ func (h *CredentialHandler) ListAPI(w http.ResponseWriter, r *http.Request) {
 // ThemeToggle is the theme switch button rendered in the shared layout and
 // in the console bar the openaws console injects above proxied service UIs.
 const ThemeToggle = `<button type="button" class="btn btn-icon" data-theme-toggle title="Toggle theme" aria-label="Toggle theme">` +
-	`<svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>` +
-	`<svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>` +
+	`<svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>` +
+	`<svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>` +
 	`</button>`
 
 // Funcs returns the template function map shared by service UIs (path
@@ -280,13 +305,59 @@ const ThemeToggle = `<button type="button" class="btn btn-icon" data-theme-toggl
 // entries on top (e.g. SSM's statusClass badge helper).
 func Funcs() template.FuncMap {
 	return template.FuncMap{
-		"pathEscape":  pathEscape,
-		"queryEscape": queryEscape,
-		"fmtGoTime":   fmtGoTime,
-		"join":        strings.Join,
-		"list":        func(items ...string) []string { return items },
-		"themeToggle": func() template.HTML { return template.HTML(ThemeToggle) },
+		"pathEscape":      pathEscape,
+		"queryEscape":     queryEscape,
+		"fmtGoTime":       fmtGoTime,
+		"join":            strings.Join,
+		"lower":           strings.ToLower,
+		"humanize":        Humanize,
+		"plural":          Plural,
+		"icon":            Icon,
+		"list":            func(items ...string) []string { return items },
+		"themeToggle":     func() template.HTML { return template.HTML(ThemeToggle) },
+		"serviceGlyph":    ServiceGlyph,
+		"serviceCategory": ServiceCategory,
+		"categorySlug":    CategorySlug,
 	}
+}
+
+// fieldErrorTemplate renders a field's validation error under it:
+//
+//	<input id="name" name="name" value="{{.FormValue "name" ""}}" {{if .FieldError "name"}}aria-invalid="true" aria-describedby="name-error"{{end}}>
+//	{{template "fieldError" (list "name" (.FieldError "name"))}}
+const fieldErrorTemplate = `{{define "fieldError"}}{{if index . 1}}<p class="field-error" id="{{index . 0}}-error">{{index . 1}}</p>{{end}}{{end}}`
+
+// Humanize turns an API enum (READY_FOR_DEPLOYMENT, IMMUTABLE, disabled)
+// into sentence case for display ("Ready for deployment").
+func Humanize(s string) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "_", " "))
+	if s == "" {
+		return s
+	}
+	s = strings.ToLower(s)
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// Plural returns "1 queue" or "3 queues" (regular plurals only).
+func Plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// icons are the shared 16px stroke icons used inside buttons.
+var icons = map[string]string{
+	"plus":  `<path d="M8 3.5v9M3.5 8h9"/>`,
+	"close": `<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>`,
+	"back":  `<path d="M9.5 4L5.5 8l4 4"/>`,
+	"up":    `<path d="M4 9.5L8 5.5l4 4"/>`,
+	"down":  `<path d="M4 6.5l4 4 4-4"/>`,
+}
+
+// Icon renders a shared stroke icon (plus, close, back) sized to the text.
+func Icon(name string) template.HTML {
+	return template.HTML(`<svg class="oa-icon" viewBox="0 0 16 16" aria-hidden="true">` + icons[name] + `</svg>`)
 }
 
 // ParsePages parses the shared layout together with the given page template
@@ -294,7 +365,7 @@ func Funcs() template.FuncMap {
 // own *template.Template instance so {{define "content"}} blocks don't
 // conflict across pages. Extra funcs are merged over the shared Funcs().
 func ParsePages(pages map[string]string, extra template.FuncMap) map[string]*template.Template {
-	layout := Layout()
+	layout := Layout() + fieldErrorTemplate
 	funcs := Funcs()
 	for k, v := range extra {
 		funcs[k] = v

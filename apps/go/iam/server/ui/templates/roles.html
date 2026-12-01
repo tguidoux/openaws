@@ -1,7 +1,6 @@
 {{define "content"}}
 {{template "iamstyles"}}
-<h1>Roles</h1>
-<div class="card">
+<div class="oa-page-head"><h1>Roles</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create role</a></div>
     {{if .V.Roles}}
     <table class="table">
         <thead><tr><th>Name</th><th>Description</th><th>ARN</th><th>Last used</th></tr></thead>
@@ -17,9 +16,8 @@
         </tbody>
     </table>
     {{else}}<p class="empty-state">No roles yet.</p>{{end}}
-</div>
-<div class="card">
-    <h2>Create role</h2>
+<details class="card oa-create" id="create"{{if not .V.Roles}} open{{end}}>
+    <summary>Create role</summary>
     <form method="POST" action="/roles">
         <div class="form-row">
             <div class="form-group"><label for="role-name">Role name</label><input type="text" id="role-name" name="name" required maxlength="64"></div>
@@ -32,5 +30,5 @@
         </div>
         <button type="submit" class="btn btn-primary">Create role</button>
     </form>
-</div>
+</details>
 {{end}}

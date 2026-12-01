@@ -1,9 +1,15 @@
 {{define "content"}}
-<h1>Settings</h1>
-<form method="POST" action="/settings" class="card">
+<div class="oa-page-head">
+    <div>
+        <h1>Settings</h1>
+        <p>How the console names itself and the defaults it uses for new access keys.</p>
+    </div>
+</div>
+<form method="POST" action="/settings" class="card" style="max-width:720px">
     <div class="form-group">
         <label for="displayName">Display name</label>
-        <input type="text" name="displayName" id="displayName" value="{{.Settings.DisplayName}}">
+        <input type="text" name="displayName" id="displayName" value="{{.Settings.DisplayName}}" placeholder="openaws">
+        <p class="hint">Shown in the top bar and the browser tab.</p>
     </div>
     <div class="form-row">
         <div class="form-group">
@@ -15,9 +21,13 @@
             <input type="text" name="accountId" id="accountId" value="{{.Settings.AccountID}}">
         </div>
     </div>
-    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="submit" class="btn btn-primary">Save settings</button>
 </form>
 {{if .Login}}
-<form method="POST" action="/logout"><button type="submit" class="btn btn-secondary">Sign out</button></form>
+<div class="card" style="max-width:720px">
+    <h2>Session</h2>
+    <p class="muted" style="margin-bottom:12px">Sign out of the console on this browser.</p>
+    <form method="POST" action="/logout"><button type="submit" class="btn btn-secondary">Sign out</button></form>
+</div>
 {{end}}
 {{end}}

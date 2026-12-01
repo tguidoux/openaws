@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "flagstyles"}}
-<a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}" class="back-link">← {{.V.Profile.Name}}</a>
+<a href="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}" class="back-link">{{icon "back"}}{{.V.Profile.Name}}</a>
 <h1>Versions of {{.V.Profile.Name}}</h1>
 
 {{if .V.Versions}}
@@ -28,7 +28,7 @@
         <form method="GET" class="form-row inline-form">
             <div class="form-group"><label for="from">From</label><input type="number" id="from" name="from" value="{{.From}}" min="0"></div>
             <div class="form-group"><label for="to">To</label><input type="number" id="to" name="to" value="{{.To}}" min="1"></div>
-            <div class="form-group"><button type="submit" class="btn btn-secondary">Compare</button></div>
+            <button type="submit" class="btn btn-secondary">Compare</button>
         </form>
         {{if .Flags}}
         <table class="table table-compact">

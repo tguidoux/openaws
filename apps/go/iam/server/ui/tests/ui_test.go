@@ -26,7 +26,7 @@ func TestPagesRender(t *testing.T) {
 	require.NoError(t, err)
 	srv := ui.NewServer(0, engine, creds, "http://localhost:9380", "us-east-1", "123456789012", true, log)
 	for path, want := range map[string]string{
-		"/": "OpenIAM", "/users": "alice", "/users/alice": "alice", "/groups": "Groups", "/roles": "Roles",
+		"/": "<h1>Dashboard</h1>", "/users": "alice", "/users/alice": "alice", "/groups": "Groups", "/roles": "Roles",
 		"/policies": "AdministratorAccess", "/simulator": "Simulator", "/credentials": "Credentials", "/metrics": "Metrics",
 	} {
 		rec := httptest.NewRecorder()

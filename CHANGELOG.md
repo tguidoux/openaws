@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **ui** (every service and the console): a cloud-console redesign of the shared Web UI. An app frame with a left
+  sidebar (brand, search across every service and page with `/` or Ctrl/Cmd+K, the service's pages, every connected
+  service, the account menu and the theme switch) that collapses to an icon rail, and the content in an inset panel
+  with a breadcrumb; a console home with service tiles by category. The design system follows the Vibe-Cyber guidelines (system fonts, 11–14px type, 4/6/8px spacing,
+  32/24px controls, borderless-shadow 10px cards, underline tabs, soft-square status dots, graphite with a
+  safety-orange accent) in light and dark, and motion runs on GSAP and CSS motion tokens (75ms press, 140ms fades,
+  200/260ms panels on a soft ease-out) with a designed reduced-motion variant. GSAP is served from the binary, so the
+  UI makes no external requests. Existing service templates render unchanged.
+- **ui**: review fixes across the console and every service: AA contrast in both themes, forced-colors edges, an
+  inline field error that keeps the submitted values (`Page.Form`/`Page.FieldErrors`), a busy state on submit, an
+  HTML "Page not found" page, multi-level breadcrumbs (`Page.Crumbs`), one collapsed "Connect with the AWS CLI"
+  block per service home, collapsed create forms behind a header "Create …" button, one primary action per page,
+  menus and search that can be reopened mid-close, and an accessible CloudWatch chart (text summary, data table,
+  range and statistic in the URL).
+- **console**: the Access keys page lists every key once with the services that hold it; the home page drops the
+  stat strip and status badges; page names match their nav entries.
+
+### Fixed
+- **sqs**: viewing a queue in the web UI no longer receives its messages (it raised their receive count on every
+  view and refresh and could push them to a dead-letter queue). Stores gain `PeekMessages` and
+  `DeleteMessageByID`; the UI deletes a shown message by ID. The queue list keeps a stable order and its
+  auto-refresh now updates the counts.
+- **codedeploy**: the Applications page shows the API endpoint.
+
 ### Added
 - **s3** (OpenS3): a new service that replicates Amazon S3 on the S3 REST API (restXml, path-style and
   virtual-hosted-style), so `aws s3`, `aws s3api` and the AWS SDKs work unchanged. It covers buckets

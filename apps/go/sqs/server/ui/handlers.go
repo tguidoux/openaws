@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -73,7 +74,7 @@ func newHandler(manager *queue.QueueManager, credStore credentials.CredentialSto
 // decorateSharedPage fills the service identity on a page built by the
 // shared credentials/metrics handlers.
 func (h *handler) decorateSharedPage(p *sharedui.Page) {
-	p.Base = sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true}
+	p.Base = sqsBase
 	p.MetricsEnabled = h.metricsEnabled
 }
 
@@ -167,12 +168,20 @@ func buildCLIEnvVars(endpointURL, region, accountID string) string {
 		endpointURL, region, accountID)
 }
 
+// sqsBase is the service identity and navigation of every page.
+var sqsBase = sharedui.Base{
+	ServiceName:       "OpenSQS",
+	ShowRefreshToggle: true,
+	NavLinks:          []sharedui.NavLink{{Key: "queues", Href: "/", Text: "Queues"}},
+}
+
 // newPage returns a page with the service identity, flash messages and CLI
 // env vars filled from the request.
 func (h *handler) newPage(r *http.Request, title string) sharedui.Page {
 	return sharedui.Page{
-		Base:           sharedui.Base{ServiceName: "OpenSQS", ShowRefreshToggle: true},
+		Base:           sqsBase,
 		Title:          title,
+		Nav:            "queues",
 		Error:          r.URL.Query().Get("error"),
 		Success:        r.URL.Query().Get("success"),
 		MetricsEnabled: h.metricsEnabled,
@@ -194,15 +203,9 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	queues := h.manager.ListQueues("")
-	items := make([]queueListItem, 0, len(queues))
-	for _, q := range queues {
-		items = append(items, newQueueListItem(q, h.manager))
-	}
-
 	data := pageData{
 		Page:   h.newPage(r, "Queues"),
-		Queues: items,
+		Queues: h.queueItems(),
 	}
 	h.renderTemplate(w, "index.html", data)
 }
@@ -218,7 +221,8 @@ func (h *handler) handleCreateQueueForm(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// handleCreateQueue handles POST /queues/create.
+// handleCreateQueue handles POST /queues/create. A validation error
+// re-renders the form with the submitted values and the error under its field.
 func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -229,15 +233,26 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	queueName := r.FormValue("queueName")
+	queueName := strings.TrimSpace(r.FormValue("queueName"))
+	invalid := func(field, msg string) {
+		page := h.newPage(r, "Create Queue")
+		page.Error = "The queue was not created. Fix the highlighted field."
+		page.Form = map[string]string{}
+		for k := range r.PostForm {
+			page.Form[k] = r.PostForm.Get(k)
+		}
+		page.FieldErrors = map[string]string{field: msg}
+		w.WriteHeader(http.StatusBadRequest)
+		h.renderTemplate(w, "create_queue.html", pageData{Page: page})
+	}
 	if queueName == "" {
-		http.Redirect(w, r, "/queues/new?error=Queue+name+is+required", http.StatusSeeOther)
+		invalid("queueName", "Enter a queue name.")
 		return
 	}
 
 	// Validate queue name: alphanumeric, hyphens, underscores, and optional .fifo suffix
 	if !isValidQueueName(queueName) {
-		http.Redirect(w, r, "/queues/new?error=Queue+name+can+only+contain+alphanumeric+characters,+hyphens,+and+underscores", http.StatusSeeOther)
+		invalid("queueName", "Use only letters, numbers, hyphens and underscores (up to 80 characters).")
 		return
 	}
 
@@ -246,7 +261,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("fifoQueue") == "on" {
 		attrs.FifoQueue = true
 		if !strings.HasSuffix(queueName, ".fifo") {
-			http.Redirect(w, r, "/queues/new?error=FIFO+queue+names+must+end+with+.fifo", http.StatusSeeOther)
+			invalid("queueName", "FIFO queue names must end with .fifo.")
 			return
 		}
 	}
@@ -274,7 +289,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	_, err := h.manager.CreateQueue(queueName, attrs)
 	if err != nil {
 		h.log.Errorf("failed to create queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/queues/new?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		invalid("queueName", err.Error())
 		return
 	}
 
@@ -284,7 +299,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 
 // handleQueueRoutes dispatches queue-specific routes.
 // Paths: /queues/{name}, /queues/{name}/delete, /queues/{name}/purge,
-// /queues/{name}/messages, /queues/{name}/messages/{receiptHandle}/delete
+// /queues/{name}/messages, /queues/{name}/messages/{messageID}/delete
 func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/queues/")
 	parts := strings.Split(path, "/")
@@ -319,14 +334,14 @@ func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// POST /queues/{name}/messages/{receiptHandle}/delete
+	// POST /queues/{name}/messages/{messageID}/delete
 	if len(parts) == 4 && parts[1] == "messages" && parts[3] == "delete" && r.Method == http.MethodPost {
-		receiptHandle, err := url.PathUnescape(parts[2])
+		messageID, err := url.PathUnescape(parts[2])
 		if err != nil {
-			http.Error(w, "Invalid receipt handle encoding", http.StatusBadRequest)
+			http.Error(w, "Invalid message ID encoding", http.StatusBadRequest)
 			return
 		}
-		h.handleDeleteMessage(w, r, queueName, receiptHandle)
+		h.handleDeleteMessage(w, r, queueName, messageID)
 		return
 	}
 
@@ -425,8 +440,8 @@ func (h *handler) handleSendMessage(w http.ResponseWriter, r *http.Request, queu
 	http.Redirect(w, r, "/queues/"+url.PathEscape(queueName)+"?success=Message+sent", http.StatusSeeOther)
 }
 
-// handleDeleteMessage deletes a specific message by receipt handle.
-func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, queueName, receiptHandle string) {
+// handleDeleteMessage deletes a peeked message by its message ID.
+func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, queueName, messageID string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -438,7 +453,7 @@ func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, qu
 		return
 	}
 
-	if err := q.Store().DeleteMessage(r.Context(), receiptHandle); err != nil {
+	if err := q.Store().DeleteMessageByID(r.Context(), messageID); err != nil {
 		h.log.Errorf("failed to delete message from queue %q: %v", queueName, err)
 		http.Redirect(w, r, "/queues/"+url.PathEscape(queueName)+"?error=Failed+to+delete+message", http.StatusSeeOther)
 		return
@@ -466,11 +481,11 @@ func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queu
 
 	attrPairs := buildAttrPairs(attrs)
 
-	// Peek messages for display using 0-second visibility timeout so they
-	// remain immediately visible to other consumers (non-destructive peek).
-	msgs, err := q.Store().ReceiveMessages(r.Context(), 10, 0, 0)
+	// Peek messages for display without receiving them (no receive count,
+	// visibility or redrive change).
+	msgs, err := q.Store().PeekMessages(r.Context(), 10)
 	if err != nil {
-		h.log.Errorf("failed to receive messages for queue %q: %v", queueName, err)
+		h.log.Errorf("failed to peek messages for queue %q: %v", queueName, err)
 	}
 	msgDisplays := make([]messageDisplay, 0, len(msgs))
 	for _, m := range msgs {
@@ -538,12 +553,19 @@ func (h *handler) handleCredentialRoutes(w http.ResponseWriter, r *http.Request)
 
 // handleAPIQueues returns queue list as JSON for auto-refresh.
 func (h *handler) handleAPIQueues(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, h.queueItems())
+}
+
+// queueItems lists the queues sorted by name, so rows keep their place
+// between page loads and refreshes.
+func (h *handler) queueItems() []queueListItem {
 	queues := h.manager.ListQueues("")
 	items := make([]queueListItem, 0, len(queues))
 	for _, q := range queues {
 		items = append(items, newQueueListItem(q, h.manager))
 	}
-	writeJSON(w, items)
+	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+	return items
 }
 
 // handleAPIQueueMessages returns messages for a queue as JSON.
@@ -569,10 +591,9 @@ func (h *handler) handleAPIQueueMessages(w http.ResponseWriter, r *http.Request)
 
 	// If sub-path is "messages", return message list
 	if len(parts) == 2 && parts[1] == "messages" {
-		// Peek with 0-second visibility timeout (non-destructive)
-		msgs, err := q.Store().ReceiveMessages(r.Context(), 10, 0, 0)
+		msgs, err := q.Store().PeekMessages(r.Context(), 10)
 		if err != nil {
-			h.log.Errorf("failed to receive messages for queue %q: %v", queueName, err)
+			h.log.Errorf("failed to peek messages for queue %q: %v", queueName, err)
 		}
 		displays := make([]messageDisplay, 0, len(msgs))
 		for _, m := range msgs {

@@ -85,11 +85,14 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
 - **The same UI for every service.** The console reverse-proxies each service's own UI under `/services/<name>/`.
   - Root-relative links, forms and redirects are rewritten to stay under that prefix.
   - The shared `app.js` reads the `<meta name="openaws-base-path">` tag the console adds, so its API calls work too.
-  - A console bar is injected at the top of every page.
+  - The global console bar (`ui.RenderTopBar`) is injected at the top of every page and replaces the service's own
+    bar: a Services menu grouped by category (Storage, Containers, Application integration, Management and
+    governance, Developer tools, Security), search (`/` or Ctrl/Cmd+K) across every service and page, the default
+    region, the theme switch and the account menu (Access keys, Settings, Sign out).
   - Cookies a service UI sets (e.g. the OpenTickets acting member) are scoped to `/services/<name>/` and forwarded
     back to that service only. The console session cookie never reaches services and services cannot overwrite it.
   - New services get this for free when their UI is built on `pkgs/v1/server/ui`.
-- **Access keys across services.** The Access keys page lists each service's keys through its admin API. Creating a key
+- **Access keys across services.** The Access keys page lists every access key once, with the services that hold it (read through each service's admin API). Creating a key
   there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The
   console never stores secrets.
 - **Login.** The console password chosen during onboarding protects the console and every proxied UI. It is stored

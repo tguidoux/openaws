@@ -1,21 +1,21 @@
 {{define "ecrstyles"}}
 <style>
-.digest { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; }
-.tag-pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px; background: var(--bg-secondary, rgba(127,127,127,.2)); margin: .1rem; font-size: .8rem; }
-.mono { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; font-size: .8rem; word-break: break-all; }
+.digest { font-family: var(--mono); font-size: 12px; }
+.tag-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--tint); margin: 2px; font-size: 11px; font-family: var(--mono); }
+.mono { word-break: break-all; }
 pre.manifest { max-height: 480px; overflow: auto; }
-.modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; z-index: 100; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; z-index: 400; padding: 16px; }
 .modal.open { display: flex; }
-.modal-card { background: var(--bg, #fff); border-radius: 8px; padding: 1.5rem; max-width: 640px; width: 90%; max-height: 80vh; overflow: auto; }
+.modal-card { background: var(--surface-4); box-shadow: var(--shadow-4); border-radius: 14px; padding: 24px; max-width: 640px; width: 100%; max-height: 80vh; overflow: auto; overscroll-behavior: contain; }
 </style>
 {{end}}
 {{define "cli"}}
-<div class="card">
-    <h2>AWS CLI</h2>
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
     <p class="hint">Point the AWS CLI or SDKs at this OpenECR instance (ECR API).</p>
     <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
-</div>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
+</details>
 {{end}}
 {{define "pushcommands"}}
 <div class="modal" id="push-commands">
@@ -23,8 +23,8 @@ pre.manifest { max-height: 480px; overflow: auto; }
         <h2>Push commands</h2>
         <p class="hint">Authenticate docker with the ECR authorization token, then tag and push your image.</p>
         <pre class="export-block" id="push-commands-block">{{.}}</pre>
-        <button type="button" class="btn btn-primary btn-copy" data-copy="push-commands-block">Copy</button>
-        <button type="button" class="btn" onclick="document.getElementById('push-commands').classList.remove('open')">Close</button>
+        <button type="button" class="btn btn-secondary btn-copy" data-copy="push-commands-block">Copy</button>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('push-commands').classList.remove('open')">Close</button>
     </div>
 </div>
 {{end}}

@@ -1,26 +1,27 @@
 {{define "content"}}
-<a href="/" class="back-link">← Queues</a>
+<a href="/" class="back-link">{{icon "back"}}Queues</a>
 <h1>Create queue</h1>
 
 <div class="card">
     <form method="POST" action="/queues/create" id="create-queue-form">
         <div class="form-group">
             <label for="queueName">Queue name</label>
-            <input type="text" name="queueName" id="queueName" required placeholder="my-queue or my-queue.fifo">
-            <p class="hint">FIFO queue names must end with <code>.fifo</code></p>
+            <input type="text" name="queueName" id="queueName" required placeholder="my-queue or my-queue.fifo" value="{{.FormValue "queueName" ""}}" aria-describedby="queueName-hint{{if .FieldError "queueName"}} queueName-error{{end}}"{{if .FieldError "queueName"}} aria-invalid="true" autofocus{{end}}>
+            <p class="hint" id="queueName-hint">FIFO queue names must end with <code>.fifo</code></p>
+            {{template "fieldError" (list "queueName" (.FieldError "queueName"))}}
         </div>
 
         <div class="form-row">
             <div class="form-group">
                 <label>
-                    <input type="checkbox" name="fifoQueue" id="fifoQueue" onchange="toggleFifoHint()">
-                    FIFO Queue
+                    <input type="checkbox" name="fifoQueue" id="fifoQueue" onchange="toggleFifoHint()"{{if eq (.FormValue "fifoQueue" "") "on"}} checked{{end}}>
+                    FIFO queue
                 </label>
             </div>
             <div class="form-group">
                 <label>
-                    <input type="checkbox" name="contentBasedDeduplication">
-                    Content-Based Deduplication
+                    <input type="checkbox" name="contentBasedDeduplication"{{if eq (.FormValue "contentBasedDeduplication" "") "on"}} checked{{end}}>
+                    Content-based deduplication
                 </label>
             </div>
         </div>
@@ -28,40 +29,34 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="visibilityTimeout">Visibility timeout (s)</label>
-                <input type="number" name="visibilityTimeout" id="visibilityTimeout" value="30" min="0" max="43200">
+                <input type="number" name="visibilityTimeout" id="visibilityTimeout" value="{{.FormValue "visibilityTimeout" "30"}}" min="0" max="43200">
             </div>
             <div class="form-group">
                 <label for="delaySeconds">Delay (seconds)</label>
-                <input type="number" name="delaySeconds" id="delaySeconds" value="0" min="0" max="900">
+                <input type="number" name="delaySeconds" id="delaySeconds" value="{{.FormValue "delaySeconds" "0"}}" min="0" max="900">
             </div>
             <div class="form-group">
                 <label for="receiveMessageWaitTimeSeconds">Receive wait time (s)</label>
-                <input type="number" name="receiveMessageWaitTimeSeconds" id="receiveMessageWaitTimeSeconds" value="0" min="0" max="20">
+                <input type="number" name="receiveMessageWaitTimeSeconds" id="receiveMessageWaitTimeSeconds" value="{{.FormValue "receiveMessageWaitTimeSeconds" "0"}}" min="0" max="20">
             </div>
         </div>
 
         <details class="form-group">
-            <summary>Dead-Letter Queue (optional)</summary>
+            <summary>Dead-letter queue (optional)</summary>
             <div class="form-row">
                 <div class="form-group">
                     <label for="dlqArn">DLQ ARN</label>
-                    <input type="text" name="dlqArn" id="dlqArn" placeholder="arn:aws:sqs:us-east-1:123456789012:dead-letter">
+                    <input type="text" name="dlqArn" id="dlqArn" placeholder="arn:aws:sqs:us-east-1:123456789012:dead-letter" value="{{.FormValue "dlqArn" ""}}">
                 </div>
                 <div class="form-group">
                     <label for="maxReceiveCount">Max receive count</label>
-                    <input type="number" name="maxReceiveCount" id="maxReceiveCount" value="3" min="1" max="1000">
+                    <input type="number" name="maxReceiveCount" id="maxReceiveCount" value="{{.FormValue "maxReceiveCount" "3"}}" min="1" max="1000">
                 </div>
             </div>
         </details>
 
-        <button type="submit" class="btn btn-primary">Create Queue</button>
+        <button type="submit" class="btn btn-primary">Create queue</button>
     </form>
 </div>
 
-<div class="card">
-    <h2>AWS CLI</h2>
-    <p class="hint">Point the AWS CLI or SDKs at this OpenSQS instance.</p>
-    <pre class="export-block" id="cli-env-vars">{{.CLIEnvVars}}</pre>
-    <button type="button" class="btn btn-primary btn-copy" data-copy="cli-env-vars">Copy</button>
-</div>
 {{end}}

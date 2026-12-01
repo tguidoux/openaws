@@ -8,7 +8,7 @@
         <a href="/documents?owner={{$o}}" class="btn btn-sm {{if eq $o $.Data.Owner}}btn-primary{{else}}btn-secondary{{end}}">{{if eq $o "Self"}}Owned by me{{else if eq $o "Amazon"}}Owned by Amazon{{else}}All{{end}}</a>
         {{end}}
     </div>
-    <a href="/documents/new" class="btn btn-primary">+ Create document</a>
+    <a href="/documents/new" class="btn btn-primary">{{icon "plus"}}Create document</a>
 </div>
 
 {{if .Data.Documents}}

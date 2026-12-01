@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store/memory"
+	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/types"
 )
 
 func newTestManager() *queue.QueueManager {
@@ -119,8 +121,13 @@ func TestCreateFifoQueueMissingSuffix(t *testing.T) {
 
 	srv.Handler().ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusSeeOther, w.Code)
-	assert.Contains(t, w.Header().Get("Location"), "/queues/new?error=")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	body := w.Body.String()
+	assert.Contains(t, body, `value="bad-fifo"`, "the submitted name is kept")
+	assert.Contains(t, body, `aria-invalid="true"`)
+	assert.Contains(t, body, `id="queueName-error"`)
+	assert.Contains(t, body, "FIFO queue names must end with .fifo.")
+	assert.Contains(t, body, `name="fifoQueue" id="fifoQueue" onchange="toggleFifoHint()" checked`)
 }
 
 func TestQueueDetailPage(t *testing.T) {
@@ -488,4 +495,31 @@ func TestAPICredentialsWithData(t *testing.T) {
 	// Secret should NOT be in the API response (empty string, not the actual secret)
 	secret, _ := items[0]["SecretAccessKey"].(string)
 	assert.Empty(t, secret)
+}
+
+func TestQueueDetailPeekDoesNotReceiveAndDeletesByID(t *testing.T) {
+	manager := newTestManager()
+	log := logger.New("ui-test", logger.UncontextualLoggerType)
+	srv := ui.NewServer(0, manager, newTestCredStore(), log, false, nil)
+	q, err := manager.CreateQueue("peek-queue", nil)
+	require.NoError(t, err)
+	require.NoError(t, q.Store().SendMessage(context.Background(), &types.Message{MessageID: "m-1", Body: "hello"}, 0))
+
+	for i := 0; i < 3; i++ {
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/queues/peek-queue", nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), "hello")
+		assert.Contains(t, w.Body.String(), `action="/queues/peek-queue/messages/m-1/delete"`)
+	}
+	assert.Equal(t, 1, q.ApproximateNumberOfMessages(), "viewing the queue leaves the message visible")
+	assert.Equal(t, 0, q.ApproximateNumberOfMessagesNotVisible())
+
+	req := httptest.NewRequest(http.MethodPost, "/queues/peek-queue/messages/m-1/delete", nil)
+	req.Header.Set("Origin", "http://example.com")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	assert.Equal(t, http.StatusSeeOther, w.Code)
+	assert.Contains(t, w.Header().Get("Location"), "success=")
+	assert.Equal(t, 0, q.ApproximateNumberOfMessages())
 }

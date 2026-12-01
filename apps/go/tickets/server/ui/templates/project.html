@@ -3,7 +3,7 @@
 <header class="ot-header">
     <nav class="ot-crumbs"><a href="{{$app.Base}}/projects">Projects</a> › <span>{{$p.Name}}</span></nav>
     <div class="ot-header-actions">
-        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">+ New issue</button>
+        <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">{{icon "plus"}}New issue</button>
         <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete project {{$p.Name}}? Its issues are kept."><button class="btn btn-sm btn-danger">Delete</button></form>
     </div>
 </header>
@@ -42,7 +42,7 @@
             <strong>{{.Name}}</strong>
             {{if .TargetDate}}<span class="muted small">{{fmtDate .TargetDate}}</span>{{end}}
             <span class="small muted">{{.Completed}}/{{.Total}}</span>
-            <form method="POST" action="{{$base}}/milestones/{{.MilestoneId}}/delete" class="inline"><button class="btn btn-icon btn-sm" aria-label="Delete milestone">✕</button></form>
+            <form method="POST" action="{{$base}}/milestones/{{.MilestoneId}}/delete" class="inline"><button class="btn btn-icon btn-sm" aria-label="Delete milestone">{{icon "close"}}</button></form>
         </div>
         {{end}}
         <form method="POST" action="{{$base}}/milestones" class="inline-form">

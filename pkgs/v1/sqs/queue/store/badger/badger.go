@@ -5,6 +5,7 @@ package badger
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -478,6 +479,72 @@ func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// PeekMessages returns up to maxMessages visible messages without changing
+// their state, ordered by send time.
+func (s *BadgerStore) PeekMessages(_ context.Context, maxMessages int) ([]*types.Message, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("store is closed")
+	}
+	nowMilli := store.Now().UnixMilli()
+	var visible []storedMessage
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.Prefix = s.keyPrefix
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
+			var sm storedMessage
+			if err := it.Item().Value(func(val []byte) error { return json.Unmarshal(val, &sm) }); err != nil {
+				continue
+			}
+			if sm.VisibleAt <= nowMilli {
+				visible = append(visible, sm)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(visible, func(i, j int) bool { return visible[i].SentTimestamp < visible[j].SentTimestamp })
+	result := []*types.Message{}
+	for _, sm := range visible {
+		msg := s.storedToMessage(sm)
+		msg.IsVisible = true
+		msg.ApproximateReceiveCount = sm.ReceiveCount
+		if sm.FirstReceivedAt > 0 {
+			msg.ApproximateFirstReceiveTimestamp = time.UnixMilli(sm.FirstReceivedAt)
+		}
+		result = append(result, msg)
+		if len(result) >= maxMessages {
+			break
+		}
+	}
+	return result, nil
+}
+
+// DeleteMessageByID removes a message by its message ID.
+func (s *BadgerStore) DeleteMessageByID(_ context.Context, messageID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("store is closed")
+	}
+	key := append([]byte{}, s.msgKey(messageID)...)
+	err := s.db.Update(func(txn *badger.Txn) error {
+		if _, err := txn.Get(key); err != nil {
+			return err
+		}
+		return txn.Delete(key)
+	})
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return fmt.Errorf("message %s not found", messageID)
+	}
+	return err
 }
 
 // DeleteMessage removes a message by receipt handle.

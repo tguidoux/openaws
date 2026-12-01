@@ -1,6 +1,6 @@
 {{define "content"}}
 {{with .Data}}
-<a href="/commands" class="back-link">← Run Command</a>
+<a href="/commands" class="back-link">{{icon "back"}}Run Command</a>
 <h1>Command <span class="mono small">{{.Command.CommandID}}</span></h1>
 {{if .Active}}
 <div class="actions-bar">
