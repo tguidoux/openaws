@@ -123,6 +123,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the engine (`GetBlob`, `PutBlob`, `MountBlob`, `CompleteLayerUpload`, `BatchCheckLayerAvailability`,
   `GetDownloadUrlForLayer`, pull-through) rejects it with `InvalidParameterException`, and the memory, filesystem
   and S3 blob stores fail closed with `blob.ErrInvalidDigest`.
+- **s3**: with OpenIAM enabled, `CopyObject` and `UploadPartCopy` now also authorize `s3:GetObject`
+  (`s3:GetObjectVersion` for a `versionId`) on the `x-amz-copy-source` object with the source bucket policy.
+  Before, only `s3:PutObject` on the destination was checked, so any writer could copy (and then read) objects
+  from buckets it had no read access to.
+- **server/iamauth**: `Resource.Action` overrides the request action for one resource.
 
 ## 2026-11-29: ssm v0.2.1, sqs v0.2.2, console v0.2.1, cloudwatch v0.1.0, tickets v0.1.0, flags v0.1.0
 

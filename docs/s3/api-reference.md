@@ -108,7 +108,9 @@ resource-based policy. Notable mappings: `ListObjects*`/`HeadBucket` → `s3:Lis
 `s3:ListBucketVersions`, `HeadObject` → `s3:GetObject`, `CopyObject` and every multipart write →
 `s3:PutObject`, `ListParts` → `s3:ListMultipartUploadParts`, `DeleteObjects` → `s3:DeleteObject`, `ListBuckets`
 → `s3:ListAllMyBuckets`; reads and deletes with `versionId` use the `...Version` actions
-(`s3:GetObjectVersion`, `s3:DeleteObjectVersion`, ...). Condition keys: `s3:prefix`, `s3:delimiter`,
+(`s3:GetObjectVersion`, `s3:DeleteObjectVersion`, ...). `CopyObject` and `UploadPartCopy` also require
+`s3:GetObject` (`s3:GetObjectVersion` when the copy source has a `versionId`) on the `x-amz-copy-source` object,
+evaluated with the source bucket's policy. Condition keys: `s3:prefix`, `s3:delimiter`,
 `s3:max-keys`, `s3:VersionId`, `s3:x-amz-copy-source`, `s3:x-amz-metadata-directive`,
 `s3:x-amz-storage-class`, `s3:x-amz-content-sha256`, `s3:authType`, `s3:signatureversion`. OpenIAM ships the
 `AmazonS3FullAccess` and `AmazonS3ReadOnlyAccess` managed policies.

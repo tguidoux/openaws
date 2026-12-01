@@ -30,7 +30,7 @@ apps/go/s3/
     ├── config.go           # ServerConfig struct (config.ConfigI[T])
     ├── config.yaml         # Local dev configuration
     ├── auth_middleware.go  # Shared SigV4 middleware: S3 XML errors, StreamingBody, presigned URLs, OPTIONS exempt
-    ├── iam_authorizer.go   # OpenIAM mapper: operation -> s3:<IAM action> on bucket/object ARNs + bucket policy
+    ├── iam_authorizer.go   # OpenIAM mapper: operation -> s3:<IAM action> on bucket/object ARNs + bucket policy (+ copy source)
     ├── storage.go          # kv + credential stores, object data store, initial buckets/credentials seeding
     ├── handlers/           # S3 REST (restXml) router + operations
     │   ├── handlers.go     # Routing (method + path/vhost + sub-resource), XML errors

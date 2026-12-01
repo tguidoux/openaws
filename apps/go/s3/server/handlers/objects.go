@@ -195,9 +195,9 @@ func (h *Handler) deleteObject(req *request) error {
 	return nil
 }
 
-// parseCopySource parses x-amz-copy-source ("/bucket/key?versionId=...",
+// ParseCopySource parses x-amz-copy-source ("/bucket/key?versionId=...",
 // URL-encoded).
-func parseCopySource(v string) (bucket, key, versionID string, err error) {
+func ParseCopySource(v string) (bucket, key, versionID string, err error) {
 	path, query, _ := strings.Cut(v, "?")
 	path, uerr := url.PathUnescape(strings.TrimPrefix(path, "/"))
 	if uerr != nil {
@@ -231,7 +231,7 @@ func checksumFields(ck s3.Checksum) (crc32, crc32c, crc64, sha1, sha256 string) 
 }
 
 func (h *Handler) copyObject(req *request) error {
-	srcBucket, srcKey, srcVersion, err := parseCopySource(req.r.Header.Get("x-amz-copy-source"))
+	srcBucket, srcKey, srcVersion, err := ParseCopySource(req.r.Header.Get("x-amz-copy-source"))
 	if err != nil {
 		return err
 	}

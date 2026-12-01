@@ -77,7 +77,7 @@ func (h *Handler) uploadPartCopy(req *request) error {
 	if err != nil {
 		return err
 	}
-	srcBucket, srcKey, srcVersion, err := parseCopySource(req.r.Header.Get("x-amz-copy-source"))
+	srcBucket, srcKey, srcVersion, err := ParseCopySource(req.r.Header.Get("x-amz-copy-source"))
 	if err != nil {
 		return err
 	}

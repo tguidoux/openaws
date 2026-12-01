@@ -49,7 +49,9 @@ var versionedActions = map[string]bool{
 // bucket operations or the object ARN (arn:aws:s3:::<bucket>/<key>) for
 // object operations. The bucket policy is the resource-based policy and the
 // s3:prefix, s3:delimiter, s3:max-keys and s3:x-amz-copy-source condition
-// keys are set.
+// keys are set. CopyObject and UploadPartCopy also authorize s3:GetObject
+// (s3:GetObjectVersion with a versionId) on the x-amz-copy-source object,
+// with the source bucket policy.
 func resourceMapper(engine *s3.Engine, baseDomains []string) iamauth.Mapper {
 	return func(r *http.Request, _ []byte) (*iamauth.Target, error) {
 		op := handlers.Operation(r, baseDomains)
@@ -83,6 +85,11 @@ func resourceMapper(engine *s3.Engine, baseDomains []string) iamauth.Mapper {
 			}
 		}
 		t.Resources = []iamauth.Resource{res}
+		if op == "CopyObject" || op == "UploadPartCopy" {
+			if src, ok := copySourceResource(r, engine); ok {
+				t.Resources = append(t.Resources, src)
+			}
+		}
 		for param, condKey := range map[string]string{"prefix": "s3:prefix", "delimiter": "s3:delimiter", "max-keys": "s3:max-keys", "versionId": "s3:VersionId"} {
 			if v := q.Get(param); v != "" || (param == "prefix" && q.Has("prefix")) {
 				t.Context.Set(condKey, v)
@@ -109,4 +116,23 @@ func resourceMapper(engine *s3.Engine, baseDomains []string) iamauth.Mapper {
 		}
 		return t, nil
 	}
+}
+
+// copySourceResource returns the x-amz-copy-source object of a copy, checked
+// as s3:GetObject (s3:GetObjectVersion with a versionId) with the source
+// bucket policy. An unparsable copy source is rejected by the handler with
+// the same parser, so it needs no resource.
+func copySourceResource(r *http.Request, engine *s3.Engine) (iamauth.Resource, bool) {
+	bucket, key, versionID, err := handlers.ParseCopySource(r.Header.Get("x-amz-copy-source"))
+	if err != nil {
+		return iamauth.Resource{}, false
+	}
+	res := iamauth.Resource{ARN: s3.ObjectArn(bucket, key), Action: "GetObject"}
+	if versionID != "" {
+		res.Action = "GetObjectVersion"
+	}
+	if b, err := engine.GetBucket(r.Context(), bucket); err == nil {
+		res.Policy = b.Policy
+	}
+	return res, true
 }
