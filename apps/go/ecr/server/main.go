@@ -173,8 +173,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to load API TLS config: %v", err)
 	}
-	apiServer := serverbase.New(cfg.Server.Port, apiHandler, apiTLS,
-		30*time.Second, 30*time.Second, 120*time.Second)
+	// No read/write deadline: layer uploads (PATCH/PUT blobs) and downloads
+	// stream hundreds of MB and take longer than any fixed deadline over a
+	// slow link or a reverse proxy; a 30 s deadline cut them off with 400
+	// BLOB_UPLOAD_INVALID and left docker/crane hanging. Same as OpenS3.
+	// ReadHeaderTimeout (5 s) and IdleTimeout still bound idle clients.
+	apiServer := serverbase.New(cfg.Server.Port, apiHandler, apiTLS, 0, 0, 120*time.Second)
 	if apiTLS != nil {
 		apiServer.SetCertFiles(cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)
 	}

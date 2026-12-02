@@ -22,12 +22,19 @@ openaws_go_library(
 
 openaws_go_test(
     name = "go_default_test",
-    srcs = ["integration_test.go"],
+    srcs = [
+        "integration_test.go",
+        "push_test.go",
+    ],
     embed = [":go_default_library"],
     deps = [
         "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_service_ecr//:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_service_ecr//types:go_default_library",
+        "@com_github_google_go_containerregistry//pkg/authn:go_default_library",
+        "@com_github_google_go_containerregistry//pkg/name:go_default_library",
+        "@com_github_google_go_containerregistry//pkg/v1/random:go_default_library",
+        "@com_github_google_go_containerregistry//pkg/v1/remote:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
     ],

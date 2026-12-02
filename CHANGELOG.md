@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DeleteMessageByID`; the UI deletes a shown message by ID. The queue list keeps a stable order and its
   auto-refresh now updates the counts.
 - **codedeploy**: the Applications page shows the API endpoint.
+- **ecr**: image pushes no longer hang. The API server had 30 s read/write deadlines, so any layer upload (or
+  download) taking longer — a large layer, a slow link, a reverse proxy in front — was cut off with `400
+  BLOB_UPLOAD_INVALID` and docker/crane/`oci_push` waited forever. The API server now has no read/write deadline
+  (like OpenS3); the 5 s header and 120 s idle timeouts still bound idle clients. A go-containerregistry
+  push/pull integration test covers the registry path used by crane and rules_oci.
 
 ### Added
 - **s3** (OpenS3): a new service that replicates Amazon S3 on the S3 REST API (restXml, path-style and
