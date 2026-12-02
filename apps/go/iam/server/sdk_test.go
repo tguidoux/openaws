@@ -126,13 +126,13 @@ func TestAWSSDKInstanceProfiles(t *testing.T) {
 	ctx := context.Background()
 	log := logger.New("sdk-test", logger.UncontextualLoggerType)
 	root := credentials.NewMemoryCredentialStore()
-	_, err := root.Import("root", "AKIAROOTSDKTEST00002", "root-sdk-test-secret", "us-east-1", "123456789012")
+	_, err := root.Import("root", "AKIATESTROOTSDK00002", "root-sdk-test-secret", "us-east-1", "123456789012")
 	require.NoError(t, err)
 	engine := iam.New(memory.New(), iam.Options{Region: "us-east-1", AccountID: "123456789012", RootCredentials: root})
 	srv := httptest.NewServer(middleware.RequestLogger(log)(newAuthMiddleware(engine, log)(handlers.NewHandler(engine, log))))
 	defer srv.Close()
 	client := awsiam.NewFromConfig(aws.Config{Region: "us-east-1", BaseEndpoint: aws.String(srv.URL),
-		Credentials: awscreds.NewStaticCredentialsProvider("AKIAROOTSDKTEST00002", "root-sdk-test-secret", "")})
+		Credentials: awscreds.NewStaticCredentialsProvider("AKIATESTROOTSDK00002", "root-sdk-test-secret", "")})
 
 	_, err = client.CreateRole(ctx, &awsiam.CreateRoleInput{RoleName: aws.String("web"), AssumeRolePolicyDocument: aws.String(
 		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}`)})
