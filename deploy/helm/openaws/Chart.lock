@@ -4,33 +4,33 @@ dependencies:
   version: 0.1.0
 - name: console
   repository: file://../console
-  version: 0.6.0
+  version: 0.6.1
 - name: ssm
   repository: file://../ssm
-  version: 0.6.0
+  version: 0.6.1
 - name: sqs
   repository: file://../sqs
-  version: 0.6.0
+  version: 0.6.1
 - name: cloudwatch
   repository: file://../cloudwatch
-  version: 0.6.0
+  version: 0.6.1
 - name: tickets
   repository: file://../tickets
-  version: 0.6.0
+  version: 0.6.1
 - name: flags
   repository: file://../flags
-  version: 0.6.0
+  version: 0.6.1
 - name: iam
   repository: file://../iam
-  version: 0.6.0
+  version: 0.6.1
 - name: ecr
   repository: file://../ecr
-  version: 0.6.0
+  version: 0.6.1
 - name: codedeploy
   repository: file://../codedeploy
-  version: 0.6.0
+  version: 0.6.1
 - name: s3
   repository: file://../s3
-  version: 0.6.0
-digest: sha256:9bf86884d2490f610e68effcb5a5787ac7a9bab68299a5f7b28e915e4d1748cc
-generated: "2026-12-02T08:01:20.95881457Z"
+  version: 0.6.1
+digest: sha256:5978da907813c2c9b3f21a72ab6debb35f6c6beaf53423c352c931e05fb9844d
+generated: "2026-12-02T17:47:47.814705082Z"
