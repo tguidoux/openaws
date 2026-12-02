@@ -224,7 +224,7 @@ config:
     storageType: "memory"
     sqlitePath: "/data/codedeploy.db"
     badgerPath: "/data/badger"
-    # How often in-progress deployments advance, in seconds.
+    # How often deployments advance and hook/approval timeouts are checked, in seconds.
     deploymentTickSeconds: 5
   log:
     level: "info"

@@ -137,9 +137,7 @@ func main() {
 		handleAPIRequest(w, r, handler)
 	})
 	// The protocol is detected first so authentication errors use it too.
-	middlewares = append([]middleware.Middleware{func(next http.Handler) http.Handler {
-		return handlers.WithProtocol(next)
-	}}, middlewares...)
+	middlewares = append([]middleware.Middleware{handlers.WithProtocol}, middlewares...)
 
 	// Optional admin API (/openaws/admin/v1/) and openaws console registration.
 	uiURL := ""
@@ -233,12 +231,12 @@ func handleAPIRequest(w http.ResponseWriter, r *http.Request, handler *handlers.
 	// Read the body (bounded) so it is available to action handlers.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
 	if err != nil {
-		handlers.WriteError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
+		handlers.WriteError(w, http.StatusInternalServerError, codedeploy.CodeInternal, "failed to read request body")
 		return
 	}
 	body, err = handlers.ToJSON(protocol, body)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "SerializationException", err.Error())
+		handlers.WriteError(w, http.StatusBadRequest, "SerializationException", "Invalid CBOR request body")
 		return
 	}
 

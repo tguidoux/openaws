@@ -3,6 +3,7 @@ package codedeploy
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -47,8 +48,8 @@ func (t *Time) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Tags is a tag set. On the wire it is the AWS list of {Key, Value}; the
-// decoder also accepts a JSON object for older OpenCodeDeploy clients.
+// Tags is a tag set. It decodes the AWS list of {Key, Value} (or a JSON
+// object, for older OpenCodeDeploy clients); List encodes the AWS list.
 type Tags map[string]string
 
 // tag is one AWS tag.
@@ -129,7 +130,6 @@ type DeploymentGroup struct {
 	// BlueGreenDeploymentConfiguration carries the deploymentReadyOption that
 	// OpenCodeDeploy also honors for in-place deployments as an approval gate.
 	BlueGreenDeploymentConfiguration *BlueGreenDeploymentConfiguration `json:"blueGreenDeploymentConfiguration,omitempty"`
-	Tags                             map[string]string                 `json:"tags,omitempty"`
 }
 
 // BlueGreenDeploymentConfiguration is the blue/green settings of a deployment
@@ -387,7 +387,7 @@ type AutoRollbackConfiguration struct {
 
 // triggers reports whether the configuration rolls back on event.
 func (c *AutoRollbackConfiguration) triggers(event string) bool {
-	return c != nil && c.Enabled && contains(c.Events, event)
+	return c != nil && c.Enabled && slices.Contains(c.Events, event)
 }
 
 // Instance states.

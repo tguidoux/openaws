@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/fxamacker/cbor/v2"
+
+	"github.com/tguidoux/openaws/pkgs/v1/codedeploy"
 )
 
 // Protocol is a request wire protocol. Older AWS SDKs and the CLI use AWS
@@ -105,7 +107,7 @@ func WriteResponse(w http.ResponseWriter, p Protocol, requestID string, body any
 		}
 		data, err := cborEncMode.Marshal(body)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, "InternalErrorException", "failed to encode response")
+			WriteError(w, http.StatusInternalServerError, codedeploy.CodeInternal, "failed to encode response")
 			return
 		}
 		w.Header().Set("Content-Type", CBORContentType)
@@ -126,6 +128,7 @@ func WriteResponse(w http.ResponseWriter, p Protocol, requestID string, body any
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("X-Amzn-ErrorType", code)
 	if protocolOf(w) == ProtocolCBOR {
+		// A map of strings always encodes.
 		data, _ := cborEncMode.Marshal(map[string]string{"__type": errorNamespace + code, "message": message})
 		w.Header().Set("Content-Type", CBORContentType)
 		w.Header().Set("Smithy-Protocol", "rpc-v2-cbor")

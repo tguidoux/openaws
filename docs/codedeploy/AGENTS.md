@@ -27,7 +27,7 @@ apps/go/codedeploy/
     ├── main.go             # Entry point — startup, wiring, deployment ticker, graceful shutdown
     ├── config.go           # ServerConfig struct (config.ConfigI[T])
     ├── config.yaml         # Local dev configuration
-    ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
+    ├── auth_middleware.go  # Shared SigV4 middleware wired with protocol-aware errors (JSON 1.1 / RPCv2 CBOR)
     ├── iam_authorizer.go   # OpenIAM mapper: codedeploy:<Action> + application/group/config ARNs
     ├── storage.go          # Shared kv + credential stores (memory/sqlite/badger/postgres)
     ├── handlers/           # Action dispatch (handlers.go + actions.go), AWS JSON 1.1 + RPCv2 CBOR (protocol.go)

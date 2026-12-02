@@ -26,5 +26,8 @@ examples/codedeploy/commands/quick-start.sh
 ```
 
 The quick start creates an application, a deployment group and a deployment of an inline AppSpec
-revision, then lists the deployments (the server ticker advances them every 5 seconds). See
+revision, then lists the deployments (the server ticker advances them every 5 seconds). To drive
+deployments from CI or a script instead (external lifecycle hooks, an approval gate with
+`ContinueDeployment`, automatic rollback), see "External hooks, approval and rollback" in
+[docs/codedeploy/README.md](../../docs/codedeploy/README.md). See
 [docs/codedeploy/README.md](../../docs/codedeploy/README.md) for the full API.

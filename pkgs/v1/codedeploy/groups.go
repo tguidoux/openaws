@@ -55,7 +55,6 @@ func (e *Engine) CreateDeploymentGroup(in GroupInput) (*DeploymentGroup, error) 
 
 		AutoRollbackConfiguration:        in.AutoRollbackConfiguration,
 		BlueGreenDeploymentConfiguration: in.BlueGreenDeploymentConfiguration,
-		Tags:                             in.Tags,
 	}
 	if err := validateReadyOption(in.BlueGreenDeploymentConfiguration); err != nil {
 		return nil, err

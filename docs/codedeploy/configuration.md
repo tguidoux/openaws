@@ -34,7 +34,7 @@ codedeploy:
   badgerPath: "/tmp/codedeploy-badger"
   postgresDsn: ""           # set with CODEDEPLOY__POSTGRESDSN
   serverSecret: "..."       # set with CODEDEPLOY__SERVERSECRET in production
-  deploymentTickSeconds: 5 # how often in-progress deployments advance
+  deploymentTickSeconds: 5 # how often deployments advance and hook/approval timeouts are checked
 ```
 
 ### Log (`log`)

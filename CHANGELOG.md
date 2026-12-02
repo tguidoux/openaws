@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `blueGreenDeploymentConfiguration.deploymentReadyOption` with `actionOnTimeout: STOP_DEPLOYMENT` makes new
   deployments wait in `Ready` until `ContinueDeployment` (or **Approve** in the web UI); **Reject** /
   `StopDeployment` stops them, and they stop after `waitTimeInMinutes` (0: wait forever).
+- **codedeploy**: the deployment page shows String revisions and links a deployment to its rollback; a hook
+  reported `Failed` without a reason gets a default one.
 - **codedeploy**: automatic rollback. `autoRollbackConfiguration` (on the group or the deployment) with
   `DEPLOYMENT_FAILURE` / `DEPLOYMENT_STOP_ON_REQUEST` starts a rollback deployment of the group's last successful
   revision (creator `codeDeployRollback`, no approval) and links both through `rollbackInfo`.
@@ -36,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Keys managed by OpenIAM".
 
 ### Changed
+- **codedeploy** (breaking, AWS wire compatibility): `GetApplication`/`GetDeployment`/`GetDeploymentGroup`/
+  `GetDeploymentConfig` wrap their result (`application`, `deploymentInfo`, `deploymentGroupInfo`,
+  `deploymentConfigInfo`); `ListApplications`/`ListDeploymentGroups`/`ListDeploymentConfigs` return names;
+  `ListTagsForResource` returns `[{Key, Value}]`; `StopDeployment` returns `{status, statusMessage}`;
+  `GetApplicationRevision`/`ListApplicationRevisions` return AWS `RevisionLocation`s; deployments report `creator`
+  (stored `deploymentCreator` records are still read); `rollbackInfo.rollbackTriggeringInstances` became
+  `rollbackTriggeringDeploymentId`; deployment groups no longer echo `tags` (use `ListTagsForResource`).
 - **ui** (every service and the console): a cloud-console redesign of the shared Web UI. An app frame with a left
   sidebar (brand, search across every service and page with `/` or Ctrl/Cmd+K, the service's pages, every connected
   service, the account menu and the theme switch) that collapses to an icon rail, and the content in an inset panel

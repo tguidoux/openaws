@@ -1,7 +1,9 @@
 package codedeploy
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +21,8 @@ const (
 	// LifecycleExternal is the TagLifecycleMode value for external hooks.
 	LifecycleExternal = "external"
 	// TagHookTimeout is the per-event timeout in seconds of external hooks
-	// (default DefaultHookTimeout). An event still in progress after it fails.
+	// (default DefaultHookTimeout): an external event still in progress after
+	// this many seconds fails the deployment.
 	TagHookTimeout = "openaws:hook-timeout-seconds"
 	// DefaultHookTimeout is the default external hook timeout (the AWS
 	// CodeDeploy agent default).
@@ -41,6 +44,24 @@ type deploymentRecord struct {
 	// ReadyUntil stops a Ready deployment not continued by then (nil: wait
 	// forever).
 	ReadyUntil *Time `json:"readyUntil,omitempty"`
+}
+
+// UnmarshalJSON reads deployment records, including those stored before
+// v0.6.0 with "deploymentCreator" instead of "creator".
+func (r *deploymentRecord) UnmarshalJSON(data []byte) error {
+	type plain deploymentRecord
+	var aux struct {
+		plain
+		LegacyCreator string `json:"deploymentCreator"`
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*r = deploymentRecord(aux.plain)
+	if r.Creator == "" && aux.LegacyCreator != "" {
+		r.Creator = strings.ToLower(aux.LegacyCreator)
+	}
+	return nil
 }
 
 // HookExecutionID is the lifecycleEventHookExecutionId of an instance's
@@ -310,7 +331,7 @@ func (e *Engine) ListDeployments(appName, groupName string, statuses []string) (
 			if groupName != "" && d.DeploymentGroupName != groupName {
 				continue
 			}
-			if len(statuses) > 0 && !contains(statuses, d.Status) {
+			if len(statuses) > 0 && !slices.Contains(statuses, d.Status) {
 				continue
 			}
 			out = append(out, d)
@@ -328,15 +349,6 @@ func (e *Engine) ListDeployments(appName, groupName string, statuses []string) (
 		return out[i].DeploymentId > out[j].DeploymentId
 	})
 	return out, nil
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // GetDeploymentTarget returns the per-instance state of a deployment.

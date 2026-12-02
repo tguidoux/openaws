@@ -1,15 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awscreds "github.com/aws/aws-sdk-go-v2/credentials"
 	awscd "github.com/aws/aws-sdk-go-v2/service/codedeploy"
 	"github.com/aws/aws-sdk-go-v2/service/codedeploy/types"
+	"github.com/aws/smithy-go"
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -131,4 +136,92 @@ func TestAWSSDKApprovalAndHooks(t *testing.T) {
 	_, err = cd.ContinueDeployment(ctx, &awscd.ContinueDeploymentInput{DeploymentId: id})
 	var notReady *types.DeploymentIsNotInReadyStateException
 	assert.ErrorAs(t, err, &notReady)
+}
+
+// rawCBOR posts a raw body to the RPCv2 path of action.
+func rawCBOR(t *testing.T, url, action string, body []byte) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url+handlers.RPCv2PathPrefix+action, bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", handlers.CBORContentType)
+	req.Header.Set("Smithy-Protocol", "rpc-v2-cbor")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { resp.Body.Close() })
+	return resp
+}
+
+func newOpenServer(t *testing.T) string {
+	t.Helper()
+	log := logger.New("sdk-test", logger.UncontextualLoggerType)
+	engine, err := codedeploy.New(memory.New(), codedeploy.Options{Region: "us-east-1", AccountID: "123456789012"})
+	require.NoError(t, err)
+	handler := handlers.NewHandler(engine, log)
+	srv := httptest.NewServer(handlers.WithProtocol(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handleAPIRequest(w, r, handler)
+	})))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func decodeCBORError(t *testing.T, resp *http.Response) map[string]string {
+	t.Helper()
+	assert.Equal(t, handlers.CBORContentType, resp.Header.Get("Content-Type"))
+	assert.Equal(t, "rpc-v2-cbor", resp.Header.Get("Smithy-Protocol"))
+	data, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	out := map[string]string{}
+	require.NoError(t, cbor.Unmarshal(data, &out))
+	return out
+}
+
+func TestRPCv2Errors(t *testing.T) {
+	url := newOpenServer(t)
+
+	resp := rawCBOR(t, url, "ListApplications", []byte{0xff, 0x00, 0x13})
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Equal(t, "com.amazonaws.codedeploy#SerializationException", decodeCBORError(t, resp)["__type"])
+
+	resp = rawCBOR(t, url, "NoSuchAction", nil)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Equal(t, "com.amazonaws.codedeploy#UnknownOperationException", decodeCBORError(t, resp)["__type"])
+
+	resp = rawCBOR(t, url, "A/B", nil)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Equal(t, "com.amazonaws.codedeploy#UnknownOperationException", decodeCBORError(t, resp)["__type"])
+}
+
+// TestAWSSDKAuthErrorIsTyped checks auth failures are CBOR-encoded so the SDK
+// reports the error code instead of a deserialization failure.
+func TestAWSSDKAuthErrorIsTyped(t *testing.T) {
+	cd := newSDKClient(t)
+	bad := awscd.New(cd.Options(), func(o *awscd.Options) {
+		o.Credentials = awscreds.NewStaticCredentialsProvider("AKIACODEDEPLOYTEST", "wrong-secret", "")
+	})
+	_, err := bad.ListApplications(context.Background(), &awscd.ListApplicationsInput{})
+	require.Error(t, err)
+	var apiErr smithy.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, "SignatureDoesNotMatch", apiErr.ErrorCode())
+}
+
+func TestAWSSDKTimestamps(t *testing.T) {
+	ctx := context.Background()
+	cd := newSDKClient(t)
+	_, err := cd.CreateApplication(ctx, &awscd.CreateApplicationInput{ApplicationName: aws.String("shop")})
+	require.NoError(t, err)
+	_, err = cd.CreateDeploymentGroup(ctx, &awscd.CreateDeploymentGroupInput{
+		ApplicationName: aws.String("shop"), DeploymentGroupName: aws.String("prod"),
+		ServiceRoleArn: aws.String("arn:aws:iam::123456789012:role/deploy"),
+	})
+	require.NoError(t, err)
+	created, err := cd.CreateDeployment(ctx, &awscd.CreateDeploymentInput{
+		ApplicationName: aws.String("shop"), DeploymentGroupName: aws.String("prod"),
+		Revision: &types.RevisionLocation{RevisionType: types.RevisionLocationTypeString, String_: &types.RawString{Content: aws.String("v1")}},
+	})
+	require.NoError(t, err)
+	got, err := cd.GetDeployment(ctx, &awscd.GetDeploymentInput{DeploymentId: created.DeploymentId})
+	require.NoError(t, err)
+	require.NotNil(t, got.DeploymentInfo.CreateTime)
+	assert.WithinDuration(t, time.Now(), *got.DeploymentInfo.CreateTime, time.Minute)
 }

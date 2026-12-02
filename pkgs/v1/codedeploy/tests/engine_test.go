@@ -484,3 +484,95 @@ func TestDeploymentGroupTags(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"team": "web", "env": "prod"}, tags)
 }
+
+func TestStopOnRequestRollback(t *testing.T) {
+	e, _ := newEngine(t)
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		AutoRollbackConfiguration: &codedeploy.AutoRollbackConfiguration{
+			Enabled: true, Events: []string{codedeploy.RollbackOnStopOnRequest},
+		},
+		Tags: codedeploy.Tags{codedeploy.TagLifecycleMode: codedeploy.LifecycleExternal},
+	})
+	require.NoError(t, err)
+	good := deployString(t, e, "v1")
+	succeedAll(t, e, good.DeploymentId)
+
+	bad := deployString(t, e, "v2")
+	stopped, err := e.StopDeployment(bad.DeploymentId)
+	require.NoError(t, err)
+	require.NotNil(t, stopped.RollbackInfo)
+	rb, err := e.GetDeployment(stopped.RollbackInfo.RollbackDeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, "v1", rb.Revision.String.Content)
+}
+
+func TestFailureOnlyRollbackIgnoresStop(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, false) // DEPLOYMENT_FAILURE only
+	good := deployString(t, e, "v1")
+	succeedAll(t, e, good.DeploymentId)
+	bad := deployString(t, e, "v2")
+	stopped, err := e.StopDeployment(bad.DeploymentId)
+	require.NoError(t, err)
+	assert.Nil(t, stopped.RollbackInfo)
+}
+
+func TestApprovalWithoutWaitLimitNeverExpires(t *testing.T) {
+	e, clock := newEngine(t)
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		BlueGreenDeploymentConfiguration: &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: codedeploy.ReadyActionStop},
+		},
+	})
+	require.NoError(t, err)
+	d := deployString(t, e, "v1")
+	*clock = clock.Add(72 * time.Hour)
+	require.NoError(t, e.Tick())
+	got, err := e.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentReady, got.Status)
+}
+
+func TestHookTimeoutResetsPerEvent(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, false) // 60 s hook timeout
+	d := deployString(t, e, "v1")
+	instances, err := e.ListDeploymentInstances(d.DeploymentId)
+	require.NoError(t, err)
+	*clock = clock.Add(50 * time.Second)
+	_, err = e.PutLifecycleEventHookExecution(d.DeploymentId,
+		codedeploy.HookExecutionID(instances[0].InstanceId, codedeploy.EventApplicationStop), codedeploy.EventSucceeded, "")
+	require.NoError(t, err)
+	*clock = clock.Add(50 * time.Second)
+	require.NoError(t, e.Tick())
+	got, err := e.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, got.Status)
+}
+
+func TestReportOnFinishedDeploymentRejected(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, false)
+	d := deployString(t, e, "v1")
+	succeedAll(t, e, d.DeploymentId)
+	instances, err := e.ListDeploymentInstances(d.DeploymentId)
+	require.NoError(t, err)
+	_, err = e.PutLifecycleEvent(d.DeploymentId, instances[0].InstanceId, codedeploy.EventValidateService, codedeploy.EventSucceeded, "")
+	assert.Equal(t, codedeploy.CodeAlreadyCompleted, codedeploy.AsError(err).Code)
+}
+
+func TestHookExecutionIDWithSlashInInstanceID(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, false)
+	d := deployString(t, e, "v1")
+	_, err := e.PutLifecycleEventHookExecution(d.DeploymentId, "/ApplicationStop", codedeploy.EventSucceeded, "")
+	assert.Equal(t, codedeploy.CodeInvalidHookExecutionID, codedeploy.AsError(err).Code)
+	_, err = e.PutLifecycleEventHookExecution(d.DeploymentId, "a/b/ApplicationStop", codedeploy.EventSucceeded, "")
+	assert.Equal(t, codedeploy.CodeInstanceNotFound, codedeploy.AsError(err).Code, "split on the last slash")
+}

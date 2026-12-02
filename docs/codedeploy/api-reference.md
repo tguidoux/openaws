@@ -30,14 +30,17 @@ Notes:
 - IDs are prefixed hex strings (`app-…`, `dg-…`, `dc-…`, `d-…`), ARNs use
   `arn:aws:codedeploy:{region}:{account}:application:{name}` and
   `…:application:{app}:deploymentgroup:{group}`.
-- `CreateDeployment` starts the deployment immediately. Each selected instance gets the in-place
+- `CreateDeployment` starts the deployment immediately, unless the group's deploymentReadyOption is
+  `STOP_DEPLOYMENT` (see Approval). Each selected instance gets the in-place
   lifecycle event list (`ApplicationStop`, `DownloadBundle`, `BeforeInstall`, `Install`,
   `AfterInstall`, `ApplicationStart`, `ValidateService`); the server ticker advances events and
-  batches, respecting the deployment configuration's minimum healthy hosts. A deployment group
+  batches, respecting the deployment configuration's minimum healthy hosts (simulated groups;
+  external groups wait for reports). A deployment group
   with no matching instances deploys to a single simulated instance.
-- `PutLifecycleEventHookExecutionStatus` with `Status: Failed` fails the instance and the
+- `PutLifecycleEventHookExecutionStatus` with `status: Failed` fails the instance and the
   deployment, like a real deployment script failure.
-- `StopDeployment` stops an in-progress or `Ready` deployment and marks its pending instances failed.
+- `StopDeployment` stops an in-progress or `Ready` deployment and marks its pending instances failed;
+  it returns `{status: Succeeded, statusMessage}`. `ListDeploymentGroups` echoes `applicationName`.
 - **External hooks**: a deployment group tagged `openaws:lifecycle=external` does not simulate
   lifecycle events; only the event in progress can be reported, the deployment finishes as soon as
   its last event is reported, and an event running longer than `openaws:hook-timeout-seconds`

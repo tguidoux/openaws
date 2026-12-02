@@ -47,8 +47,8 @@ selected instance the in-place lifecycle event list — `ApplicationStop`, `Down
 ticker (`codedeploy.deploymentTickSeconds`, default 5s) advances events and instance batches,
 respecting the deployment configuration's minimum healthy hosts (`CodeDeployDefault.AllAtOnce`,
 `HalfAtATime`, `OneAtATime`, ...). A failed lifecycle event (reported through
-`PutLifecycleEventHookExecutionStatus` or simulated by the ticker) fails the instance and the
-deployment; `StopDeployment` stops an in-progress deployment.
+`PutLifecycleEventHookExecutionStatus`, or simulated by the ticker for groups without external hooks) fails the instance and the
+deployment; `StopDeployment` stops an in-progress or `Ready` deployment.
 
 ### External hooks, approval and rollback (CI-driven deployments)
 
@@ -63,7 +63,7 @@ external driver (a CI job, a script) and gate deployments behind an approval:
 | `autoRollbackConfiguration = {enabled: true, events: [DEPLOYMENT_FAILURE]}` | A failed deployment starts a rollback deployment of the last successful revision (`rollbackInfo` links both; rollbacks skip the approval gate and never roll back themselves). |
 
 A driver loop: `CreateDeployment` → poll `GetDeployment` until `InProgress` (approved) →
-`GetDeploymentTarget` → run the `InProgress` event's work → report it → repeat until the deployment
+`ListDeploymentTargets` → `GetDeploymentTarget` → run the `InProgress` event's work → report it → repeat until the deployment
 is `Succeeded` or `Failed` (then follow `rollbackInfo.rollbackDeploymentId`, whose events the driver
 runs the same way).
 

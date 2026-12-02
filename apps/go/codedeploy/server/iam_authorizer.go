@@ -22,8 +22,9 @@ func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 		}
 		jsonBody, err := handlers.ToJSON(protocol, body)
 		if err != nil {
-			// The handler reports the malformed request.
-			return nil, nil
+			// Still authorize the action (on "*"); the handler then rejects
+			// the malformed body.
+			return &iamauth.Target{Action: action}, nil
 		}
 		// ParseParams reads the action from X-Amz-Target: give RPCv2
 		// requests one so both protocols map the same way.
