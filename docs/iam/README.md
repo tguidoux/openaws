@@ -1,7 +1,7 @@
 # OpenIAM
 
 OpenIAM is a self-hosted, AWS-compatible **Identity and Access Management** service: users, groups,
-roles, managed and inline policies, permissions boundaries, access keys, OpenID Connect identity providers and
+roles, instance profiles, managed and inline policies, permissions boundaries, access keys, OpenID Connect identity providers and
 **STS** (temporary credentials, `AssumeRole`, `AssumeRoleWithWebIdentity`). When it is enabled, **every openaws service** (SQS, SSM, CloudWatch,
 OpenTickets, OpenFlags) authenticates access keys with OpenIAM and authorizes each request against
 the caller's IAM policies and the resource's own policy. This gives you one IAM system for every

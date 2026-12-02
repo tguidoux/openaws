@@ -342,3 +342,50 @@ func TestFilesystemData(t *testing.T) {
 	_, err = d.Put("../x", strings.NewReader(""))
 	assert.Error(t, err)
 }
+
+func TestBucketTagResourceAndCreateTags(t *testing.T) {
+	e := newEngine(t)
+	_, err := e.CreateBucketWithTags(ctx, "tagged", "", map[string]string{"env": "dev"})
+	require.NoError(t, err)
+	_, err = e.CreateBucketWithTags(ctx, "badtags", "", map[string]string{"aws:x": "1"})
+	assert.True(t, s3.IsCode(err, s3.CodeInvalidTag))
+
+	require.NoError(t, e.TagBucket(ctx, "tagged", map[string]string{"team": "core", "env": "prod"}))
+	b, err := e.GetBucket(ctx, "tagged")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"env": "prod", "team": "core"}, b.Tags)
+
+	require.NoError(t, e.UntagBucket(ctx, "tagged", []string{"env", "missing"}))
+	b, _ = e.GetBucket(ctx, "tagged")
+	assert.Equal(t, map[string]string{"team": "core"}, b.Tags)
+	require.NoError(t, e.UntagBucket(ctx, "tagged", []string{"team"}))
+	b, _ = e.GetBucket(ctx, "tagged")
+	assert.Nil(t, b.Tags)
+
+	many := map[string]string{}
+	for i := 0; i < 51; i++ {
+		many[fmt.Sprintf("k%d", i)] = "v"
+	}
+	assert.True(t, s3.IsCode(e.TagBucket(ctx, "tagged", many), s3.CodeInvalidTag))
+	assert.True(t, s3.IsCode(e.TagBucket(ctx, "nobucket", map[string]string{"a": "b"}), s3.CodeNoSuchBucket))
+}
+
+func TestParseBucketArn(t *testing.T) {
+	for arn, want := range map[string]string{
+		"arn:aws:s3:::photos":                             "photos",
+		"arn:aws:s3:us-east-1:123456789012:bucket/photos": "photos",
+		"arn:aws-cn:s3:::photos":                          "photos",
+	} {
+		got, err := s3.ParseBucketArn(arn)
+		require.NoError(t, err, arn)
+		assert.Equal(t, want, got, arn)
+	}
+	for _, arn := range []string{
+		"arn:aws:s3:::photos/key", "arn:aws:s3:us-east-1:123456789012:accesspoint/ap",
+		"arn:aws:s3:us-east-1:123456789012:job/1", "arn:aws:s3:::", "arn:aws:sqs:::q", "photos",
+		"arn:aws:s3:us-east-1::bucket/photos",
+	} {
+		_, err := s3.ParseBucketArn(arn)
+		assert.True(t, s3.IsCode(err, s3.CodeInvalidRequest), arn)
+	}
+}

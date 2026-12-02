@@ -97,3 +97,10 @@ prometheus:
   enabled: true
   lookbackSeconds: 300
   queryTimeoutSeconds: 120
+
+# Metric alarms (PutMetricAlarm, DescribeAlarms, ...): every alarm is evaluated
+# against the stored metrics on this interval. Alarm actions (SNS, Auto
+# Scaling, ...) are recorded in the alarm history but never delivered.
+alarms:
+  evaluationEnabled: true
+  evaluationIntervalSeconds: 60

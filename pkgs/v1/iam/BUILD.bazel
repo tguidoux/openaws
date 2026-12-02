@@ -7,6 +7,7 @@ openaws_go_library(
         "engine.go",
         "entities.go",
         "identity.go",
+        "instance_profiles.go",
         "jwt.go",
         "oidc.go",
         "policies.go",

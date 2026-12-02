@@ -35,7 +35,16 @@ func ValidateBucketName(name string) error {
 // CreateBucket creates a bucket. location is the requested
 // LocationConstraint ("" = us-east-1); it must match the engine region.
 func (e *Engine) CreateBucket(ctx context.Context, name, location string) (*Bucket, error) {
+	return e.CreateBucketWithTags(ctx, name, location, nil)
+}
+
+// CreateBucketWithTags creates a bucket with initial tags
+// (CreateBucketConfiguration.Tags), validated like PutBucketTagging.
+func (e *Engine) CreateBucketWithTags(ctx context.Context, name, location string, tags map[string]string) (*Bucket, error) {
 	if err := ValidateBucketName(name); err != nil {
+		return nil, err
+	}
+	if err := ValidateTags(tags, 50); err != nil {
 		return nil, err
 	}
 	if location != "" && location != e.opts.Region && !(location == "US" && e.opts.Region == "us-east-1") {
@@ -43,6 +52,9 @@ func (e *Engine) CreateBucket(ctx context.Context, name, location string) (*Buck
 			"The %s location constraint is incompatible for the region specific endpoint this request was sent to.", location)
 	}
 	b := &Bucket{Name: name, CreationDate: e.now(), Region: e.opts.Region}
+	if len(tags) > 0 {
+		b.Tags = tags
+	}
 	err := e.store.Update(func(tx kv.Tx) error {
 		if _, err := tx.Get(bucketBuckets, name); err == nil {
 			e := newErr(CodeBucketAlreadyOwnedByYou, http.StatusConflict,
@@ -146,6 +158,39 @@ func (e *Engine) PutBucketTagging(ctx context.Context, name string, tags map[str
 		return err
 	}
 	return e.updateBucket(name, func(b *Bucket) error { b.Tags = tags; return nil })
+}
+
+// TagBucket adds or updates bucket tags, keeping the other tags (S3 Control
+// TagResource). The bucket tags are the same as PutBucketTagging's.
+func (e *Engine) TagBucket(ctx context.Context, name string, tags map[string]string) error {
+	return e.updateBucket(name, func(b *Bucket) error {
+		merged := make(map[string]string, len(b.Tags)+len(tags))
+		for k, v := range b.Tags {
+			merged[k] = v
+		}
+		for k, v := range tags {
+			merged[k] = v
+		}
+		if err := ValidateTags(merged, 50); err != nil {
+			return err
+		}
+		b.Tags = merged
+		return nil
+	})
+}
+
+// UntagBucket removes bucket tags by key (S3 Control UntagResource).
+// Missing keys are ignored.
+func (e *Engine) UntagBucket(ctx context.Context, name string, keys []string) error {
+	return e.updateBucket(name, func(b *Bucket) error {
+		for _, k := range keys {
+			delete(b.Tags, k)
+		}
+		if len(b.Tags) == 0 {
+			b.Tags = nil
+		}
+		return nil
+	})
 }
 
 // DeleteBucketTagging removes the bucket tags.

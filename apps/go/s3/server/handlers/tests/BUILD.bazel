@@ -2,7 +2,10 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_test")
 
 openaws_go_test(
     name = "go_default_test",
-    srcs = ["handlers_test.go"],
+    srcs = [
+        "control_test.go",
+        "handlers_test.go",
+    ],
     deps = [
         "//apps/go/s3/server/handlers:go_default_library",
         "//pkgs/v1/common/kv/memory:go_default_library",

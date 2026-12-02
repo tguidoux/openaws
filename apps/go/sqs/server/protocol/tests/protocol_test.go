@@ -139,6 +139,14 @@ func TestParseJSONRequest_CreateQueue(t *testing.T) {
 	assert.Equal(t, "30", attrs["VisibilityTimeout"])
 }
 
+func TestParseJSONRequest_CreateQueueTags(t *testing.T) {
+	body := `{"QueueName": "my-queue", "tags": {"env": "dev"}}`
+
+	req, err := protocol.ParseJSONRequest("AmazonSQS.CreateQueue", []byte(body))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"env": "dev"}, req.GetTags())
+}
+
 func TestParseJSONRequest_SendMessage(t *testing.T) {
 	body := `{"QueueUrl": "http://localhost/12345/my-queue", "MessageBody": "hello world", "DelaySeconds": 5}`
 

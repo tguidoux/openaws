@@ -25,12 +25,12 @@ authenticated, like AWS.
 | Operation | Request | Notes |
 |-----------|---------|-------|
 | ListBuckets | `GET /` | `prefix`, `max-buckets`, `continuation-token` |
-| CreateBucket | `PUT /{bucket}` | `LocationConstraint` must be the server region |
+| CreateBucket | `PUT /{bucket}` | `LocationConstraint` must be the server region; `CreateBucketConfiguration` `Tags` set the bucket tags |
 | HeadBucket | `HEAD /{bucket}` | `x-amz-bucket-region` |
 | DeleteBucket | `DELETE /{bucket}` | `BucketNotEmpty` while versions or uploads remain |
 | GetBucketLocation | `GET /{bucket}?location` | empty for us-east-1 |
 | Get/PutBucketVersioning | `/{bucket}?versioning` | `Enabled` / `Suspended` (MFA delete not supported) |
-| Get/Put/DeleteBucketTagging | `/{bucket}?tagging` | up to 50 tags |
+| Get/Put/DeleteBucketTagging | `/{bucket}?tagging` | up to 50 tags (shared with the S3 Control tagging operations) |
 | Get/Put/DeleteBucketPolicy | `/{bucket}?policy` | validated IAM policy, enforced by OpenIAM |
 | Get/Put/DeleteBucketCors | `/{bucket}?cors` | applied to preflight and actual requests |
 | GetBucketAcl / PutBucketAcl | `/{bucket}?acl` | owner FULL_CONTROL; only `private` canned ACL accepted |
@@ -72,6 +72,63 @@ authenticated, like AWS.
 | AbortMultipartUpload | `DELETE /{bucket}/{key}?uploadId=ID` | |
 | ListParts | `GET /{bucket}/{key}?uploadId=ID` | `part-number-marker`, `max-parts` |
 
+### S3 Control: bucket tags
+
+The [S3 Control](https://docs.aws.amazon.com/AmazonS3/latest/API/API_Operations_AWS_S3_Control.html) resource
+tagging operations work on general purpose bucket ARNs, either `arn:aws:s3:::<bucket>` or
+`arn:aws:s3:<region>:<account>:bucket/<bucket>` (URL-encoded in the path). They read and write the same tags as
+Get/Put/DeleteBucketTagging. A request is an S3 Control request when its path starts with `/v20180820/` and it
+carries the `x-amz-account-id` header; the SDKs send it to `<account-id>.<endpoint host>`, and that host
+prefix is never read as a virtual-hosted bucket. Requests are signed for the `s3` service like S3 requests
+(the SDKs URI-encode the path twice, which OpenS3 verifies).
+
+| Operation | Request | Notes |
+|-----------|---------|-------|
+| ListTagsForResource | `GET /v20180820/tags/{ResourceArn}` | `<ListTagsForResourceResult><Tags><Tag>...` (empty `Tags` without tags) |
+| TagResource | `POST /v20180820/tags/{ResourceArn}` | `<TagResourceRequest><Tags><Tag>...`; adds or updates tags (up to 50), `204` |
+| UntagResource | `DELETE /v20180820/tags/{ResourceArn}?tagKeys=a&tagKeys=b` | missing keys are ignored, `204` |
+
+Object, access point, job and other ARNs get `400 InvalidRequest`; other S3 Control operations return
+`501 NotImplemented`. S3 Control errors use the S3 Control error document:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<ErrorResponse><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>
+<RequestId>4442587FB7D0A2F9</RequestId><HostId>4442587FB7D0A2F9</HostId></ErrorResponse>
+```
+
+### Terraform
+
+The Terraform AWS provider v6 manages `aws_s3_bucket` tags with the S3 Control `ListTagsForResource`,
+`TagResource` and `UntagResource` operations (it falls back to Get/PutBucketTagging only on `AccessDenied` or
+`MethodNotAllowed`, and only uses bucket tagging when it does not know the account ID), and creates tagged
+buckets with `CreateBucketConfiguration` `Tags`. Point both the `s3` and `s3control` endpoints at OpenS3:
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  s3_use_path_style           = true # bucket names in the path, no bucket DNS needed
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_requesting_account_id  = true # no STS call (STS is not served by OpenS3)
+
+  endpoints {
+    s3        = "http://s3.localhost:9410"
+    s3control = "http://s3.localhost:9410"
+  }
+}
+```
+
+The SDK prepends the account ID to the S3 Control host (`123456789012.s3.localhost:9410`), so that name must
+resolve to OpenS3: `*.localhost` resolves to the loopback address on most systems; otherwise use a wildcard DNS
+record (or `/etc/hosts` entry) for the OpenS3 host. `s3_use_path_style` does not affect this prefix. With
+`skip_requesting_account_id = true` and no `allowed_account_ids`/assumed role, the provider has no account ID
+and uses Get/PutBucketTagging directly, so S3 Control is not needed; it uses S3 Control as soon as it knows the
+account ID (for example when it calls STS, such as an OpenIAM STS endpoint). With OpenIAM, grant
+`s3:ListTagsForResource`, `s3:TagResource` and `s3:UntagResource` on the bucket ARN.
+
 ## Checksums
 
 `x-amz-checksum-{crc32,crc32c,crc64nvme,sha1,sha256}` headers, `x-amz-sdk-checksum-algorithm`, and trailing
@@ -107,7 +164,8 @@ With `openaws.iam.url` set, each request is authorized as the AWS IAM action on 
 resource-based policy. Notable mappings: `ListObjects*`/`HeadBucket` → `s3:ListBucket`, `ListObjectVersions` →
 `s3:ListBucketVersions`, `HeadObject` → `s3:GetObject`, `CopyObject` and every multipart write →
 `s3:PutObject`, `ListParts` → `s3:ListMultipartUploadParts`, `DeleteObjects` → `s3:DeleteObject`, `ListBuckets`
-→ `s3:ListAllMyBuckets`; reads and deletes with `versionId` use the `...Version` actions
+→ `s3:ListAllMyBuckets`, the S3 Control `ListTagsForResource`/`TagResource`/`UntagResource` →
+`s3:ListTagsForResource`/`s3:TagResource`/`s3:UntagResource` on the bucket ARN; reads and deletes with `versionId` use the `...Version` actions
 (`s3:GetObjectVersion`, `s3:DeleteObjectVersion`, ...). `CopyObject` and `UploadPartCopy` also require
 `s3:GetObject` (`s3:GetObjectVersion` when the copy source has a `versionId`) on the `x-amz-copy-source` object,
 evaluated with the source bucket's policy. Condition keys: `s3:prefix`, `s3:delimiter`,
@@ -119,4 +177,4 @@ evaluated with the source bucket's policy. Condition keys: `s3:prefix`, `s3:deli
 
 Lifecycle, replication, static website hosting, server access logging, event notifications, Object Lock
 (retention, legal hold), SSE-C / SSE-KMS, S3 Select, restore, torrent, browser-based POST uploads and S3
-Express directory buckets return `501 NotImplemented`.
+Express directory buckets return `501 NotImplemented`, as do S3 Control operations other than resource tagging.

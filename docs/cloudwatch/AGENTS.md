@@ -20,20 +20,22 @@ the conventions every openaws service follows.
 
 ```
 apps/go/cloudwatch/server/      # cloudwatch-server binary
-├── main.go                     # Startup: storage, engine, compaction loop, listeners, graceful shutdown
+├── main.go                     # Startup: storage, engine, compaction + alarm evaluation loops, listeners, graceful shutdown
 ├── config.go / config.yaml     # ServerConfig (cloudwatch, retention, intake, prometheus sections)
 ├── router.go                   # API port routing: CloudWatch (SigV4) vs intakes / Prometheus API (API keys)
 ├── auth_middleware.go          # Shared SigV4 middleware, signing name "monitoring", account in context
 ├── storage.go                  # kv + credential store (memory/sqlite/badger/postgres), initialCredentials
 ├── protocol/                   # CloudWatch wire protocols: Query/XML, JSON 1.0, RPCv2 CBOR, errors
-├── handlers/                   # PutMetricData, ListMetrics, GetMetricData, GetMetricStatistics
+├── handlers/                   # Metric actions (actions_put/get.go), alarms + tags (actions_alarms.go)
 ├── intake/                     # Datadog, OTLP/HTTP, remote_write routes + API-key Authenticator + Sink
 ├── otlpgrpc/                   # OTLP/gRPC MetricsService listener
 ├── statsdudp/                  # DogStatsD UDP listener + flush loop
 ├── promapi/                    # Prometheus HTTP API (engine -> promql.Storage adapter)
 ├── metrics/                    # opencloudwatch_* Prometheus collectors
-└── ui/                         # Namespaces, metric chart, intake setup (+ shared credentials/metrics pages)
+└── ui/                         # Namespaces, metric chart, alarms, intake setup (+ shared credentials/metrics pages)
 pkgs/v1/cloudwatch/             # Domain: Engine (Put/Query/Samples/List/GetMetricData/Compact) on pkgs/v1/common/kv
+├── alarms.go                   # Metric alarms: validation, CRUD, tags, history (cw_alarms, cw_alarm_history)
+├── alarm_eval.go               # Alarm evaluator (EvaluateAlarms): periods, DatapointsToAlarm, TreatMissingData
 ├── model/                      # MetricID, Datum, Agg, statistics, units, tag -> dimension rules
 ├── sketch/                     # mergeable quantile sketch (Datadog agent key mapping)
 ├── metricmath/                 # GetMetricData expressions
@@ -56,7 +58,11 @@ examples/cloudwatch/            # quick-start script, compose stack with OTel/Pr
 - **Wire compatibility.** CloudWatch shapes live in `protocol/types.go` with JSON names = AWS member names; the same
   structs serve Query (via `DecodeQuery`), JSON and CBOR. Errors use the Query code plus the Smithy shape name.
 - **Accounts.** Use `handlers.AccountFrom(ctx, default)` (SigV4) or `intake.Authenticator` (API keys); never read
-  or write another account's series.
+  or write another account's series or alarms.
+- **Alarms echo their configuration.** Every `PutMetricAlarm` member is stored as received (dimension order,
+  `ReturnData`, optional members unset) and returned unchanged by `DescribeAlarms`, so Terraform sees no drift. Alarm
+  API errors are `cloudwatch.APIError{Code}` with the CloudWatch code (`ValidationError`, `ResourceNotFound`, ...);
+  handlers map them with `alarmError`. Alarm ARNs use `cloudwatch.region` (`Options.Region`).
 
 ## Common Tasks
 

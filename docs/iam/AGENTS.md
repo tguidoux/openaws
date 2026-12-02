@@ -34,12 +34,14 @@ apps/go/iam/server/            # iam-server binary
 │   ├── handlers.go            # Dispatch, iam:<Action> authorization, XML writer
 │   ├── shapes.go              # XML result shapes
 │   ├── actions_iam.go         # Users, groups, roles, access keys, tags, boundaries
+│   ├── actions_instance_profiles.go # Instance profiles (Terraform aws_iam_role delete path)
 │   ├── actions_policies.go    # Managed/inline policies, versions, attachments, simulators
 │   └── actions_sts.go         # GetCallerIdentity, AssumeRole, GetSessionToken, GetFederationToken
 └── ui/                        # Users, groups, roles, policies, simulator, root access keys, metrics
 pkgs/v1/iam/                   # Domain engine on kv.Store (no HTTP)
 ├── engine.go                  # Engine, Options, Error (AWS codes), validation, pagination
 ├── entities.go                # Users, groups, roles, tags, permission boundaries
+├── instance_profiles.go       # Instance profiles (one role each; DeleteRole conflicts while a role is in one)
 ├── policies.go                # Managed policies (+ built-in AWS managed policies), versions, inline policies
 ├── accesskeys.go              # Access keys (max 2 per user), last used
 ├── identity.go                # Resolve keys/sessions → iampolicy.Identity, SigningKey, Authorize

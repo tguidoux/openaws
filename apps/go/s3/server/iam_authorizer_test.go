@@ -75,6 +75,21 @@ func TestS3ResourceMapper(t *testing.T) {
 	target, err = mapper(httptest.NewRequest("OPTIONS", "/photos/a", nil), nil)
 	require.NoError(t, err)
 	assert.Nil(t, target)
+
+	// S3 Control tagging on the account-prefixed host: s3:<Op> on the bucket ARN.
+	require.NoError(t, engine.PutBucketTagging(context.Background(), "photos", map[string]string{"env": "dev"}))
+	for method, action := range map[string]string{"GET": "ListTagsForResource", "POST": "TagResource", "DELETE": "UntagResource"} {
+		r := httptest.NewRequest(method, "http://123456789012.s3.localhost/v20180820/tags/arn%3Aaws%3As3%3A%3A%3Aphotos", nil)
+		r.Header.Set("x-amz-account-id", "123456789012")
+		target, err := mapper(r, nil)
+		require.NoError(t, err)
+		require.NotNil(t, target)
+		assert.Equal(t, action, target.Action)
+		require.Len(t, target.Resources, 1)
+		assert.Equal(t, "arn:aws:s3:::photos", target.Resources[0].ARN)
+		assert.Equal(t, policy, target.Resources[0].Policy)
+		assert.Equal(t, map[string]string{"env": "dev"}, target.Resources[0].Tags)
+	}
 }
 
 func TestS3CopySourceAuthorization(t *testing.T) {

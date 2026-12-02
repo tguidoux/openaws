@@ -13,6 +13,15 @@ import (
 // writeAuthError writes an S3 XML error for auth failures (HTTP 403, or
 // 400 for malformed requests, like AWS).
 func writeAuthError(w http.ResponseWriter, code, message string) {
+	handlers.WriteError(w, authErrorStatus(code), code, message, w.Header().Get("x-amz-request-id"))
+}
+
+// writeControlAuthError writes an S3 Control XML error for auth failures.
+func writeControlAuthError(w http.ResponseWriter, code, message string) {
+	handlers.WriteControlError(w, authErrorStatus(code), code, message, w.Header().Get("x-amz-request-id"))
+}
+
+func authErrorStatus(code string) int {
 	status := http.StatusForbidden
 	switch code {
 	case "InvalidRequest", "InvalidArgument", "AuthorizationQueryParametersError", "IncompleteSignature", "XAmzContentSHA256Mismatch":
@@ -22,7 +31,7 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 	case "InternalError":
 		status = http.StatusInternalServerError
 	}
-	handlers.WriteError(w, status, code, message, w.Header().Get("x-amz-request-id"))
+	return status
 }
 
 // newAuthMiddleware wires the shared SigV4 middleware (pkgs/v1/server/middleware)
@@ -33,6 +42,11 @@ func writeAuthError(w http.ResponseWriter, code, message string) {
 // enabled), access keys are authenticated by OpenIAM and every request is
 // authorized as s3:<Action> on the bucket/object ARNs (see
 // iam_authorizer.go).
+//
+// S3 Control requests (/v20180820/, see handlers.IsControlRequest) are
+// verified with the same credentials and "s3" scope, but the SDKs sign their
+// path URI-encoded twice (the ARN in the path) and they get S3 Control
+// error documents.
 func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
 	opts := middleware.AuthOptions{
 		CredStore:          credStore,
@@ -44,12 +58,20 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam
 		Log:                log,
 	}
 	iam.Apply(&opts)
-	auth := middleware.Auth(opts)
+	controlOpts := opts
+	controlOpts.EscapedPathSigning = true
+	controlOpts.AllowPresignedURLs = false
+	controlOpts.WriteError = writeControlAuthError
+	auth, controlAuth := middleware.Auth(opts), middleware.Auth(controlOpts)
 	return func(next http.Handler) http.Handler {
-		authed := auth(next)
+		authed, controlAuthed := auth(next), controlAuth(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodOptions {
 				next.ServeHTTP(w, r)
+				return
+			}
+			if handlers.IsControlRequest(r) {
+				controlAuthed.ServeHTTP(w, r)
 				return
 			}
 			authed.ServeHTTP(w, r)

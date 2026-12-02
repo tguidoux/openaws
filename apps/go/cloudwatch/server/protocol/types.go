@@ -168,21 +168,21 @@ type Metric struct {
 
 // MetricStat is a GetMetricData MetricStat.
 type MetricStat struct {
-	Metric Metric `json:"Metric"`
-	Period int    `json:"Period"`
-	Stat   string `json:"Stat"`
-	Unit   string `json:"Unit,omitempty"`
+	Metric Metric `json:"Metric" xml:"Metric"`
+	Period int    `json:"Period" xml:"Period"`
+	Stat   string `json:"Stat" xml:"Stat"`
+	Unit   string `json:"Unit,omitempty" xml:"Unit,omitempty"`
 }
 
 // MetricDataQuery is one GetMetricData query.
 type MetricDataQuery struct {
-	ID         string      `json:"Id"`
-	MetricStat *MetricStat `json:"MetricStat,omitempty"`
-	Expression string      `json:"Expression,omitempty"`
-	Label      string      `json:"Label,omitempty"`
-	ReturnData *bool       `json:"ReturnData,omitempty"`
-	Period     int         `json:"Period,omitempty"`
-	AccountID  string      `json:"AccountId,omitempty"`
+	ID         string      `json:"Id" xml:"Id"`
+	MetricStat *MetricStat `json:"MetricStat,omitempty" xml:"MetricStat,omitempty"`
+	Expression string      `json:"Expression,omitempty" xml:"Expression,omitempty"`
+	Label      string      `json:"Label,omitempty" xml:"Label,omitempty"`
+	ReturnData *bool       `json:"ReturnData,omitempty" xml:"ReturnData,omitempty"`
+	Period     int         `json:"Period,omitempty" xml:"Period,omitempty"`
+	AccountID  string      `json:"AccountId,omitempty" xml:"AccountId,omitempty"`
 }
 
 // GetMetricDataInput is the GetMetricData request.
@@ -264,3 +264,177 @@ type GetMetricStatisticsOutput struct {
 	Label      string      `json:"Label" xml:"Label"`
 	Datapoints []Datapoint `json:"Datapoints" xml:"Datapoints>member"`
 }
+
+// ---- alarms ----
+
+// Tag is a resource tag.
+type Tag struct {
+	Key   string `json:"Key" xml:"Key"`
+	Value string `json:"Value" xml:"Value"`
+}
+
+// PutMetricAlarmInput is the PutMetricAlarm request.
+type PutMetricAlarmInput struct {
+	AlarmName                        string            `json:"AlarmName"`
+	AlarmDescription                 string            `json:"AlarmDescription,omitempty"`
+	ActionsEnabled                   *bool             `json:"ActionsEnabled,omitempty"`
+	OKActions                        []string          `json:"OKActions,omitempty"`
+	AlarmActions                     []string          `json:"AlarmActions,omitempty"`
+	InsufficientDataActions          []string          `json:"InsufficientDataActions,omitempty"`
+	MetricName                       string            `json:"MetricName,omitempty"`
+	Namespace                        string            `json:"Namespace,omitempty"`
+	Statistic                        string            `json:"Statistic,omitempty"`
+	ExtendedStatistic                string            `json:"ExtendedStatistic,omitempty"`
+	Dimensions                       []Dimension       `json:"Dimensions,omitempty"`
+	Period                           int               `json:"Period,omitempty"`
+	Unit                             string            `json:"Unit,omitempty"`
+	EvaluationPeriods                int               `json:"EvaluationPeriods,omitempty"`
+	DatapointsToAlarm                *int              `json:"DatapointsToAlarm,omitempty"`
+	Threshold                        *float64          `json:"Threshold,omitempty"`
+	ComparisonOperator               string            `json:"ComparisonOperator,omitempty"`
+	TreatMissingData                 string            `json:"TreatMissingData,omitempty"`
+	EvaluateLowSampleCountPercentile string            `json:"EvaluateLowSampleCountPercentile,omitempty"`
+	Metrics                          []MetricDataQuery `json:"Metrics,omitempty"`
+	Tags                             []Tag             `json:"Tags,omitempty"`
+	ThresholdMetricID                string            `json:"ThresholdMetricId,omitempty"`
+}
+
+// DescribeAlarmsInput is the DescribeAlarms request.
+type DescribeAlarmsInput struct {
+	AlarmNames          []string `json:"AlarmNames,omitempty"`
+	AlarmNamePrefix     string   `json:"AlarmNamePrefix,omitempty"`
+	AlarmTypes          []string `json:"AlarmTypes,omitempty"`
+	ChildrenOfAlarmName string   `json:"ChildrenOfAlarmName,omitempty"`
+	ParentsOfAlarmName  string   `json:"ParentsOfAlarmName,omitempty"`
+	StateValue          string   `json:"StateValue,omitempty"`
+	ActionPrefix        string   `json:"ActionPrefix,omitempty"`
+	MaxRecords          int      `json:"MaxRecords,omitempty"`
+	NextToken           string   `json:"NextToken,omitempty"`
+}
+
+// DescribeAlarmsForMetricInput is the DescribeAlarmsForMetric request.
+type DescribeAlarmsForMetricInput struct {
+	MetricName        string      `json:"MetricName"`
+	Namespace         string      `json:"Namespace"`
+	Statistic         string      `json:"Statistic,omitempty"`
+	ExtendedStatistic string      `json:"ExtendedStatistic,omitempty"`
+	Dimensions        []Dimension `json:"Dimensions,omitempty"`
+	Period            int         `json:"Period,omitempty"`
+	Unit              string      `json:"Unit,omitempty"`
+}
+
+// AlarmNamesInput is the request of DeleteAlarms, EnableAlarmActions and DisableAlarmActions.
+type AlarmNamesInput struct {
+	AlarmNames []string `json:"AlarmNames"`
+}
+
+// SetAlarmStateInput is the SetAlarmState request.
+type SetAlarmStateInput struct {
+	AlarmName       string `json:"AlarmName"`
+	StateValue      string `json:"StateValue"`
+	StateReason     string `json:"StateReason"`
+	StateReasonData string `json:"StateReasonData,omitempty"`
+}
+
+// DescribeAlarmHistoryInput is the DescribeAlarmHistory request.
+type DescribeAlarmHistoryInput struct {
+	AlarmName          string     `json:"AlarmName,omitempty"`
+	AlarmContributorID string     `json:"AlarmContributorId,omitempty"`
+	AlarmTypes         []string   `json:"AlarmTypes,omitempty"`
+	HistoryItemType    string     `json:"HistoryItemType,omitempty"`
+	StartDate          *Timestamp `json:"StartDate,omitempty"`
+	EndDate            *Timestamp `json:"EndDate,omitempty"`
+	MaxRecords         int        `json:"MaxRecords,omitempty"`
+	NextToken          string     `json:"NextToken,omitempty"`
+	ScanBy             string     `json:"ScanBy,omitempty"`
+}
+
+// TagResourceInput is the TagResource request.
+type TagResourceInput struct {
+	ResourceARN string `json:"ResourceARN"`
+	Tags        []Tag  `json:"Tags"`
+}
+
+// UntagResourceInput is the UntagResource request.
+type UntagResourceInput struct {
+	ResourceARN string   `json:"ResourceARN"`
+	TagKeys     []string `json:"TagKeys"`
+}
+
+// ListTagsForResourceInput is the ListTagsForResource request.
+type ListTagsForResourceInput struct {
+	ResourceARN string `json:"ResourceARN"`
+}
+
+// MetricAlarm is a DescribeAlarms metric alarm.
+type MetricAlarm struct {
+	AlarmName                          string            `json:"AlarmName" xml:"AlarmName"`
+	AlarmArn                           string            `json:"AlarmArn" xml:"AlarmArn"`
+	AlarmDescription                   string            `json:"AlarmDescription,omitempty" xml:"AlarmDescription,omitempty"`
+	AlarmConfigurationUpdatedTimestamp Timestamp         `json:"AlarmConfigurationUpdatedTimestamp" xml:"AlarmConfigurationUpdatedTimestamp"`
+	ActionsEnabled                     bool              `json:"ActionsEnabled" xml:"ActionsEnabled"`
+	OKActions                          []string          `json:"OKActions" xml:"OKActions>member"`
+	AlarmActions                       []string          `json:"AlarmActions" xml:"AlarmActions>member"`
+	InsufficientDataActions            []string          `json:"InsufficientDataActions" xml:"InsufficientDataActions>member"`
+	StateValue                         string            `json:"StateValue" xml:"StateValue"`
+	StateReason                        string            `json:"StateReason" xml:"StateReason"`
+	StateReasonData                    string            `json:"StateReasonData,omitempty" xml:"StateReasonData,omitempty"`
+	StateUpdatedTimestamp              Timestamp         `json:"StateUpdatedTimestamp" xml:"StateUpdatedTimestamp"`
+	MetricName                         string            `json:"MetricName,omitempty" xml:"MetricName,omitempty"`
+	Namespace                          string            `json:"Namespace,omitempty" xml:"Namespace,omitempty"`
+	Statistic                          string            `json:"Statistic,omitempty" xml:"Statistic,omitempty"`
+	ExtendedStatistic                  string            `json:"ExtendedStatistic,omitempty" xml:"ExtendedStatistic,omitempty"`
+	Dimensions                         []Dimension       `json:"Dimensions" xml:"Dimensions>member"`
+	Period                             int               `json:"Period,omitempty" xml:"Period,omitempty"`
+	Unit                               string            `json:"Unit,omitempty" xml:"Unit,omitempty"`
+	EvaluationPeriods                  int               `json:"EvaluationPeriods" xml:"EvaluationPeriods"`
+	DatapointsToAlarm                  *int              `json:"DatapointsToAlarm,omitempty" xml:"DatapointsToAlarm,omitempty"`
+	Threshold                          *float64          `json:"Threshold,omitempty" xml:"Threshold,omitempty"`
+	ComparisonOperator                 string            `json:"ComparisonOperator" xml:"ComparisonOperator"`
+	TreatMissingData                   string            `json:"TreatMissingData,omitempty" xml:"TreatMissingData,omitempty"`
+	EvaluateLowSampleCountPercentile   string            `json:"EvaluateLowSampleCountPercentile,omitempty" xml:"EvaluateLowSampleCountPercentile,omitempty"`
+	Metrics                            []MetricDataQuery `json:"Metrics,omitempty" xml:"Metrics>member,omitempty"`
+	ThresholdMetricID                  string            `json:"ThresholdMetricId,omitempty" xml:"ThresholdMetricId,omitempty"`
+	StateTransitionedTimestamp         Timestamp         `json:"StateTransitionedTimestamp" xml:"StateTransitionedTimestamp"`
+}
+
+// CompositeAlarm is a DescribeAlarms composite alarm (never returned: composite alarms are not supported).
+type CompositeAlarm struct {
+	AlarmName string `json:"AlarmName" xml:"AlarmName"`
+}
+
+// DescribeAlarmsOutput is the DescribeAlarms response.
+type DescribeAlarmsOutput struct {
+	CompositeAlarms []CompositeAlarm `json:"CompositeAlarms" xml:"CompositeAlarms>member"`
+	MetricAlarms    []MetricAlarm    `json:"MetricAlarms" xml:"MetricAlarms>member"`
+	NextToken       string           `json:"NextToken,omitempty" xml:"NextToken,omitempty"`
+}
+
+// DescribeAlarmsForMetricOutput is the DescribeAlarmsForMetric response.
+type DescribeAlarmsForMetricOutput struct {
+	MetricAlarms []MetricAlarm `json:"MetricAlarms" xml:"MetricAlarms>member"`
+}
+
+// AlarmHistoryItem is one DescribeAlarmHistory item.
+type AlarmHistoryItem struct {
+	AlarmName       string    `json:"AlarmName" xml:"AlarmName"`
+	AlarmType       string    `json:"AlarmType" xml:"AlarmType"`
+	Timestamp       Timestamp `json:"Timestamp" xml:"Timestamp"`
+	HistoryItemType string    `json:"HistoryItemType" xml:"HistoryItemType"`
+	HistorySummary  string    `json:"HistorySummary" xml:"HistorySummary"`
+	HistoryData     string    `json:"HistoryData" xml:"HistoryData"`
+}
+
+// DescribeAlarmHistoryOutput is the DescribeAlarmHistory response.
+type DescribeAlarmHistoryOutput struct {
+	AlarmHistoryItems []AlarmHistoryItem `json:"AlarmHistoryItems" xml:"AlarmHistoryItems>member"`
+	NextToken         string             `json:"NextToken,omitempty" xml:"NextToken,omitempty"`
+}
+
+// ListTagsForResourceOutput is the ListTagsForResource response.
+type ListTagsForResourceOutput struct {
+	Tags []Tag `json:"Tags" xml:"Tags>member"`
+}
+
+// EmptyOutput is the response of actions without output members (TagResource, UntagResource).
+type EmptyOutput struct{}

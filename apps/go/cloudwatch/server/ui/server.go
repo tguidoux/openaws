@@ -1,6 +1,6 @@
 // Package ui is the OpenCloudWatch web dashboard, built on the shared openaws
 // UI base (pkgs/v1/server/ui): a metric browser (namespaces -> metrics), a
-// metric page with a chart, an intake setup page, plus the shared
+// metric page with a chart, an alarms page, an intake setup page, plus the shared
 // credentials and metrics pages. Pages show the account selected with
 // ?account= (default: cloudwatch.accountId).
 package ui
@@ -27,12 +27,15 @@ var (
 	metricHTML string
 	//go:embed templates/intake.html
 	intakeHTML string
+	//go:embed templates/alarms.html
+	alarmsHTML string
 )
 
 var base = sharedui.Base{
 	ServiceName: "OpenCloudWatch",
 	NavLinks: []sharedui.NavLink{
 		{Key: "home", Href: "/", Text: "Namespaces"},
+		{Key: "alarms", Href: "/alarms", Text: "Alarms"},
 		{Key: "intake", Href: "/intake", Text: "Intake setup"},
 	},
 }
@@ -42,6 +45,7 @@ var templates = sharedui.ParsePages(map[string]string{
 	"namespace.html":   namespaceHTML,
 	"metric.html":      metricHTML,
 	"intake.html":      intakeHTML,
+	"alarms.html":      alarmsHTML,
 	"credentials.html": sharedui.CredentialsTemplate(),
 	"metrics.html":     sharedui.MetricsTemplate(),
 }, nil)
@@ -97,6 +101,7 @@ func NewServer(opts Options) *sharedui.Server {
 	mux.HandleFunc("POST /series/{id}/delete", s.deleteSeries)
 	mux.HandleFunc("GET /api/series/{id}/data", s.seriesData)
 	mux.HandleFunc("GET /intake", s.intake)
+	mux.HandleFunc("GET /alarms", s.alarms)
 	sharedui.NewCredentialHandler(opts.Credentials, opts.Log, opts.EndpointURL, opts.Region, opts.AccountID,
 		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
 			s.render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})

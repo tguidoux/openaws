@@ -16,21 +16,8 @@ func (h *Handler) handleTagQueue(ctx context.Context, req Request) (*Response, e
 	}
 
 	tags := req.GetTags()
-
-	// AWS limit: maximum MaxQueueTags tags per queue
-	currentTags := q.Tags()
-	if len(currentTags)+len(tags) > types.MaxQueueTags {
-		return nil, queue.NewInvalidParameterValue(fmt.Sprintf("Maximum number of tags per queue is %d.", types.MaxQueueTags))
-	}
-
-	for key, value := range tags {
-		// AWS limits: tag key max MaxTagKeyLength chars, value max MaxTagValueLength chars
-		if len(key) > types.MaxTagKeyLength {
-			return nil, queue.NewInvalidParameterValue(fmt.Sprintf("Tag key too long (max %d): %s.", types.MaxTagKeyLength, key))
-		}
-		if len(value) > types.MaxTagValueLength {
-			return nil, queue.NewInvalidParameterValue(fmt.Sprintf("Tag value too long (max %d): %s.", types.MaxTagValueLength, value))
-		}
+	if err := validateTags(q.Tags(), tags); err != nil {
+		return nil, err
 	}
 
 	// Atomically merge new tags into existing tags to avoid get-modify-set race.
@@ -82,4 +69,20 @@ func (h *Handler) handleListQueueTags(ctx context.Context, req Request) (*Respon
 		Tags:      q.Tags(),
 		RequestID: newRequestID(),
 	}, nil
+}
+
+// validateTags checks the AWS tag limits for adding tags to a queue that already has current.
+func validateTags(current, tags map[string]string) error {
+	if len(current)+len(tags) > types.MaxQueueTags {
+		return queue.NewInvalidParameterValue(fmt.Sprintf("Maximum number of tags per queue is %d.", types.MaxQueueTags))
+	}
+	for key, value := range tags {
+		if len(key) > types.MaxTagKeyLength {
+			return queue.NewInvalidParameterValue(fmt.Sprintf("Tag key too long (max %d): %s.", types.MaxTagKeyLength, key))
+		}
+		if len(value) > types.MaxTagValueLength {
+			return queue.NewInvalidParameterValue(fmt.Sprintf("Tag value too long (max %d): %s.", types.MaxTagValueLength, value))
+		}
+	}
+	return nil
 }

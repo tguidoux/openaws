@@ -48,7 +48,7 @@ func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 		switch {
 		case tagActions[action]:
 			if m.ResourceArn != "" {
-				arns = append(arns, m.ResourceArn)
+				arns = append(arns, engine.CanonicalArn(m.ResourceArn))
 			}
 		case m.DeploymentId != "":
 			if d, err := engine.GetDeployment(m.DeploymentId); err == nil {

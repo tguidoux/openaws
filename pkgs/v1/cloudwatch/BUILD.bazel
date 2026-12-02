@@ -3,6 +3,8 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 openaws_go_library(
     name = "go_default_library",
     srcs = [
+        "alarm_eval.go",
+        "alarms.go",
         "engine.go",
         "getdata.go",
         "list.go",

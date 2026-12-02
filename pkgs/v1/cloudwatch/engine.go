@@ -43,6 +43,8 @@ var DefaultRetention = Retention{Raw: 24 * time.Hour, Minute: 15 * 24 * time.Hou
 // Options configures an Engine.
 type Options struct {
 	Retention Retention
+	// Region is used in alarm ARNs (default us-east-1).
+	Region string
 	// Now overrides the clock (tests).
 	Now func() time.Time
 }
@@ -56,6 +58,9 @@ type Engine struct {
 	// writeMu serializes Put so read-modify-write of chunks never races,
 	// whatever the kv backend's isolation level.
 	writeMu sync.Mutex
+	// alarmMu serializes alarm read-modify-write transactions.
+	alarmMu sync.Mutex
+	region  string
 }
 
 // New creates an engine on top of a kv store.
@@ -74,9 +79,14 @@ func New(store kv.Store, opts Options) *Engine {
 	if now == nil {
 		now = time.Now
 	}
+	region := opts.Region
+	if region == "" {
+		region = "us-east-1"
+	}
 	return &Engine{
-		store: store,
-		now:   now,
+		store:  store,
+		now:    now,
+		region: region,
 		tiers: []Tier{
 			{Name: "raw", Resolution: time.Second, ChunkSpan: 10 * time.Minute, Retention: r.Raw},
 			{Name: "1m", Resolution: time.Minute, ChunkSpan: 6 * time.Hour, Retention: r.Minute},

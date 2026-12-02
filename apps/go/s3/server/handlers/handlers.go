@@ -58,6 +58,9 @@ type request struct {
 // Target returns the bucket and key a request addresses (path-style or
 // virtual-hosted-style). It is shared with the OpenIAM mapper.
 func Target(r *http.Request, baseDomains []string) (bucket, key string) {
+	if IsControlRequest(r) {
+		return controlBucket(r), ""
+	}
 	host := r.Host
 	if h, _, ok := strings.Cut(host, ":"); ok {
 		host = h
@@ -85,6 +88,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("x-amz-id-2", req.requestID)
 	w.Header().Set("Server", "OpenS3")
 
+	if IsControlRequest(r) {
+		h.serveControl(req)
+		return
+	}
 	op := h.route(req)
 	if op.fn == nil {
 		observeRequest(op.name, "unknown")
@@ -104,6 +111,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Operation returns the S3 action name of a request (s3:<Action> for IAM).
 func Operation(r *http.Request, baseDomains []string) string {
+	if IsControlRequest(r) {
+		return (&Handler{}).controlRoute(r).name
+	}
 	req := &request{r: r}
 	req.bucket, req.key = Target(r, baseDomains)
 	return (&Handler{}).route(req).name

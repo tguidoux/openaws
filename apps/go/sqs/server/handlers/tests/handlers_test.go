@@ -367,6 +367,63 @@ func TestHandleRequest_GetQueueAttributes_All(t *testing.T) {
 	assert.Contains(t, resp.Attributes, "MaximumMessageSize")
 }
 
+func TestHandleRequest_GetQueueAttributes_AllIncludesPolicies(t *testing.T) {
+	h := newTestHandler()
+
+	dlqReq := &mockRequest{action: "CreateQueue", queueName: "all-dlq"}
+	_, err := h.HandleRequest(context.Background(), dlqReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+
+	redrive := `{"deadLetterTargetArn":"arn:aws:sqs:us-east-1:123456789012:all-dlq","maxReceiveCount":3}`
+	policy := `{"Version":"2012-10-17","Statement":[]}`
+	createReq := &mockRequest{
+		action:     "CreateQueue",
+		queueName:  "all-src",
+		attributes: map[string]string{"RedrivePolicy": redrive, "Policy": policy},
+	}
+	_, err = h.HandleRequest(context.Background(), createReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+
+	req := &mockRequest{
+		action:         "GetQueueAttributes",
+		queueURL:       "http://localhost:9324/123456789012/all-src",
+		attributeNames: []string{"All"},
+	}
+	resp, err := h.HandleRequest(context.Background(), req, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.Equal(t, redrive, resp.Attributes["RedrivePolicy"])
+	assert.Equal(t, policy, resp.Attributes["Policy"])
+
+	// Unset optional attributes are omitted, like AWS.
+	req.queueURL = "http://localhost:9324/123456789012/all-dlq"
+	resp, err = h.HandleRequest(context.Background(), req, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.NotContains(t, resp.Attributes, "RedrivePolicy")
+	assert.NotContains(t, resp.Attributes, "Policy")
+	assert.NotContains(t, resp.Attributes, "KmsMasterKeyId")
+}
+
+func TestHandleRequest_CreateQueue_Tags(t *testing.T) {
+	h := newTestHandler()
+
+	createReq := &mockRequest{action: "CreateQueue", queueName: "tagged", tags: map[string]string{"env": "dev"}}
+	_, err := h.HandleRequest(context.Background(), createReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+
+	listReq := &mockRequest{action: "ListQueueTags", queueURL: "http://localhost:9324/123456789012/tagged"}
+	resp, err := h.HandleRequest(context.Background(), listReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"env": "dev"}, resp.Tags)
+
+	// Recreating an existing queue does not change its tags.
+	createReq.tags = map[string]string{"env": "prod"}
+	_, err = h.HandleRequest(context.Background(), createReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+	resp, err = h.HandleRequest(context.Background(), listReq, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"env": "dev"}, resp.Tags)
+}
+
 func TestHandleRequest_PurgeQueue(t *testing.T) {
 	h := newTestHandler()
 

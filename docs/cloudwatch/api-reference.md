@@ -24,7 +24,12 @@ Errors follow each protocol: Query `<ErrorResponse><Error><Type>Sender</Type><Co
 | `MissingParameter` | `MissingRequiredParameterException` | 400 | required member missing |
 | `InvalidParameterCombination` | `InvalidParameterCombinationException` | 400 | `Value`/`Values`/`StatisticValues` combination |
 | `InvalidNextToken` | `InvalidNextToken` | 400 | bad pagination token |
-| `InvalidAction` | `InvalidAction` | 400 | action not implemented (alarms, dashboards, ...) |
+| `ValidationError` | `ValidationError` | 400 | invalid alarm configuration (`PutMetricAlarm`, `SetAlarmState`, ...) |
+| `ResourceNotFound` | `ResourceNotFound` | 404 | `DeleteAlarms` / `SetAlarmState` on a missing alarm |
+| `ResourceNotFoundException` | `ResourceNotFoundException` | 404 | tagging actions on a missing alarm ARN |
+| `InvalidFormat` | `InvalidFormatFault` | 400 | `SetAlarmState` `StateReasonData` is not JSON |
+| `LimitExceeded` | `LimitExceededFault` | 400 | more than 50 tags on an alarm |
+| `InvalidAction` | `InvalidAction` | 400 | action not implemented (composite alarms, dashboards, ...) |
 | `InternalServiceError` | `InternalServiceFault` | 500 | storage failure |
 | `MissingAuthenticationTokenException`, `InvalidClientTokenId`, `SignatureDoesNotMatch`, `InvalidSignatureException`, `IncompleteSignature` | same | 403 | SigV4 failures |
 
@@ -65,6 +70,33 @@ time series. Metrics Insights (`SELECT`) and `SEARCH()` are not supported.
 `tm(a%:b%)`, `IQM`, winsorized mean `wmNN`, trimmed count `tcNN`, trimmed sum `tsNN`. Percentile-based statistics
 come from mergeable sketches (~1% relative accuracy, clamped to the exact min/max) and are not available for data
 sent as `StatisticValues` or OTLP summaries.
+
+### Metric alarms
+
+Alarms are stored per account on the kv store; their ARN is `arn:aws:cloudwatch:<cloudwatch.region>:<account>:alarm:<name>`.
+Every configured member is echoed back by `DescribeAlarms` exactly as sent (dimension order, `ReturnData`, unset
+optional members stay unset), so the Terraform `aws_cloudwatch_metric_alarm` resource (hashicorp/aws v5 and v6) can
+create, read without drift, update, import and destroy alarms.
+
+| Action | Members / behavior |
+|--------|--------------------|
+| `PutMetricAlarm` | `AlarmName` (≤255), `AlarmDescription` (≤1024), `ActionsEnabled` (default true), `OKActions` / `AlarmActions` / `InsufficientDataActions` (≤5 ARNs each), `EvaluationPeriods`, `DatapointsToAlarm` (1–`EvaluationPeriods`), `Threshold` or `ThresholdMetricId` (band operators only), `ComparisonOperator`, `TreatMissingData` (`missing` default, `breaching`, `notBreaching`, `ignore`), `Tags` (≤50, applied on creation only, like CloudWatch). Single metric: `Namespace`, `MetricName`, `Dimensions`, exactly one of `Statistic` / `ExtendedStatistic`, `Period` (10, 30 or a multiple of 60; `Period × EvaluationPeriods` ≤ 7 days), `Unit`, `EvaluateLowSampleCountPercentile` (percentiles). Metric math: `Metrics` (≤10 `MetricDataQuery`, exactly one returning data, two with `ThresholdMetricId`), mutually exclusive with the single-metric members (`InvalidParameterCombination`). New alarms start in `INSUFFICIENT_DATA`; an update keeps the state. |
+| `DescribeAlarms` | `AlarmNames` (≤100) or `AlarmNamePrefix`, `StateValue`, `ActionPrefix`, `AlarmTypes` (`MetricAlarm`; `CompositeAlarm` returns nothing), `ChildrenOfAlarmName` / `ParentsOfAlarmName` (always empty), `MaxRecords` (1–100, default 50), `NextToken`. Returns `MetricAlarms` sorted by name (with `AlarmArn`, `StateValue`, `StateReason`, `StateReasonData`, `StateUpdatedTimestamp`, `StateTransitionedTimestamp`, `AlarmConfigurationUpdatedTimestamp`) and an empty `CompositeAlarms`. |
+| `DescribeAlarmsForMetric` | `Namespace`, `MetricName` (required), `Dimensions` (exact set), `Statistic` / `ExtendedStatistic`, `Period`, `Unit`; matches single-metric alarms and `MetricStat` queries of metric math alarms. |
+| `DeleteAlarms` | `AlarmNames` (1–100). When any alarm is missing nothing is deleted and `ResourceNotFound` is returned. |
+| `SetAlarmState` | `AlarmName`, `StateValue`, `StateReason` (≤1023), `StateReasonData` (JSON). The state holds until the next evaluation. |
+| `EnableAlarmActions`, `DisableAlarmActions` | `AlarmNames` (1–100); missing alarms are ignored. |
+| `DescribeAlarmHistory` | `AlarmName`, `HistoryItemType` (`ConfigurationUpdate`, `StateUpdate`, `Action`), `StartDate`, `EndDate`, `ScanBy`, `MaxRecords` (default 100), `NextToken`. The last 200 items of each alarm are kept. |
+| `TagResource`, `UntagResource`, `ListTagsForResource` | `ResourceARN` of an alarm; `Tags` / `TagKeys`. |
+
+**Evaluation.** Every `alarms.evaluationIntervalSeconds` (default 60), each alarm is evaluated over its last
+`EvaluationPeriods` complete periods (periods aligned on the epoch, the period in progress is not evaluated): the
+statistic of the metric, or the expression returning data for metric math alarms (`ThresholdMetricId` reads the
+threshold series per period). `ALARM` when at least `DatapointsToAlarm` (default `EvaluationPeriods`) periods breach,
+`OK` when too few can breach, otherwise the state is kept. Missing periods follow `TreatMissingData`; with no data at
+all the alarm goes to `INSUFFICIENT_DATA` (`missing`), `ALARM` (`breaching`), `OK` (`notBreaching`) or keeps its state
+(`ignore`). Transitions write `StateReason` / `StateReasonData` like CloudWatch and a `StateUpdate` history item; the
+actions of the new state are recorded as `Action` history items but **never delivered**.
 
 ## Prometheus query API
 

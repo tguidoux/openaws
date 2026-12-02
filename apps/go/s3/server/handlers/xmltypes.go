@@ -23,7 +23,8 @@ type bucketXML struct {
 }
 
 type createBucketConfiguration struct {
-	LocationConstraint string `xml:"LocationConstraint"`
+	LocationConstraint string   `xml:"LocationConstraint"`
+	Tags               []tagXML `xml:"Tags>Tag"`
 }
 
 type locationConstraint struct {
@@ -48,6 +49,19 @@ type tagging struct {
 	XMLName xml.Name `xml:"Tagging"`
 	Xmlns   string   `xml:"xmlns,attr,omitempty"`
 	TagSet  []tagXML `xml:"TagSet>Tag"`
+}
+
+// listTagsForResourceResult is the S3 Control ListTagsForResource output.
+type listTagsForResourceResult struct {
+	XMLName xml.Name `xml:"ListTagsForResourceResult"`
+	Xmlns   string   `xml:"xmlns,attr,omitempty"`
+	Tags    []tagXML `xml:"Tags>Tag"`
+}
+
+// tagResourceRequest is the S3 Control TagResource input.
+type tagResourceRequest struct {
+	XMLName xml.Name `xml:"TagResourceRequest"`
+	Tags    []tagXML `xml:"Tags>Tag"`
 }
 
 type corsConfiguration struct {

@@ -40,6 +40,30 @@ type ServerConfig struct {
 	Intake IntakeConfig `yaml:"intake"`
 	// Prometheus configures the Prometheus query API (/api/v1/query...).
 	Prometheus PrometheusConfig `yaml:"prometheus"`
+	// Alarms configures the metric alarm evaluator.
+	Alarms AlarmsConfig `yaml:"alarms"`
+}
+
+// AlarmsConfig configures the background evaluation of metric alarms.
+type AlarmsConfig struct {
+	// EvaluationEnabled controls whether alarms are evaluated (default true).
+	// When false, alarms only change state through SetAlarmState.
+	EvaluationEnabled *bool `yaml:"evaluationEnabled"`
+	// EvaluationIntervalSeconds is how often every alarm is evaluated (default 60).
+	EvaluationIntervalSeconds int `yaml:"evaluationIntervalSeconds"`
+}
+
+// IsEvaluationEnabled returns true unless explicitly set to false.
+func (a AlarmsConfig) IsEvaluationEnabled() bool {
+	return a.EvaluationEnabled == nil || *a.EvaluationEnabled
+}
+
+// EvaluationInterval returns the alarm evaluation interval.
+func (a AlarmsConfig) EvaluationInterval() time.Duration {
+	if a.EvaluationIntervalSeconds <= 0 {
+		return time.Minute
+	}
+	return time.Duration(a.EvaluationIntervalSeconds) * time.Second
 }
 
 // RetentionConfig sets the retention of each storage tier (0 = default).
@@ -305,6 +329,9 @@ func (c ServerConfig) Validate() error {
 		}
 	default:
 		return fmt.Errorf("cloudwatch.storageType must be one of: memory, sqlite, badger, postgres (got %q)", c.Cloudwatch.StorageType)
+	}
+	if c.Alarms.EvaluationIntervalSeconds < 0 {
+		return fmt.Errorf("alarms.evaluationIntervalSeconds must not be negative")
 	}
 	if c.Retention.RawHours < 0 || c.Retention.MinuteDays < 0 || c.Retention.HourDays < 0 {
 		return fmt.Errorf("retention values must not be negative")

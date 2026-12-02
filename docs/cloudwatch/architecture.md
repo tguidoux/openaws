@@ -56,14 +56,14 @@ buckets into periods aligned on the epoch. The Prometheus API reads individual b
 
 | Package | Role |
 |---------|------|
-| `pkgs/v1/cloudwatch` | Engine: Put, Query, Samples, ListMetrics, GetMetricData, GetMetricStatistics, Compact |
+| `pkgs/v1/cloudwatch` | Engine: Put, Query, Samples, ListMetrics, GetMetricData, GetMetricStatistics, Compact; metric alarms (`alarms.go`: CRUD, tags, history in the `cw_alarms` / `cw_alarm_history` buckets) and their evaluator (`alarm_eval.go`) |
 | `pkgs/v1/cloudwatch/model` | MetricID, Datum, Agg, statistics parser, units, tag → dimension rules |
 | `pkgs/v1/cloudwatch/sketch` | mergeable quantile sketch |
 | `pkgs/v1/cloudwatch/metricmath` | GetMetricData expressions |
 | `pkgs/v1/cloudwatch/promql` | PromQL parser and evaluator over a `Storage` interface |
 | `pkgs/v1/cloudwatch/ingest/{datadog,otlp,promrw,statsd,cumulative,pb}` | intake payload converters |
 | `apps/go/cloudwatch/server/protocol` | CloudWatch wire protocols (Query, JSON 1.0, RPCv2 CBOR) and errors |
-| `apps/go/cloudwatch/server/handlers` | CloudWatch actions |
+| `apps/go/cloudwatch/server/handlers` | CloudWatch actions (`actions_put.go`, `actions_get.go`, `actions_alarms.go`) |
 | `apps/go/cloudwatch/server/intake` | Datadog / OTLP/HTTP / remote_write HTTP routes and API-key authentication |
 | `apps/go/cloudwatch/server/otlpgrpc`, `statsdudp` | OTLP/gRPC and StatsD listeners |
 | `apps/go/cloudwatch/server/promapi` | Prometheus HTTP API on top of the engine |
@@ -77,4 +77,5 @@ Query form) go through the SigV4 middleware; Prometheus API and intake routes us
 Run **one replica**. With `memory`, `sqlite` or `badger` the state is local to the pod. With `postgres` the data
 survives the pod and can be read by several replicas, but writes are only serialized inside one process: two replicas
 writing the same series chunk at the same moment can lose one of the updates (PostgreSQL READ COMMITTED
-read-modify-write). StatsD aggregation and the OTLP cumulative-to-delta state are also per process.
+read-modify-write). StatsD aggregation, the OTLP cumulative-to-delta state and the alarm evaluator are also per process (several replicas
+would each evaluate every alarm).

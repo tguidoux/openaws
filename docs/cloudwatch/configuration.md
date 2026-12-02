@@ -165,6 +165,18 @@ prometheus:
   queryTimeoutSeconds: 120
 ```
 
+### Alarms (`alarms`)
+
+```yaml
+alarms:
+  evaluationEnabled: true         # evaluate alarms in the background (false: only SetAlarmState changes states)
+  evaluationIntervalSeconds: 60   # how often every alarm is evaluated
+```
+
+Each evaluation reads the last `EvaluationPeriods` complete periods of the alarm metric (or metric math expression)
+and applies `DatapointsToAlarm` and `TreatMissingData`. Alarm actions are recorded in the alarm history, never
+delivered.
+
 ## Environment overrides
 
 Every key can be set with `SECTION__KEY` (upper case, nested sections joined with `__`), for example

@@ -35,6 +35,8 @@ const (
 	bucketPolicies = "iam_policies"
 	bucketKeys     = "iam_access_keys"
 	bucketSessions = "iam_sessions"
+
+	bucketInstanceProfiles = "iam_instance_profiles"
 )
 
 // Limits (AWS IAM quotas).

@@ -121,6 +121,15 @@ func TestCreateAndDescribeRepositories(t *testing.T) {
 	body = decode(t, rec)
 	repos := body["repositories"].([]any)
 	require.Len(t, repos, 1)
+	described := repos[0].(map[string]any)
+	assert.Equal(t, map[string]any{"scanOnPush": true}, described["imageScanningConfiguration"])
+	assert.Equal(t, map[string]any{"encryptionType": "AES256"}, described["encryptionConfiguration"])
+
+	// Unset configurations are still returned, like AWS.
+	rec = a.action("CreateRepository", map[string]any{"repositoryName": "plain"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	plain := decode(t, rec)["repository"].(map[string]any)
+	assert.Equal(t, map[string]any{"scanOnPush": false}, plain["imageScanningConfiguration"])
 }
 
 func TestPutImageAndListImages(t *testing.T) {

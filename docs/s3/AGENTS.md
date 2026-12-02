@@ -37,6 +37,7 @@ apps/go/s3/
     │   ├── buckets.go      # Bucket operations, listings, CORS, ACL/encryption stubs
     │   ├── objects.go      # Put/Get/Head/Delete/Copy object, tagging, attributes
     │   ├── multipart.go    # Multipart uploads
+    │   ├── control.go      # S3 Control ListTagsForResource/TagResource/UntagResource on bucket ARNs
     │   ├── body.go         # aws-chunked decoding, checksums, metadata headers, preconditions
     │   ├── xmltypes.go     # Wire XML documents
     │   └── tests/
@@ -100,5 +101,11 @@ examples/s3/         # Compose, Kubernetes and quick-start examples
   non-delete-marker version for fast listings.
 - **Access control** is SigV4 + OpenIAM + bucket policies. ACLs are disabled (BucketOwnerEnforced): only the
   `private` / `bucket-owner-full-control` canned ACLs are accepted.
+- **S3 Control bucket tags.** `handlers/control.go` serves the S3 Control `ListTagsForResource`,
+  `TagResource` and `UntagResource` on bucket ARNs (Terraform AWS provider v6 manages `aws_s3_bucket` tags with
+  them). `IsControlRequest` (path `/v20180820/` + `x-amz-account-id`) is checked before S3 routing, so the
+  SDK's `<account>.` host prefix is never a virtual-hosted bucket. They use the bucket tags of
+  Get/Put/DeleteBucketTagging, S3 Control error documents (`<ErrorResponse><Error>`) and a second SigV4
+  middleware with `EscapedPathSigning` (the s3control SDK escapes the path twice, the s3 SDK does not).
 - **Not implemented** (501 `NotImplemented`): lifecycle, replication, website, logging, notifications, object
   lock, SSE-C/KMS, Select, browser POST uploads.

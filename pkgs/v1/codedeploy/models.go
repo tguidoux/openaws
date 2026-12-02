@@ -215,8 +215,8 @@ type DeploymentConfig struct {
 
 // MinimumHealthyHosts is the Type/Value pair of a deployment configuration.
 type MinimumHealthyHosts struct {
-	Type  string `json:"Type"` // HOST_COUNT | FLEET_PERCENT
-	Value int    `json:"Value"`
+	Type  string `json:"type"` // HOST_COUNT | FLEET_PERCENT
+	Value int    `json:"value"`
 }
 
 // TrafficRoutingConfig is the traffic shifting shape of a deployment

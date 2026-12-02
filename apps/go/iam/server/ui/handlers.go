@@ -261,7 +261,13 @@ func (h *handler) role(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "role.html", page(r, role.RoleName, "roles"), map[string]any{"Role": role, "Policies": pv, "Endpoint": h.endpoint})
+	profiles, _, err := h.engine.ListInstanceProfilesForRole(role.RoleName, iam.Page{MaxItems: 1000})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.render(w, "role.html", page(r, role.RoleName, "roles"), map[string]any{"Role": role, "Policies": pv,
+		"InstanceProfiles": profiles, "Endpoint": h.endpoint})
 }
 
 func (h *handler) deleteRole(w http.ResponseWriter, r *http.Request) {
