@@ -2,8 +2,8 @@ apiVersion: v2
 name: sqs
 description: OpenSQS - A self-hosted Amazon SQS-compatible message queue server
 type: application
-version: "0.6.1"
-appVersion: "v0.6.1"
+version: "0.6.2"
+appVersion: "v0.6.2"
 keywords:
   - sqs
   - queue
