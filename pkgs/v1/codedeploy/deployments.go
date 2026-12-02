@@ -421,6 +421,9 @@ func (e *Engine) PutLifecycleEvent(deploymentID, instanceID, eventName, status, 
 					inst.Status = InstanceSucceeded
 				}
 			case EventFailed:
+				if reason == "" {
+					reason = "reported Failed by the lifecycle hook"
+				}
 				failEvent(inst, ev, now, reason)
 			default:
 				return badRequest("Invalid lifecycle event status %s", status)
