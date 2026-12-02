@@ -1,0 +1,77 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<a href="/mobile" class="back-link">{{icon "back"}}Mobile push</a>
+<div class="oa-page-head"><h1>{{.V.App.Name}} <span class="badge badge-standard">{{.V.App.Platform}}</span></h1>
+    <form method="POST" action="/mobile/apps/{{pathEscape .V.App.Platform}}/{{pathEscape .V.App.Name}}/delete" class="inline" data-confirm="Delete this application and all its endpoints?">
+        <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+</div>
+<p class="mono small">{{.V.App.ARN}}</p>
+
+<h2>Endpoints (devices)</h2>
+{{if .V.Endpoints}}
+<div class="table-wrap">
+<table class="table table-compact">
+    <thead><tr><th>Token</th><th>User</th><th>Custom data</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+    <tbody>
+    {{range .V.Endpoints}}
+    <tr>
+        <td data-label="Token" class="mono small" title="{{.ARN}}">{{short .Token 48}}</td>
+        <td data-label="User">{{if .UserID}}<a href="/users?id={{.UserID}}">{{.UserID}}</a>{{end}}</td>
+        <td data-label="Custom data" class="small">{{short .CustomUserData 40}}</td>
+        <td data-label="Status">{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger" title="{{.DisabledReason}}">disabled</span>{{end}}</td>
+        <td data-label="Updated" class="small">{{fmtTime .UpdatedAt}}</td>
+        <td class="action-cell">
+            <a class="btn btn-sm btn-secondary" href="/send?mode=endpoint&target={{.ARN}}">Send test</a>
+            <form method="POST" action="/mobile/endpoints/toggle" class="inline">
+                <input type="hidden" name="arn" value="{{.ARN}}">
+                <button type="submit" class="btn btn-sm btn-secondary">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+            </form>
+            <form method="POST" action="/mobile/endpoints/delete" class="inline" data-confirm="Delete this endpoint?">
+                <input type="hidden" name="arn" value="{{.ARN}}">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-state">No devices yet. Devices register with <code>CreatePlatformEndpoint</code> (from your backend) or the Flutter SDK (with an <a href="/appkeys">app key</a>).</p>
+{{end}}
+
+<details class="card">
+    <summary>Add endpoint manually</summary>
+    <form method="POST" action="/mobile/apps/{{pathEscape .V.App.Platform}}/{{pathEscape .V.App.Name}}/endpoints">
+        <div class="form-row">
+            <div class="form-group"><label for="e-token">Device token</label><input type="text" id="e-token" name="token" required class="mono"></div>
+            <div class="form-group"><label for="e-user">User ID</label><input type="text" id="e-user" name="userId"></div>
+            <div class="form-group"><label for="e-data">Custom user data</label><input type="text" id="e-data" name="customUserData"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Add endpoint</button>
+    </form>
+</details>
+
+<details class="card">
+    <summary>Settings</summary>
+    <dl class="kv">{{range .V.AttributeKeys}}<dt>{{.}}</dt><dd class="mono small">{{index $.V.App.Attributes .}}</dd>{{end}}</dl>
+    <form method="POST" action="/mobile/apps/{{pathEscape .V.App.Platform}}/{{pathEscape .V.App.Name}}/attributes">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="as-enabled">Enabled</label>
+                <select id="as-enabled" name="enabled"><option value="">(unchanged)</option><option value="true">true</option><option value="false">false</option></select>
+            </div>
+            <div class="form-group">
+                <label for="as-cred">Replace credential</label>
+                <textarea id="as-cred" name="credential" rows="3" class="mono"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="as-principal">Replace principal</label>
+                <input type="text" id="as-principal" name="principal" class="mono">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+</details>
+{{end}}

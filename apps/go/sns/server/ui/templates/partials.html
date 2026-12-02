@@ -1,0 +1,45 @@
+{{define "snsstyles"}}
+<style>
+.table-wrap { overflow-x: auto; }
+.payload { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; margin: 0; }
+.kv { display: grid; grid-template-columns: minmax(180px, max-content) 1fr; gap: 4px 16px; }
+.kv dt { color: var(--muted, inherit); }
+.kv dd { margin: 0; word-break: break-all; }
+.steps { padding-left: 1.2rem; }
+.steps li { margin-bottom: .5rem; }
+</style>
+{{end}}
+{{define "cli"}}
+<details class="card oa-connect">
+    <summary>Connect with the AWS CLI</summary>
+    <p class="hint">Point the AWS CLI or any AWS SDK (SNS client) at this OpenSNS instance.</p>
+    <pre class="export-block" id="cli-env-vars">{{.V.CLI}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
+    <pre class="code-block">aws sns create-topic --name orders
+aws sns publish --topic-arn arn:aws:sns:{{"<region>"}}:{{"<account>"}}:orders --message "hello"</pre>
+</details>
+{{end}}
+{{define "deliveryTable"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table table-compact">
+    <thead><tr><th>Time</th><th>Status</th><th>Protocol</th><th>Target</th><th>Attempts</th><th>Message</th><th>Error</th></tr></thead>
+    <tbody>
+    {{range .}}
+    <tr>
+        <td data-label="Time" class="small">{{fmtTime .CreatedAt}}</td>
+        <td data-label="Status"><span class="badge {{statusClass .Status}}">{{.Status}}</span></td>
+        <td data-label="Protocol">{{.Protocol}}{{if .Platform}} / {{.Platform}}{{end}}</td>
+        <td data-label="Target" class="mono small" title="{{.Target}}">{{short (target .Target) 48}}{{if .UserID}}<br><span class="muted">user {{.UserID}}</span>{{end}}</td>
+        <td data-label="Attempts" class="num">{{.Attempts}}</td>
+        <td data-label="Message" class="mono small"><a href="/deliveries?messageId={{.MessageID}}">{{short .MessageID 8}}</a></td>
+        <td data-label="Error" class="small">{{.LastError}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-state">No deliveries yet.</p>
+{{end}}
+{{end}}

@@ -1,0 +1,32 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<div class="oa-page-head"><h1>Test inbox</h1>
+    {{if .V.Messages}}<form method="POST" action="/inbox/clear" class="inline"><button type="submit" class="btn btn-secondary">Clear</button></form>{{end}}
+</div>
+{{if .V.Enabled}}
+<p class="muted">Notifications sent to <strong>FAKE</strong> platform endpoints (and, with <code>providers.fake.capture</code>, every delivery) land here instead of a real push service.
+Tokens starting with <code>invalid</code> are rejected (the endpoint gets disabled) and tokens starting with <code>fail</code> fail temporarily (retries).</p>
+{{if .V.Messages}}
+<div class="table-wrap">
+<table class="table table-compact">
+    <thead><tr><th>Time</th><th>Protocol</th><th>Target</th><th>Subject</th><th>Payload</th></tr></thead>
+    <tbody>
+    {{range .V.Messages}}
+    <tr>
+        <td data-label="Time" class="small">{{fmtTime .At}}</td>
+        <td data-label="Protocol">{{.Protocol}}{{if .Platform}} / {{.Platform}}{{end}}</td>
+        <td data-label="Target" class="mono small">{{short .Target 60}}</td>
+        <td data-label="Subject">{{.Subject}}</td>
+        <td data-label="Payload"><pre class="payload">{{.Body}}</pre></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-state">No notifications captured yet. Create a FAKE platform application, register a device and <a href="/send">send a test</a>.</p>
+{{end}}
+{{else}}
+<p class="empty-state">The FAKE platform is disabled (<code>sns.providers.fake.enabled: false</code>).</p>
+{{end}}
+{{end}}

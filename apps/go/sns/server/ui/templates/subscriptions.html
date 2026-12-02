@@ -1,0 +1,23 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<h1>Subscriptions</h1>
+{{if .V.Subscriptions}}
+<div class="table-wrap">
+<table class="table table-compact">
+    <thead><tr><th>Topic</th><th>Protocol</th><th>Endpoint</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range .V.Subscriptions}}
+    <tr>
+        <td data-label="Topic"><a href="/topics/{{pathEscape (lastPart .TopicARN)}}">{{lastPart .TopicARN}}</a></td>
+        <td data-label="Protocol">{{.Protocol}}</td>
+        <td data-label="Endpoint" class="mono small"><a href="/subscriptions/view?arn={{.ARN}}">{{short .Endpoint 80}}</a></td>
+        <td data-label="Status">{{if .Pending}}<span class="badge badge-warning">pending confirmation</span>{{else}}<span class="badge badge-success">confirmed</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-state">No subscriptions yet. Subscribe endpoints from a topic page.</p>
+{{end}}
+{{end}}

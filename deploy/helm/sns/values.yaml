@@ -1,0 +1,285 @@
+# sns (OpenSNS) Helm chart values (openaws).
+# Shared Kubernetes settings are identical across openaws service charts (see deploy/helm/openaws-common).
+
+# -- Number of replicas
+replicaCount: 1
+
+image:
+  # -- Image repository
+  repository: ghcr.io/tguidoux/openaws/sns-server
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image tag (defaults to chart appVersion)
+  tag: ""
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full name
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Create a service account
+  create: true
+  # -- Annotations for the service account
+  annotations: {}
+  # -- Name of the service account (generated if not set)
+  name: ""
+
+# -- Pod annotations
+podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
+
+# -- Pod security context
+podSecurityContext:
+  fsGroup: 65532
+  runAsNonRoot: true
+  runAsUser: 65532
+
+# -- Container security context
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  # -- Service type
+  type: ClusterIP
+  # -- Service annotations
+  annotations: {}
+  # -- Publish the web UI port on the Service even when no console is configured. The UI requires a sign-in but
+  # gives full access to the service's data; by default it is only published when the service registers with a
+  # console (which proxies it). Reach it otherwise with `kubectl port-forward deploy/<release> <ui-port>`.
+  exposeUI: false
+  # -- Service ports (container ports come from config.server.port / config.ui.port / config.metrics.port / config.health.port)
+  ports:
+    api: 9420
+    ui: 9421
+    metrics: 9422
+
+# Server secret, injected as the SNS__SERVERSECRET environment variable (REQUIRED).
+secret:
+  # -- Server secret value (ignored when existingSecret is set)
+  serverSecret: ""
+  # -- Existing Secret with a "serverSecret" key
+  existingSecret: ""
+
+# Persistence (enable when the server stores data on disk)
+persistence:
+  # -- Enable a PersistentVolumeClaim mounted at mountPath
+  enabled: false
+  # -- Use an existing claim instead of creating one
+  existingClaim: ""
+  # -- Storage class name ("-" for none, empty for cluster default)
+  storageClass: ""
+  # -- Access modes
+  accessModes:
+    - ReadWriteOnce
+  # -- Storage size
+  size: 10Gi
+  # -- Mount path
+  mountPath: /data
+
+ingress:
+  # -- Enable ingress
+  enabled: false
+  # -- Ingress class name
+  className: ""
+  # -- Ingress annotations
+  annotations: {}
+  # -- Allow hosts or paths with `port: ui` (publishing the web UI). It requires a sign-in, but prefer the console;
+  # also set service.exposeUI=true and allow the ingress controller in networkPolicy.ui.from.
+  allowUI: false
+  # -- Hosts; each host routes to `port` (api|ui, default api), overridable per path
+  hosts:
+    - host: sns.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- TLS configuration
+  tls: []
+
+# -- Resource limits and requests
+resources:
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity rules
+affinity: {}
+# -- Priority class name
+priorityClassName: ""
+
+# -- Pod disruption budget
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# -- Readiness probe
+readinessProbe:
+  httpGet:
+    path: /health
+    port: health
+  initialDelaySeconds: 5
+  periodSeconds: 10
+# -- Liveness probe
+livenessProbe:
+  httpGet:
+    path: /health
+    port: health
+  initialDelaySeconds: 15
+  periodSeconds: 20
+# -- Startup probe
+startupProbe:
+  httpGet:
+    path: /health
+    port: health
+  periodSeconds: 5
+  failureThreshold: 30
+
+# -- Autoscaling
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+# -- Extra environment variables (any config value can be overridden with SECTION__KEY)
+extraEnv: []
+# -- Extra envFrom sources
+extraEnvFrom: []
+# -- Extra volumes
+extraVolumes: []
+# -- Extra volume mounts
+extraVolumeMounts: []
+
+# -- Network policy. Enabled by default: the API, metrics and health ports stay open (the API authenticates
+# every request), and the web UI port only accepts the openaws console pods (app.kubernetes.io/name: console)
+# plus `ui.from`. Set ingress.allowAll=true to restore the previous allow-all behaviour.
+networkPolicy:
+  enabled: true
+  ingress:
+    allowAll: false
+    # -- Extra ingress rules (NetworkPolicyIngressRule list)
+    rules: []
+  ui:
+    # -- Extra peers allowed on the UI port (NetworkPolicyPeer list), e.g. an ingress controller or a console
+    # in another namespace (namespaceSelector + podSelector)
+    from: []
+  egress:
+    allowAll: true
+    rules: []
+
+# -- Prometheus Operator ServiceMonitor
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# openaws integration: admin API (credentials without UI) and console registration.
+# When installed through the `openaws` umbrella chart, these come from
+# global.openaws and every service registers with the console automatically.
+openaws:
+  token:
+    # -- Secret holding the shared openaws token (enables /openaws/admin/v1/ and registration)
+    secretName: ""
+    # -- Key of the token in that Secret (default "token")
+    secretKey: ""
+  console:
+    # -- Console URL to register with (empty = do not register)
+    url: ""
+  iam:
+    # -- OpenIAM URL (e.g. http://openaws-iam:9380). When set (with the token), access keys are
+    # authenticated by OpenIAM and every request is authorized against IAM policies.
+    url: ""
+
+# -- Server configuration, rendered verbatim as config.yaml (same schema as apps/go/sns/server/config.yaml).
+# sns.serverSecret is never rendered here: the chart injects it as the
+# SNS__SERVERSECRET environment variable from `secret`.
+config:
+  server:
+    host: "0.0.0.0"
+    port: 9420
+    tls:
+      enabled: false
+      certFile: ""
+      keyFile: ""
+  sns:
+    nodeAddress: ""  # defaults to the in-cluster service address
+    region: "us-east-1"
+    accountId: "123456789012"
+    # memory | sqlite | badger | postgres (sqlite and badger need persistence.enabled;
+    # set sns.postgresDsn through extraEnv SNS__POSTGRESDSN from a Secret)
+    storageType: "memory"
+    sqlitePath: "/data/sns.db"
+    badgerPath: "/data/badger"
+    # Base URL subscribers use to reach the API (SubscribeURL, UnsubscribeURL,
+    # SigningCertURL); set it to the public ingress URL.
+    publicUrl: ""
+    # Browser origins allowed to call the device API (Flutter web); empty allows any.
+    corsAllowedOrigins: []
+    delivery:
+      workers: 16
+      maxAttempts: 10
+      retryBaseDelaySeconds: 1
+      retryMaxDelaySeconds: 300
+      logSize: 1000
+    # Delivery providers. Push credentials (FCM, APNs, VAPID) live in each
+    # platform application. Pass secrets with extraEnv from a Secret:
+    # SNS__PROVIDERS__SQS__SECRETACCESSKEY, SNS__PROVIDERS__EMAIL__PASSWORD,
+    # SNS__PROVIDERS__SMS__TWILIO__AUTHTOKEN.
+    providers:
+      http:
+        allowPrivateNetworks: false
+        timeoutSeconds: 15
+      sqs:
+        endpoint: ""  # e.g. http://openaws-sqs:9324 for OpenSQS; empty = AWS SQS
+        accessKeyId: ""
+      email:
+        host: ""  # SMTP host (email subscriptions disabled when empty)
+        port: 587
+        username: ""
+        from: "OpenSNS <no-reply@example.com>"
+        tls: "starttls"
+      sms:
+        type: ""  # log | twilio
+        twilio:
+          accountSid: ""
+          from: ""
+          messagingServiceSid: ""
+      fake:
+        enabled: true
+        capture: false
+  log:
+    level: "info"
+  health:
+    port: 8001
+  ui:
+    enabled: true
+    port: 9421
+  metrics:
+    enabled: true
+    port: 9422
+  environment: "prod"
+  requestLogging:
+    enabled: true
+  rateLimit:
+    enabled: false
+    requestsPerSecond: 1000
+    burst: 100
+    perAction: false
+  # SigV4 auth: create access keys with the openaws CLI / console (admin API) or seed them
+  # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
+  auth:
+    enabled: true

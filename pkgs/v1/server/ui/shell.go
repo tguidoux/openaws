@@ -52,6 +52,7 @@ var serviceCategories = map[string]string{
 	"s3":         "Storage",
 	"ecr":        "Containers",
 	"sqs":        "Application integration",
+	"sns":        "Application integration",
 	"ssm":        "Management and governance",
 	"cloudwatch": "Management and governance",
 	"flags":      "Management and governance",

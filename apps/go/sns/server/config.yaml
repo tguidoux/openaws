@@ -1,0 +1,104 @@
+server:
+  host: "0.0.0.0"
+  port: 9420
+
+sns:
+  # External address clients use to reach the server (host:port).
+  nodeAddress: "localhost:9420"
+  region: "us-east-1"
+  accountId: "123456789012"
+  # Storage for domain data and credentials: "memory", "sqlite", "badger" or
+  # "postgres" (sqlite/badger need persistence in Kubernetes).
+  storageType: "memory"
+  sqlitePath: "/tmp/sns.db"
+  badgerPath: "/tmp/sns-badger"
+  postgresDsn: ""
+  # Server secret, injected as the SNS__SERVERSECRET environment
+  # variable by the Helm chart. It encrypts platform credentials (FCM, APNs,
+  # VAPID keys) at rest: changing it makes them unreadable. Never commit real
+  # secrets to source control.
+  serverSecret: "dev-only-not-for-production"
+  # Base URL subscribers use to reach the API (SubscribeURL, UnsubscribeURL,
+  # SigningCertURL). Defaults to http://<nodeAddress>.
+  publicUrl: ""
+  # Browser origins allowed to call the device API (Flutter web). Empty
+  # allows any origin.
+  corsAllowedOrigins: []
+  delivery:
+    workers: 16
+    maxAttempts: 10
+    retryBaseDelaySeconds: 1
+    retryMaxDelaySeconds: 300
+    logSize: 1000
+  # How messages leave OpenSNS. Mobile push providers (FCM, APNs, Web Push)
+  # take their credentials from each platform application.
+  providers:
+    http:
+      # Allow subscriptions to loopback/private addresses (local development
+      # only: keep false in production to prevent SSRF).
+      allowPrivateNetworks: true
+      timeoutSeconds: 15
+    sqs:
+      # SQS API for sqs subscriptions and dead-letter queues: OpenSQS
+      # ("http://localhost:9324") or empty for AWS SQS.
+      endpoint: "http://localhost:9324"
+      accessKeyId: ""
+      secretAccessKey: ""
+    email:
+      # SMTP server for email/email-json subscriptions (disabled without host).
+      host: ""
+      port: 587
+      username: ""
+      password: ""
+      from: "OpenSNS <no-reply@localhost>"
+      tls: "starttls"
+    sms:
+      # "log" (write SMS to the server log), "twilio" or "" (disabled).
+      type: "log"
+      twilio:
+        accountSid: ""
+        authToken: ""
+        from: ""
+        messagingServiceSid: ""
+    fake:
+      # FAKE platform: notifications land in the UI test inbox.
+      enabled: true
+      # Also capture every other delivery instead of sending it.
+      capture: false
+
+log:
+  level: "info"
+
+health:
+  port: 8001
+
+ui:
+  enabled: true
+  port: 9421
+
+metrics:
+  enabled: true
+  port: 9422
+
+environment: "local"
+
+# Structured access log of API requests (with request IDs).
+requestLogging:
+  enabled: true
+
+# API rate limiting (token bucket).
+rateLimit:
+  enabled: false
+  requestsPerSecond: 1000
+  burst: 100
+  perAction: false
+
+# AWS Signature Version 4 request authentication. When enabled (default), API
+# requests must be signed with a credential created in the web UI
+# (/credentials) or seeded below. Never commit real secrets to source control.
+auth:
+  enabled: true
+  initialCredentials:
+    - label: "local"
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE"
+      secretAccessKey: "dev-only-not-for-production"

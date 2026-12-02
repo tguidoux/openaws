@@ -100,3 +100,9 @@ s3:
   enabled: false
   secret:
     serverSecret: ""
+
+sns:
+  # -- Install the sns service
+  enabled: false
+  secret:
+    serverSecret: ""

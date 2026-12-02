@@ -1,0 +1,41 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<h1>Send test notification</h1>
+<p class="muted">Publish a notification to a topic, a device, every device of a user, or a phone number. Deliveries appear in the <a href="/deliveries">delivery log</a>.</p>
+<div class="card">
+<form method="POST" action="/send">
+    <div class="form-row">
+        <div class="form-group">
+            <label for="s-mode">Send to</label>
+            <select id="s-mode" name="mode">
+                <option value="endpoint"{{if eq .V.Mode "endpoint"}} selected{{end}}>Device (endpoint ARN)</option>
+                <option value="user"{{if eq .V.Mode "user"}} selected{{end}}>User (all devices)</option>
+                <option value="topic"{{if eq .V.Mode "topic"}} selected{{end}}>Topic</option>
+                <option value="phone"{{if eq .V.Mode "phone"}} selected{{end}}>Phone number (SMS)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="s-target">Target</label>
+            <input type="text" id="s-target" name="target" list="s-targets" value="{{.V.Target}}" required class="mono" placeholder="endpoint ARN, user ID, topic ARN or +15555550100">
+            <datalist id="s-targets">
+                {{range .V.Endpoints}}<option value="{{.ARN}}">{{if .UserID}}{{.UserID}} — {{end}}{{short .Token 24}}</option>{{end}}
+                {{range .V.Topics}}<option value="{{.ARN}}">topic {{.Name}}</option>{{end}}
+            </datalist>
+        </div>
+    </div>
+    <div class="form-group">
+        <label for="s-subject">Title</label>
+        <input type="text" id="s-subject" name="subject" maxlength="100" value="Hello from OpenSNS">
+    </div>
+    <div class="form-group">
+        <label for="s-message">Body</label>
+        <textarea id="s-message" name="message" rows="3" required>This is a test notification.</textarea>
+    </div>
+    <div class="form-group">
+        <label for="s-data">Data payload (optional JSON object, sent to every push platform)</label>
+        <textarea id="s-data" name="data" rows="2" class="mono" placeholder='{"route": "/orders/42"}'></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Send</button>
+</form>
+</div>
+{{end}}

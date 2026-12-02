@@ -32,5 +32,8 @@ dependencies:
 - name: s3
   repository: file://../s3
   version: 0.5.1
-digest: sha256:1233b3b6f1b7ac3caab6c8dd863ab8b3433f0f606814c0b6eaefc1230f542b05
-generated: "2026-12-01T18:43:34.332616724Z"
+- name: sns
+  repository: file://../sns
+  version: 0.1.0
+digest: sha256:059f96f429e51d3fdd9e4ff74f622925041de72fc62b2bf7a8c780b7bf88748f
+generated: "2026-12-02T01:23:14.125568+01:00"

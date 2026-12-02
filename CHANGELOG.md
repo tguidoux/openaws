@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **sns** (new service, OpenSNS): an Amazon SNS-compatible notification service (Query and JSON protocols,
+  SigV4, OpenIAM). Standard and FIFO topics (deduplication, sequence numbers), subscriptions over SQS
+  (OpenSQS or AWS), HTTP/S (confirmation flow, SignatureVersion 1/2 signed messages), email/email-json
+  (SMTP) and SMS (Twilio or log) with filter policies, raw delivery and dead-letter queues, `Publish` and
+  `PublishBatch`, topic policies and tags, SMS opt-outs. Mobile push with platform applications and
+  endpoints for FCM (HTTP v1), APNs (token auth), Web Push (VAPID, aes128gcm) and a FAKE platform; invalid
+  tokens disable their endpoint. Durable deliveries with exponential-backoff retries and a delivery log.
+  Extensions: publish to every device of a user (`TargetArn …:user/<id>`, `TargetUserId`), app keys for
+  device self-registration (`/opensns/v1/device/...`) with backend-signed user tokens. Web UI with topics,
+  subscriptions, mobile push apps and devices, app keys, a send-test form, the delivery log and a test inbox.
+- **sdks/flutter/opensns**: Dart/Flutter client of the OpenSNS device API (register, token refresh, topics,
+  `UserTokenSigner`), with an example Flutter app in `examples/sns/flutter_app` and a Flutter guide.
 - **console**: a CLI setup page (`/cli-setup`, also in the account menu and on the home page) that generates an AWS
   CLI/SDK profile for the connected services: `aws configure set` commands, `~/.aws/config` and
   `~/.aws/credentials` blocks with a `services` section (`endpoint_url` per AWS service ID: `iam` + `sts` for

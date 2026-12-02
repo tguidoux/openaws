@@ -1,0 +1,20 @@
+apiVersion: v2
+name: sns
+description: OpenSNS - a self-hosted AWS-compatible Simple Notification Service (topics, subscriptions, mobile push, SMS, email) server
+type: application
+version: "0.1.0"
+appVersion: "v0.1.0"
+keywords:
+  - sns
+  - aws
+home: https://github.com/tguidoux/openaws
+sources:
+  - https://github.com/tguidoux/openaws
+maintainers:
+  - name: openaws
+annotations:
+  category: DeveloperTools
+dependencies:
+  - name: openaws-common
+    version: "0.1.0"
+    repository: "file://../openaws-common"

@@ -1,0 +1,39 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<h1>SMS</h1>
+<div class="card">
+    <h2>Settings</h2>
+    <form method="POST" action="/sms/attributes">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="sms-type">Default SMS type</label>
+                <select id="sms-type" name="DefaultSMSType">
+                    <option{{if eq (index .V.Attributes "DefaultSMSType") "Promotional"}} selected{{end}}>Promotional</option>
+                    <option{{if eq (index .V.Attributes "DefaultSMSType") "Transactional"}} selected{{end}}>Transactional</option>
+                </select>
+            </div>
+            <div class="form-group"><label for="sms-sender">Default sender ID</label><input type="text" id="sms-sender" name="DefaultSenderID" value="{{index .V.Attributes "DefaultSenderID"}}"></div>
+            <div class="form-group"><label for="sms-limit">Monthly spend limit (USD)</label><input type="text" id="sms-limit" name="MonthlySpendLimit" value="{{index .V.Attributes "MonthlySpendLimit"}}"></div>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+</div>
+<h2>Opted-out phone numbers</h2>
+{{if .V.OptedOut}}
+<table class="table table-compact">
+    <tbody>
+    {{range .V.OptedOut}}
+    <tr><td class="mono">{{.}}</td><td class="action-cell">
+        <form method="POST" action="/sms/optin" class="inline"><input type="hidden" name="phone" value="{{.}}"><button type="submit" class="btn btn-sm btn-secondary">Opt in</button></form>
+    </td></tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No opted-out numbers.</p>
+{{end}}
+<form method="POST" action="/sms/optout" class="form-row inline-form">
+    <div class="form-group"><label for="sms-phone">Opt out a number</label><input type="tel" id="sms-phone" name="phone" placeholder="+15555550100" required></div>
+    <button type="submit" class="btn btn-secondary">Opt out</button>
+</form>
+{{end}}

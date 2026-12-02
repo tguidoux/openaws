@@ -16,6 +16,7 @@ rules and Helm-based deployment.
 |---------|----------------|----------------|-------------------------------------|------|
 | **ssm** | Systems Manager: Parameter Store, KMS (local), Documents, Run Command, Session Manager | `ssm-server`, `ssm-agent` · `ghcr.io/tguidoux/openaws/ssm-server` | 9330 / 9331 / 9332 | [docs/ssm](docs/ssm/README.md) |
 | **sqs** | Simple Queue Service: Standard and FIFO queues, DLQ, redrive | `sqs-server` · `ghcr.io/tguidoux/openaws/sqs-server` | 9324 / 9325 / 9326 | [docs/sqs](docs/sqs/README.md) |
+| **sns** | Simple Notification Service: topics, SQS/HTTP/email/SMS subscriptions, mobile push (FCM, APNs, Web Push) with a [Flutter SDK](docs/sns/flutter.md) | `sns-server` · `ghcr.io/tguidoux/openaws/sns-server` | 9420 / 9421 / 9422 | [docs/sns](docs/sns/README.md) |
 | **s3** | Simple Storage Service (S3 REST API: buckets, objects, multipart uploads, versioning, presigned URLs) | `s3-server` · `ghcr.io/tguidoux/openaws/s3-server` | 9410 / 9411 / 9412 | [docs/s3](docs/s3/README.md) |
 | **ecr** | EC2 Container Registry (Docker/OCI image registry) | `ecr-server` · `ghcr.io/tguidoux/openaws/ecr-server` | 9400 / 9401 / 9402 | [docs/ecr](docs/ecr/README.md) |
 | **codedeploy** | AWS CodeDeploy | `codedeploy-server` · `ghcr.io/tguidoux/openaws/codedeploy-server` | 9390 / 9391 / 9392 | [docs/codedeploy](docs/codedeploy/README.md) |
