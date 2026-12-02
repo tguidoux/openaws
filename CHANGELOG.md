@@ -88,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ecr**: image pushes no longer hang. The API server had 30 s read/write deadlines, so any layer upload (or
   download) taking longer — a large layer, a slow link, a reverse proxy in front — was cut off with `400
   BLOB_UPLOAD_INVALID` and docker/crane/`oci_push` waited forever. The API server now has no read/write deadline
-  (like OpenS3); the 5 s header and 120 s idle timeouts still bound idle clients. A go-containerregistry
+  (like OpenS3); AWS JSON API request bodies keep a 30 s read deadline, and the 5 s header and 120 s idle
+  timeouts still bound idle clients. A go-containerregistry
   push/pull integration test covers the registry path used by crane and rules_oci.
 
 ### Added

@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
@@ -39,6 +40,9 @@ const (
 // maxRequestBodySize bounds JSON API request bodies (manifests travel in
 // PutImage; 4 MiB is generous).
 const maxRequestBodySize = 4 << 20
+
+// apiReadTimeout bounds reading an AWS JSON API request body.
+const apiReadTimeout = 30 * time.Second
 
 // ErrorBody is the AWS JSON 1.1 error shape.
 type ErrorBody struct {
@@ -132,6 +136,9 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request) {
 			"Missing or invalid %s header", TargetHeader)
 		return
 	}
+	// The server has no global read deadline (blob uploads stream for minutes), so the small
+	// JSON API bodies get their own: a client trickling bytes cannot hold the request open.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(apiReadTimeout))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "InternalError", "failed to read request body")
