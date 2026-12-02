@@ -1,8 +1,8 @@
 # OpenIAM
 
 OpenIAM is a self-hosted, AWS-compatible **Identity and Access Management** service: users, groups,
-roles, managed and inline policies, permissions boundaries, access keys and **STS** (temporary
-credentials, `AssumeRole`). When it is enabled, **every openaws service** (SQS, SSM, CloudWatch,
+roles, managed and inline policies, permissions boundaries, access keys, OpenID Connect identity providers and
+**STS** (temporary credentials, `AssumeRole`, `AssumeRoleWithWebIdentity`). When it is enabled, **every openaws service** (SQS, SSM, CloudWatch,
 OpenTickets, OpenFlags) authenticates access keys with OpenIAM and authorizes each request against
 the caller's IAM policies and the resource's own policy. This gives you one IAM system for every
 resource in the stack.
@@ -41,7 +41,7 @@ aws iam put-user-policy --user-name dev --policy-name orders --policy-document \
 - API: `http://localhost:9380`, the AWS **Query** protocol for both IAM (`Version=2010-05-08`) and STS
   (`Version=2011-06-15`). Works with the AWS CLI and SDKs (`AWS_ENDPOINT_URL_IAM` / `_STS`).
 - Web UI: `http://localhost:9381`, with users, groups, roles, policies (JSON editor), access keys,
-  permissions boundaries and a policy simulator. Sign in with a root access key or the key of a principal
+  permissions boundaries, identity providers (OIDC) and a policy simulator. Sign in with a root access key or the key of a principal
   allowed `iam:*` (`AdministratorAccess`, `IAMFullAccess`); only root can open *Root access keys*. Through the
   console, the shared `openaws.token` signs in.
 - Metrics: `http://localhost:9382/metrics`; health: `http://localhost:8001/health` outside LOCAL.
@@ -76,6 +76,94 @@ sequenceDiagram
   onboarding and the admin API (`openaws` CLI). Root is allowed everything in its account. With
   OpenIAM enabled, a service's *own* credential store is no longer used for authentication, so
   create keys in OpenIAM.
+
+## IRSA for Kubernetes (k3s, kind, ...)
+
+Pods get role credentials from their ServiceAccount token with `sts:AssumeRoleWithWebIdentity`, exactly like
+IRSA on EKS: no access key anywhere, the SDKs refresh the credentials by themselves.
+
+```mermaid
+sequenceDiagram
+    participant K as kube-apiserver
+    participant P as Pod (AWS SDK)
+    participant I as OpenIAM (STS)
+    participant S as openaws service
+    K-->>P: projected ServiceAccount token (aud=sts.amazonaws.com), mounted as a file
+    P->>I: AssumeRoleWithWebIdentity (unsigned): RoleArn + WebIdentityToken
+    I->>I: verify the JWT with the provider keys (kid, RS256/ES256, iss, aud, exp)
+    I->>I: role trust policy: Principal.Federated = provider ARN, conditions on <issuer>:sub / :aud
+    I-->>P: ASIA… credentials (up to the role MaxSessionDuration)
+    P->>S: SigV4 with the session credentials
+```
+
+**1. Register the cluster's ServiceAccount issuer** (`kubectl get --raw /.well-known/openid-configuration`
+prints it; k3s defaults to `https://kubernetes.default.svc.cluster.local`):
+
+```bash
+aws iam create-open-id-connect-provider --url https://kubernetes.default.svc.cluster.local \
+  --client-id-list sts.amazonaws.com --thumbprint-list 0000000000000000000000000000000000000000
+```
+
+**2. Signing keys.** Like AWS, OpenIAM fetches `{issuer}/.well-known/openid-configuration` and its `jwks_uri`
+(HTTPS only, cached 15 minutes, refetched at most once a minute when a token has an unknown `kid`, so key
+rotation is automatic). A self-signed or private-CA issuer is trusted when a certificate of its chain has one of
+the provider's SHA-1 `ThumbprintList` values (the host name is always verified). To make a cluster's issuer
+fetchable, serve discovery anonymously and give the issuer a URL OpenIAM can reach:
+
+```bash
+kubectl create clusterrolebinding oidc-discovery-anonymous \
+  --clusterrole=system:service-account-issuer-discovery --group=system:unauthenticated
+# k3s: --kube-apiserver-arg=service-account-issuer=https://<api-host>:6443
+#      --kube-apiserver-arg=service-account-jwks-uri=https://<api-host>:6443/openid/v1/jwks
+```
+
+When OpenIAM can't reach the issuer, upload the keys instead (openaws extension `PutOpenIDConnectProviderJWKS`,
+the **Identity providers** page of the UI, or the CLI). Upload them again after a signing key rotation:
+
+```bash
+kubectl get --raw /openid/v1/jwks | openaws iam put-oidc-jwks --endpoint http://localhost:9380 \
+  --provider-arn arn:aws:iam::123456789012:oidc-provider/kubernetes.default.svc.cluster.local --jwks-file -
+```
+
+**3. Create the role.** Always pin `:sub`: a trust policy naming only the provider lets every pod of the cluster
+assume the role.
+
+```bash
+cat > trust.json <<'JSON'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+  "Principal":{"Federated":"arn:aws:iam::123456789012:oidc-provider/kubernetes.default.svc.cluster.local"},
+  "Action":"sts:AssumeRoleWithWebIdentity",
+  "Condition":{"StringEquals":{
+    "kubernetes.default.svc.cluster.local:sub":"system:serviceaccount:arc-runners:ci-deployer",
+    "kubernetes.default.svc.cluster.local:aud":"sts.amazonaws.com"}}}]}
+JSON
+aws iam create-role --role-name ci-deployer --assume-role-policy-document file://trust.json --max-session-duration 14400
+```
+
+Condition keys: `<issuer>:sub`, `<issuer>:aud`, `<issuer>:oaud`, `<issuer>:amr`, `aws:FederatedProvider`,
+`sts:RoleSessionName`, and for Kubernetes tokens `<issuer>:kubernetes.io/namespace` and
+`<issuer>:kubernetes.io/serviceaccount/name` (`<issuer>` is the URL without `https://`).
+
+**4. Configure the pod** (no webhook needed when you own the pod spec):
+
+```yaml
+env:
+  - {name: AWS_ROLE_ARN, value: arn:aws:iam::123456789012:role/ci-deployer}
+  - {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/openaws/token}
+  - {name: AWS_ENDPOINT_URL_STS, value: http://openaws-iam.openaws:9380}
+  - {name: AWS_REGION, value: us-east-1}
+volumeMounts:
+  - {name: openaws-token, mountPath: /var/run/secrets/openaws, readOnly: true}
+volumes:
+  - name: openaws-token
+    projected:
+      sources:
+        - serviceAccountToken: {audience: sts.amazonaws.com, expirationSeconds: 3600, path: token}
+```
+
+`AssumeRoleWithWebIdentity` is the only action served unsigned. It is limited to 60 calls per minute per provider
+and subject, tokens are at most 16 KiB and 24 hours long, and only RS256/ES256 tokens with a `kid` are accepted.
+Tokens are never logged.
 
 ## Deploy
 

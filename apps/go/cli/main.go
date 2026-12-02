@@ -6,6 +6,7 @@
 //	openaws info               --endpoint http://localhost:9324
 //	openaws services           --console http://localhost:9320
 //	openaws onboard            --console http://localhost:9320 [--password ...] [--create-key] [--display-name ...]
+//	openaws iam put-oidc-jwks  --endpoint http://localhost:9380 --provider-arn ARN --jwks-file jwks.json
 //
 // The admin/openaws token is read from --token or $OPENAWS_TOKEN.
 // --endpoint may be repeated to create the same access key on several
@@ -42,9 +43,17 @@ Usage:
   openaws services           --console URL
   openaws onboard            --console URL [--password P] [--create-key] [--key-label L]
                              [--display-name N] [--region R] [--account-id A] [--json]
+  openaws iam put-oidc-jwks  --endpoint URL --provider-arn ARN --jwks-file FILE|-
 
 The token is read from --token or the OPENAWS_TOKEN environment variable. It is
 the "openaws.token" value configured on the services and the console.
+
+"iam put-oidc-jwks" uploads the signing keys of an OpenIAM OpenID Connect
+provider (e.g. kubectl get --raw /openid/v1/jwks | openaws iam put-oidc-jwks
+--provider-arn ... --jwks-file -) for issuers OpenIAM cannot reach. An empty
+file removes the uploaded keys. It signs the request with the standard AWS
+credentials (environment, profile, web identity, ...); --endpoint defaults to
+AWS_ENDPOINT_URL_IAM or AWS_ENDPOINT_URL.
 `
 
 // multiFlag collects repeated string flags.
@@ -96,6 +105,11 @@ func run(args []string, out io.Writer, getenv func(string) string) error {
 		return consoleCall(ctx, c, http.MethodGet, "/api/v1/services", nil, out, false)
 	case "onboard":
 		return runOnboard(ctx, args[1:], out, getenv)
+	case "iam":
+		if len(args) < 2 || args[1] != "put-oidc-jwks" {
+			return errors.New("iam needs a subcommand: put-oidc-jwks")
+		}
+		return runPutOIDCJWKS(ctx, args[2:], out, os.Stdin, getenv)
 	default:
 		return fmt.Errorf("unknown command %q (run 'openaws help')", args[0])
 	}

@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +18,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/admin"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
 const token = "cli-test-token"
@@ -100,4 +105,44 @@ func TestHelp(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, run(nil, &out, env(nil)))
 	assert.Contains(t, out.String(), "openaws credentials list")
+}
+
+func TestIAMPutOIDCJWKSSignsRequest(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	_, err := store.Import("cli", "AKIACLITEST000000001", "cli-test-secret", "us-east-1", "123456789012")
+	require.NoError(t, err)
+	var form url.Values
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.ParseForm())
+		form = r.PostForm
+		_, _ = w.Write([]byte("<PutOpenIDConnectProviderJWKSResponse/>"))
+	})
+	srv := httptest.NewServer(middleware.Auth(middleware.AuthOptions{
+		CredStore: store, Service: "iam", StrictSigV4Checks: true,
+		WriteError: func(w http.ResponseWriter, code, msg string) { http.Error(w, code+": "+msg, http.StatusForbidden) },
+		Log:        logger.New("test", logger.UncontextualLoggerType, slog.LevelError),
+	})(api))
+	defer srv.Close()
+	for k, v := range map[string]string{
+		"AWS_ACCESS_KEY_ID": "AKIACLITEST000000001", "AWS_SECRET_ACCESS_KEY": "cli-test-secret", "AWS_SESSION_TOKEN": "",
+		"AWS_PROFILE": "", "AWS_CONFIG_FILE": os.DevNull, "AWS_SHARED_CREDENTIALS_FILE": os.DevNull, "AWS_REGION": "us-east-1",
+	} {
+		t.Setenv(k, v)
+	}
+	const arn = "arn:aws:iam::123456789012:oidc-provider/k8s.example.com"
+	var out bytes.Buffer
+	err = runPutOIDCJWKS(context.Background(), []string{"--endpoint", srv.URL, "--provider-arn", arn, "--jwks-file", "-"},
+		&out, strings.NewReader(`{"keys":[{"kid":"k"}]}`+"\n"), env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "PutOpenIDConnectProviderJWKS", form.Get("Action"))
+	assert.Equal(t, arn, form.Get("OpenIDConnectProviderArn"))
+	assert.Equal(t, `{"keys":[{"kid":"k"}]}`, form.Get("JWKS"))
+	assert.Contains(t, out.String(), "Uploaded the signing keys")
+
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "wrong")
+	err = runPutOIDCJWKS(context.Background(), []string{"--endpoint", srv.URL, "--provider-arn", arn, "--jwks-file", "-"},
+		&out, strings.NewReader("{}"), env(nil))
+	require.ErrorContains(t, err, "SignatureDoesNotMatch")
+
+	require.ErrorContains(t, run([]string{"iam", "put-oidc-jwks"}, &out, env(nil)), "required")
 }

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,6 +64,14 @@ type AuthOptions struct {
 	// because they are authenticated by other means (e.g. agent bearer
 	// tokens). SSM uses /agent/ and /v1/data-channel/.
 	ExemptPrefixes []string
+
+	// AnonymousActions are Query protocol actions served without
+	// credentials (STS AssumeRoleWithWebIdentity, AssumeRoleWithSAML). The
+	// action is read from the form body or the URL. Requests that carry an
+	// Authorization header, a security token or presigned/legacy
+	// credentials are still verified; the handler must authorize the call
+	// by other means (the role trust policy).
+	AnonymousActions []string
 
 	// WriteError renders an authentication failure in the service's wire
 	// format: SSM writes AWS JSON 1.1 errors (HTTP 400), SQS writes Query
@@ -214,6 +223,11 @@ func Auth(opts AuthOptions) Middleware {
 				return
 			}
 
+			if opts.isAnonymousAction(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			authHeader := r.Header.Get("Authorization")
 			if opts.AllowPresignedURLs && authHeader == "" && r.URL.Query().Get("X-Amz-Algorithm") != "" {
 				opts.verifyPresigned(w, r, next)
@@ -234,6 +248,38 @@ func Auth(opts AuthOptions) Middleware {
 			opts.Log.Warningf("missing SigV4 Authorization header for request %s %s", r.Method, r.URL.Path)
 		})
 	}
+}
+
+// isAnonymousAction reports whether r is an unsigned call of one of the
+// AnonymousActions. The bounded body is read and restored for the handler.
+func (o AuthOptions) isAnonymousAction(r *http.Request) bool {
+	if len(o.AnonymousActions) == 0 || r.Header.Get("Authorization") != "" || r.Header.Get("X-Amz-Security-Token") != "" {
+		return false
+	}
+	query := r.URL.Query()
+	if query.Get("X-Amz-Algorithm") != "" || query.Get("X-Amz-Security-Token") != "" || query.Get("AWSAccessKeyId") != "" {
+		return false
+	}
+	params := query
+	if r.Method == http.MethodPost && r.Body != nil {
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
+		if err != nil {
+			return false
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		form, err := url.ParseQuery(string(body))
+		if err != nil {
+			return false
+		}
+		if form.Get("AWSAccessKeyId") != "" || form.Get("X-Amz-Security-Token") != "" {
+			return false
+		}
+		if form.Has("Action") {
+			params = form
+		}
+	}
+	action := params.Get("Action")
+	return action != "" && slices.Contains(o.AnonymousActions, action)
 }
 
 // ---------------------------------------------------------------------------

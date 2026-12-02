@@ -1,4 +1,4 @@
-load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_image", "openaws_go_library")
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_image", "openaws_go_library", "openaws_go_test")
 
 openaws_go_library(
     name = "go_default_library",
@@ -60,4 +60,26 @@ filegroup(
         "main.go",
     ],
     visibility = ["//:__pkg__"],
+)
+
+openaws_go_test(
+    name = "go_default_test",
+    srcs = ["sdk_test.go"],
+    embed = [":go_default_library"],
+    deps = [
+        "//apps/go/iam/server/handlers:go_default_library",
+        "//pkgs/v1/common/credentials:go_default_library",
+        "//pkgs/v1/common/kv/memory:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/iam:go_default_library",
+        "//pkgs/v1/iam/oidctest:go_default_library",
+        "//pkgs/v1/server/middleware:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_config//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_credentials//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_iam//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_sts//:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
 )

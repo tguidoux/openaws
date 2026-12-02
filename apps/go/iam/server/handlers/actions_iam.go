@@ -353,6 +353,7 @@ func registerIAM(h *Handler) {
 	registerPolicies(h, user, group, role, policy)
 	registerAccessKeys(h, user)
 	registerAccount(h)
+	registerOIDC(h)
 }
 
 func groupList(groups []*iam.Group, marker string) any {

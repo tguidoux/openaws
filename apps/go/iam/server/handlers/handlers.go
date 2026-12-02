@@ -139,7 +139,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &call{r: r, params: params, caller: iampolicy.IdentityFromContext(r.Context()), service: a.service}
-	if c.caller == nil {
+	if c.caller == nil && name == "AssumeRoleWithWebIdentity" {
+		// Unsigned: the token and the role trust policy are the only checks.
+		c.caller = &iampolicy.Identity{Type: "WebIdentityUser", Account: h.engine.AccountID()}
+	} else if c.caller == nil {
 		// Authentication disabled: act as the account root user.
 		c.caller = &iampolicy.Identity{Type: iampolicy.TypeRoot, ARN: h.engine.RootARN(), Account: h.engine.AccountID(), UserID: h.engine.AccountID()}
 	}
@@ -164,15 +167,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // unauthenticatedSTS reports STS actions that never need an identity-based
-// Allow (GetCallerIdentity, GetSessionToken; AssumeRole is authorized by
-// the trust policy in the engine).
+// Allow (GetCallerIdentity, GetSessionToken; AssumeRole and
+// AssumeRoleWithWebIdentity are authorized by the trust policy in the engine).
 func (h *Handler) unauthenticatedSTS(name string) bool {
 	switch name {
-	case "GetCallerIdentity", "GetSessionToken", "AssumeRole":
+	case "GetCallerIdentity", "GetSessionToken", "AssumeRole", "AssumeRoleWithWebIdentity":
 		return true
 	}
 	return false
 }
+
+// AnonymousActions are the actions served without credentials (the SigV4
+// middleware lets them through unsigned).
+var AnonymousActions = []string{"AssumeRoleWithWebIdentity"}
 
 func serviceOf(r *http.Request) string {
 	if strings.Contains(r.Header.Get("Authorization"), "/sts/aws4_request") {

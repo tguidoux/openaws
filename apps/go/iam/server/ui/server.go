@@ -1,6 +1,6 @@
 // Package ui is the OpenIAM web dashboard, built on the shared openaws UI
-// base (pkgs/v1/server/ui): users, groups, roles, managed policies, the
-// policy simulator, plus the shared credentials (root access keys) and
+// base (pkgs/v1/server/ui): users, groups, roles, managed policies, OIDC
+// identity providers, the policy simulator, plus the shared credentials (root access keys) and
 // metrics pages. Pages call the domain engine directly as the account root
 // user (the UI is an administrator tool, like the AWS root console).
 package ui
@@ -34,6 +34,7 @@ var base = sharedui.Base{
 		{Key: "groups", Href: "/groups", Text: "Groups"},
 		{Key: "roles", Href: "/roles", Text: "Roles"},
 		{Key: "policies", Href: "/policies", Text: "Policies"},
+		{Key: "idp", Href: "/identity-providers", Text: "Identity providers"},
 		{Key: "simulator", Href: "/simulator", Text: "Simulator"},
 	},
 }
@@ -178,6 +179,13 @@ func NewServer(port int, engine *iam.Engine, store credentials.CredentialStore, 
 	mux.HandleFunc("POST /policy/delete", h.deletePolicy)
 	mux.HandleFunc("POST /policy/versions", h.createVersion)
 	mux.HandleFunc("POST /policy/default", h.setDefaultVersion)
+
+	mux.HandleFunc("GET /identity-providers", h.identityProviders)
+	mux.HandleFunc("POST /identity-providers", h.createIdentityProvider)
+	mux.HandleFunc("GET /identity-provider", h.identityProvider)
+	mux.HandleFunc("POST /identity-provider/delete", h.deleteIdentityProvider)
+	mux.HandleFunc("POST /identity-provider/update", h.updateIdentityProvider)
+	mux.HandleFunc("POST /identity-provider/jwks", h.putIdentityProviderJWKS)
 
 	mux.HandleFunc("GET /simulator", h.simulator)
 	mux.HandleFunc("POST /simulator", h.simulate)

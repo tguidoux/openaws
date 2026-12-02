@@ -28,6 +28,7 @@ Every IAM action is authorized as `iam:<Action>` on the entity ARN it targets
 | Managed policies | `CreatePolicy`, `GetPolicy`, `DeletePolicy`, `ListPolicies`, `CreatePolicyVersion`, `GetPolicyVersion`, `DeletePolicyVersion`, `ListPolicyVersions`, `SetDefaultPolicyVersion`, `TagPolicy`, `UntagPolicy`, `ListPolicyTags`, `ListEntitiesForPolicy` |
 | Attachments | `AttachUserPolicy`, `DetachUserPolicy`, `ListAttachedUserPolicies`, `AttachGroupPolicy`, `DetachGroupPolicy`, `ListAttachedGroupPolicies`, `AttachRolePolicy`, `DetachRolePolicy`, `ListAttachedRolePolicies` |
 | Inline policies | `PutUserPolicy`, `GetUserPolicy`, `DeleteUserPolicy`, `ListUserPolicies`, `PutGroupPolicy`, `GetGroupPolicy`, `DeleteGroupPolicy`, `ListGroupPolicies`, `PutRolePolicy`, `GetRolePolicy`, `DeleteRolePolicy`, `ListRolePolicies` |
+| OIDC providers | `CreateOpenIDConnectProvider`, `GetOpenIDConnectProvider`, `ListOpenIDConnectProviders`, `DeleteOpenIDConnectProvider`, `AddClientIDToOpenIDConnectProvider`, `RemoveClientIDFromOpenIDConnectProvider`, `UpdateOpenIDConnectProviderThumbprint`, `TagOpenIDConnectProvider`, `UntagOpenIDConnectProvider`, `ListOpenIDConnectProviderTags`, `PutOpenIDConnectProviderJWKS` (openaws extension) |
 | Simulation | `SimulatePrincipalPolicy`, `SimulateCustomPolicy` |
 | Account | `GetAccountSummary`, `ListAccountAliases` |
 
@@ -36,6 +37,22 @@ policies per entity, 10 groups per user, 50 tags per entity, policy documents up
 session policies up to 2 048 characters. Error codes: `NoSuchEntity`, `EntityAlreadyExists`,
 `DeleteConflict`, `LimitExceeded`, `MalformedPolicyDocument`, `ValidationError`, `InvalidInput`,
 `AccessDenied`.
+
+### OpenID Connect providers
+
+Provider ARNs are `arn:aws:iam::<account>:oidc-provider/<issuer without https://>`. `Url` must start with
+`https://`; `ClientIDList` holds the accepted audiences (up to 100) and `ThumbprintList` up to 5 SHA-1 thumbprints.
+Error codes: `EntityAlreadyExists` (URL taken), `NoSuchEntity`, `InvalidInput`, `ValidationError`, `LimitExceeded`.
+
+The signing keys are fetched like on AWS from `{Url}/.well-known/openid-configuration` and its `jwks_uri` (HTTPS,
+1 MiB limit, cached 15 minutes, refetched at most once a minute for an unknown `kid`). The issuer certificate must
+chain to the system roots or have one of the provider thumbprints in its chain.
+
+**`PutOpenIDConnectProviderJWKS`** (openaws extension, authorized as `iam:PutOpenIDConnectProviderJWKS`):
+`OpenIDConnectProviderArn` and `JWKS` (a JSON Web Key Set document) upload the keys of an issuer OpenIAM cannot
+reach (`kubectl get --raw /openid/v1/jwks`). Uploaded keys replace fetching; an empty `JWKS` removes them. The
+document must have 1-10 keys, each with a `kid`: RSA keys of at least 2048 bits (RS256) or P-256 EC keys (ES256).
+Symmetric (`oct`) and other keys are refused with `InvalidInput`.
 
 ### AWS managed policies
 
@@ -51,6 +68,7 @@ Built in and attachable as `arn:aws:iam::aws:policy/<name>`: `AdministratorAcces
 |--------|-------|
 | `GetCallerIdentity` | No permission needed. Returns `UserId`, `Account`, `Arn`. |
 | `AssumeRole` | Needs an `sts:AssumeRole` Allow in the role trust policy (and, for a grant to the account, in the caller's identity policies). Supports `DurationSeconds` (900 s to the role's `MaxSessionDuration`; 1 h when role chaining), `Policy`/`PolicyArns` (session policies), `Tags` + `TransitiveTagKeys` (`sts:TagSession`), `SourceIdentity` (`sts:SetSourceIdentity`), `ExternalId` (`sts:ExternalId`). Returns `ASIA...` credentials and `AssumedRoleUser` (`arn:aws:sts::<account>:assumed-role/<role>/<session>`). |
+| `AssumeRoleWithWebIdentity` | **Unsigned** (the only one). `RoleArn`, `RoleSessionName`, `WebIdentityToken` (an OIDC ID token, at most 16 KiB), `DurationSeconds` (900 s to the role's `MaxSessionDuration`), `Policy`/`PolicyArns`. `ProviderId` is refused. The token's `iss` selects the provider; its signature (RS256/ES256, `kid` required, `alg: none`/HS* refused), `aud` (one of the provider `ClientIDList`), `exp` (60 s skew), `nbf`, `iat` and a lifetime of at most 24 h are checked. The role trust policy must allow `sts:AssumeRoleWithWebIdentity` to `Principal.Federated` = the provider ARN; condition keys `<issuer>:sub`, `:aud`, `:oaud`, `:amr`, `:kubernetes.io/namespace`, `:kubernetes.io/serviceaccount/name`, `aws:FederatedProvider`, `sts:RoleSessionName`. Returns `Credentials`, `SubjectFromWebIdentityToken`, `AssumedRoleUser`, `PackedPolicySize`, `Provider`, `Audience`. Errors: `InvalidIdentityToken`, `ExpiredTokenException`, `IDPCommunicationError`, `AccessDenied`, `Throttling` (60 calls per minute per provider and subject). |
 | `GetSessionToken` | Temporary credentials with the permissions of the calling user (or root). |
 | `GetFederationToken` | Federated user `arn:aws:sts::<account>:federated-user/<name>`; permissions are the intersection of the user's policies and the session policies (none without a session policy). |
 

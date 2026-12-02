@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **iam**: `sts:AssumeRoleWithWebIdentity` (IRSA for Kubernetes, k3s, kind, ...). Pods exchange their projected
+  ServiceAccount token for role credentials with the standard `AWS_ROLE_ARN` / `AWS_WEB_IDENTITY_TOKEN_FILE`
+  variables; the call is unsigned, the token (RS256/ES256, `kid`, `iss`, `aud`, `exp`) and the role trust policy
+  (`Principal.Federated`, conditions on `<issuer>:sub`, `:aud`, `:kubernetes.io/namespace`, ...) authorize it.
+  Rate-limited to 60 calls per minute per provider and subject.
+- **iam**: OpenID Connect providers: `CreateOpenIDConnectProvider`, `Get`, `List`, `Delete`, client IDs,
+  thumbprints and tags. Signing keys are fetched from the issuer's discovery document like AWS (thumbprints trust
+  self-signed issuers); the `PutOpenIDConnectProviderJWKS` extension, the new **Identity providers** UI page and
+  `openaws iam put-oidc-jwks` upload them for issuers OpenIAM cannot reach.
+- **iam**: the policy language supports `"Principal": {"Federated": ...}` and `aws:FederatedProvider`.
 - **codedeploy**: AWS SDK compatibility. The API accepts the AWS `CodeDeploy_20141006.` `X-Amz-Target` prefix and
   Smithy RPCv2 CBOR (`POST /service/CodeDeploy_20141006/operation/<Action>`, what current AWS SDKs send) besides
   AWS JSON 1.1 with `OpenCodeDeploy.`. Responses follow the AWS shapes (`application`, `deploymentInfo`,

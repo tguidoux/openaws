@@ -6,7 +6,7 @@ On top of that, there are three optional layers that share **one token** (`opena
 | Layer | What it gives you | Needs a UI? |
 |-------|-------------------|-------------|
 | **Admin API** (on every service) | Manage access keys over HTTP at `/openaws/admin/v1/` | No |
-| **`openaws` CLI** | `openaws credentials create/list/delete`, `openaws onboard` | No |
+| **`openaws` CLI** | `openaws credentials create/list/delete`, `openaws onboard`, `openaws iam put-oidc-jwks` | No |
 | **Console** (`apps/go/console`) | One web UI for every registered service, an onboarding wizard, and access keys that work on every service | Yes (optional) |
 | **OpenIAM enforcement** (`openaws.iam.url`) | Every service authenticates keys with [OpenIAM](iam/README.md) and authorizes requests against IAM policies | No |
 

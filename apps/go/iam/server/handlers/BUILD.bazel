@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "actions_iam.go",
+        "actions_oidc.go",
         "actions_policies.go",
         "actions_sts.go",
         "handlers.go",

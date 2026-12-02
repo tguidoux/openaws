@@ -10,6 +10,7 @@ package iam
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -60,12 +61,21 @@ type Options struct {
 	RootCredentials credentials.CredentialStore
 	// Now overrides the clock (tests).
 	Now func() time.Time
+	// OIDCRootCAs are the roots trusted when fetching OIDC discovery
+	// documents (nil: the system roots). Provider thumbprints are accepted
+	// in addition, as on AWS.
+	OIDCRootCAs *x509.CertPool
+	// WebIdentityRateLimit is the number of AssumeRoleWithWebIdentity calls
+	// allowed per minute for one provider and subject (default 60).
+	WebIdentityRateLimit int
 }
 
 // Engine is the OpenIAM domain engine.
 type Engine struct {
-	store kv.Store
-	opts  Options
+	store       kv.Store
+	opts        Options
+	jwks        jwksCache
+	webIdentity rateLimiter
 }
 
 // New creates an Engine on store.
@@ -76,7 +86,14 @@ func New(store kv.Store, opts Options) *Engine {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Engine{store: store, opts: opts}
+	if opts.WebIdentityRateLimit <= 0 {
+		opts.WebIdentityRateLimit = 60
+	}
+	return &Engine{
+		store: store, opts: opts,
+		jwks:        jwksCache{entries: map[string]*jwksEntry{}},
+		webIdentity: rateLimiter{limit: opts.WebIdentityRateLimit, window: time.Minute, hits: map[string][]time.Time{}},
+	}
 }
 
 // AccountID returns the account of the engine.

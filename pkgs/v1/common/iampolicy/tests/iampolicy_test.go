@@ -227,3 +227,38 @@ func TestDenyMessageNamesThePolicyTypeThatDenied(t *testing.T) {
 	res = iampolicy.Evaluate(req, iampolicy.Policies{})
 	assert.Contains(t, res.DenyMessage(user.ARN, req.Action, req.Resource), "no identity-based policy")
 }
+
+func TestEvaluateFederatedTrustPolicy(t *testing.T) {
+	const provider = "arn:aws:iam::123456789012:oidc-provider/k8s.example.com"
+	trust := parse(t, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+		"Principal":{"Federated":"`+provider+`"},"Action":"sts:AssumeRoleWithWebIdentity",
+		"Condition":{"StringEquals":{"k8s.example.com:aud":"sts.amazonaws.com"},
+		"StringLike":{"k8s.example.com:sub":"system:serviceaccount:arc-runners:*"}}}]}`, iampolicy.ResourcePolicy)
+	ctx := func(sub string) iampolicy.Context {
+		c := iampolicy.Context{}
+		c.Set("k8s.example.com:sub", sub)
+		c.Set("k8s.example.com:aud", "sts.amazonaws.com")
+		return c
+	}
+	req := iampolicy.Request{
+		Principal: iampolicy.Caller{Federated: provider}, Action: "sts:AssumeRoleWithWebIdentity",
+		Resource: "arn:aws:iam::123456789012:role/r", RequireResourcePolicy: true,
+		Context: ctx("system:serviceaccount:arc-runners:ci-deployer"),
+	}
+	assert.True(t, iampolicy.Evaluate(req, iampolicy.Policies{Resource: trust}).Allowed())
+
+	wrongSub := req
+	wrongSub.Context = ctx("system:serviceaccount:default:default")
+	assert.False(t, iampolicy.Evaluate(wrongSub, iampolicy.Policies{Resource: trust}).Allowed())
+
+	wrongProvider := req
+	wrongProvider.Principal = iampolicy.Caller{Federated: "arn:aws:iam::123456789012:oidc-provider/other"}
+	assert.False(t, iampolicy.Evaluate(wrongProvider, iampolicy.Policies{Resource: trust}).Allowed())
+
+	awsTrust := parse(t, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Action":"sts:AssumeRoleWithWebIdentity"}]}`, iampolicy.ResourcePolicy)
+	assert.False(t, iampolicy.Evaluate(req, iampolicy.Policies{Resource: awsTrust}).Allowed())
+
+	assert.False(t, iampolicy.Evaluate(iampolicy.Request{Principal: alice, Action: "sts:AssumeRoleWithWebIdentity",
+		Resource: req.Resource, RequireResourcePolicy: true, Context: req.Context}, iampolicy.Policies{Resource: trust}).Allowed(),
+		"a non-federated caller never matches a Federated principal")
+}
