@@ -65,3 +65,52 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+func TestIdentityProvidersFromUI(t *testing.T) {
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	engine := iam.New(memory.New(), iam.Options{Region: "us-east-1", AccountID: "123456789012"})
+	srv := openUI(ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9380", "us-east-1", "123456789012", false, log))
+	post := func(path string, form url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "http://"+req.Host)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	get := func(path string) string {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		return rec.Body.String()
+	}
+	const arn = "arn:aws:iam::123456789012:oidc-provider/k8s.example.com"
+
+	assert.Contains(t, get("/identity-providers"), "No identity providers yet")
+	rec := post("/identity-providers", url.Values{"url": {"https://k8s.example.com"}, "audiences": {"sts.amazonaws.com"}})
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "success=")
+
+	body := get("/identity-provider?arn=" + url.QueryEscape(arn))
+	assert.Contains(t, body, "Fetched from")
+	assert.Contains(t, body, "k8s.example.com:sub")
+
+	jwks := `{"keys":[{"kty":"EC","kid":"k","crv":"P-256","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4","y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}`
+	rec = post("/identity-provider/jwks", url.Values{"arn": {arn}, "jwks": {jwks}})
+	assert.Contains(t, rec.Header().Get("Location"), "success=")
+	p, err := engine.GetOpenIDConnectProvider(arn)
+	require.NoError(t, err)
+	assert.NotEmpty(t, p.JWKS)
+
+	rec = post("/identity-provider/jwks", url.Values{"arn": {arn}, "jwks": {`{"keys":[{"kty":"oct","kid":"s","k":"eA"}]}`}})
+	assert.Contains(t, rec.Header().Get("Location"), "error=")
+
+	post("/identity-provider/update", url.Values{"arn": {arn}, "audiences": {"sts.amazonaws.com, other"}})
+	p, err = engine.GetOpenIDConnectProvider(arn)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sts.amazonaws.com", "other"}, p.ClientIDList)
+
+	post("/identity-provider/delete", url.Values{"arn": {arn}})
+	_, err = engine.GetOpenIDConnectProvider(arn)
+	require.Error(t, err)
+}

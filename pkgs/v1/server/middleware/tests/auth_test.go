@@ -772,3 +772,56 @@ func TestAuthSigV4SQSBodyRestoredAfterVerification(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rr.Code)
 }
+
+func TestAuthAnonymousActions(t *testing.T) {
+	store := newFakeCredStore(testCredential)
+	opts := sqsAuthOpts(store)
+	opts.AllowLegacyQueryAuth = false
+	opts.Service = testService
+	opts.AnonymousActions = []string{"AssumeRoleWithWebIdentity"}
+	var gotBody string
+	wrapped := middleware.Auth(opts)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.WriteHeader(http.StatusOK)
+	}))
+	post := func(body string) *http.Request {
+		req := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return req
+	}
+
+	t.Run("unsigned allowed action passes with its body", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, post("Action=AssumeRoleWithWebIdentity&WebIdentityToken=x"))
+		assert.Equal(t, http.StatusOK, rr.Code)
+		assert.Equal(t, "Action=AssumeRoleWithWebIdentity&WebIdentityToken=x", gotBody)
+	})
+	t.Run("unsigned allowed action in the URL passes", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, httptest.NewRequest("GET", "/?Action=AssumeRoleWithWebIdentity", nil))
+		assert.Equal(t, http.StatusOK, rr.Code)
+	})
+	t.Run("other unsigned actions are refused", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, post("Action=AssumeRole&RoleArn=x"))
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "MissingAuthenticationToken")
+	})
+	t.Run("a security token alone is not anonymous", func(t *testing.T) {
+		req := post("Action=AssumeRoleWithWebIdentity")
+		req.Header.Set("X-Amz-Security-Token", "tok")
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+	})
+	t.Run("a bad signature on the allowed action is still refused", func(t *testing.T) {
+		query := url.Values{}
+		query.Set("Action", "AssumeRoleWithWebIdentity")
+		req := buildSignedRequest(testService, "POST", "/", query, []byte("Action=AssumeRoleWithWebIdentity"), "wrongsecret")
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "SignatureDoesNotMatch")
+	})
+}

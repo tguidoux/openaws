@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "handlers.go",
+        "oidc.go",
         "server.go",
     ],
     embedsrcs = [
@@ -19,6 +20,8 @@ openaws_go_library(
         "templates/simulator.html",
         "templates/user.html",
         "templates/users.html",
+        "templates/identity_provider.html",
+        "templates/identity_providers.html",
     ],
     importpath = "github.com/tguidoux/openaws/apps/go/iam/server/ui",
     visibility = ["//visibility:public"],

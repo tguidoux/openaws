@@ -26,6 +26,9 @@ type Caller struct {
 	// Service is set when an AWS service principal calls
 	// ("sqs.amazonaws.com").
 	Service string
+	// Federated is the identity provider ARN of a web identity federation
+	// call (arn:aws:iam::<acct>:oidc-provider/<issuer>).
+	Federated string
 }
 
 // IsRoot reports whether the principal is the account root user, which is
@@ -316,6 +319,10 @@ func principalMatches(p *Principal, caller Caller) bool {
 				if caller.Service != "" && strings.EqualFold(v, caller.Service) {
 					return true
 				}
+			case "Federated":
+				if caller.Federated != "" && (v == "*" || v == caller.Federated) {
+					return true
+				}
 			}
 		}
 	}
@@ -350,6 +357,8 @@ func namesCallerDirectly(s Statement, caller Caller) bool {
 		for _, v := range values {
 			switch {
 			case typ == "Service" && caller.Service != "" && strings.EqualFold(v, caller.Service):
+				return true
+			case typ == "Federated" && caller.Federated != "" && (v == "*" || v == caller.Federated):
 				return true
 			case typ != "AWS":
 			case v == "*", caller.ARN != "" && v == caller.ARN, caller.RoleARN != "" && v == caller.RoleARN:

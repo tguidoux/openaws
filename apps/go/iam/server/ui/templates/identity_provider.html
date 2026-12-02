@@ -1,0 +1,43 @@
+{{define "content"}}
+{{template "iamstyles"}}
+<a href="/identity-providers" class="back-link">{{icon "back"}}Identity providers</a>
+<h1>{{.V.Provider.Url}}</h1>
+<dl class="details">
+    <dt>ARN</dt><dd class="mono">{{.V.Provider.Arn}}</dd>
+    <dt>Issuer</dt><dd class="mono">{{.V.Provider.Issuer}}</dd>
+    <dt>Signing keys</dt><dd>{{if .V.Provider.JWKS}}Uploaded{{if .V.Provider.JWKSUpdatedAt}} {{fmtTime .V.Provider.JWKSUpdatedAt.Local}}{{end}}{{else}}Fetched from <span class="mono">{{.V.Provider.Issuer}}/.well-known/openid-configuration</span>{{end}}</dd>
+    <dt>Created</dt><dd>{{fmtTime .V.Provider.CreateDate}}</dd>
+</dl>
+<div class="actions-bar">
+    <form method="POST" action="/identity-provider/delete" class="inline" data-confirm="Delete identity provider {{.V.Provider.Url}}? Roles trusting it can no longer be assumed with its tokens.">
+        <input type="hidden" name="arn" value="{{.V.Provider.Arn}}">
+        <button type="submit" class="btn btn-danger">Delete provider</button>
+    </form>
+</div>
+<div class="card">
+    <h2>Audiences and thumbprints</h2>
+    <form method="POST" action="/identity-provider/update">
+        <input type="hidden" name="arn" value="{{.V.Provider.Arn}}">
+        <div class="form-row">
+            <div class="form-group"><label for="idp-aud">Audiences (client IDs)</label><input type="text" id="idp-aud" name="audiences" value="{{range $i, $a := .V.Provider.ClientIDList}}{{if $i}}, {{end}}{{$a}}{{end}}"></div>
+            <div class="form-group"><label for="idp-tp">Thumbprints</label><input type="text" id="idp-tp" name="thumbprints" value="{{range $i, $t := .V.Provider.ThumbprintList}}{{if $i}}, {{end}}{{$t}}{{end}}"></div>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+    </form>
+</div>
+<div class="card">
+    <h2>Signing keys (JWKS)</h2>
+    <p class="muted">Leave empty to fetch the keys from the issuer's discovery document (like AWS). Paste the keys when OpenIAM cannot reach the issuer, e.g. <code>kubectl get --raw /openid/v1/jwks</code>; paste them again after a signing key rotation.</p>
+    <form method="POST" action="/identity-provider/jwks">
+        <input type="hidden" name="arn" value="{{.V.Provider.Arn}}">
+        <textarea name="jwks" class="doc-input" aria-label="JWKS" placeholder='{"keys":[...]}'>{{.V.JWKS}}</textarea>
+        <button type="submit" class="btn btn-secondary btn-sm">Save signing keys</button>
+    </form>
+</div>
+<div class="card">
+    <h2>Role trust policy template</h2>
+    <p class="muted">Always pin the <code>:sub</code> condition: a trust policy naming only the provider lets every token of the issuer assume the role.</p>
+    <pre class="doc">{{.V.Trust}}</pre>
+    <pre class="code-block">aws sts assume-role-with-web-identity --endpoint-url {{.V.Endpoint}} --role-arn ROLE_ARN --role-session-name my-session --web-identity-token "$(cat /var/run/secrets/openaws/token)"</pre>
+</div>
+{{end}}

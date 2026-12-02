@@ -15,10 +15,13 @@ import (
 // from the credential store, IAM user keys and STS temporary credentials).
 // The handlers then authorize each action against the caller's policies.
 // IAM is a global service: the credential scope region is not checked.
+// AssumeRoleWithWebIdentity is served unsigned, as on AWS: the web identity
+// token and the role trust policy authorize it.
 func newAuthMiddleware(engine *iam.Engine, log logger.LoggerInterface) middleware.Middleware {
 	return middleware.Auth(middleware.AuthOptions{
 		Service:              "iam",
 		AdditionalServices:   []string{"sts"},
+		AnonymousActions:     handlers.AnonymousActions,
 		IAM:                  iamauth.Local{Resolver: engine},
 		WriteError:           handlers.WriteAuthError,
 		AllowLegacyQueryAuth: false,

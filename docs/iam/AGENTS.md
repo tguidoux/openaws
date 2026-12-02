@@ -44,6 +44,10 @@ pkgs/v1/iam/                   # Domain engine on kv.Store (no HTTP)
 ├── accesskeys.go              # Access keys (max 2 per user), last used
 ├── identity.go                # Resolve keys/sessions → iampolicy.Identity, SigningKey, Authorize
 ├── sts.go                     # Sessions (hashed tokens), AssumeRole (trust policy, tags, source identity)
+├── oidc.go                    # OIDC providers, JWKS validation, discovery fetch (thumbprint-pinned TLS, cache)
+├── jwt.go                     # Strict RS256/ES256 JWT verification (no third-party JWT library)
+├── web_identity.go            # AssumeRoleWithWebIdentity (Federated trust, condition keys, rate limit)
+├── oidctest/                  # Test helpers: sign tokens, build JWKS
 └── simulate.go                # SimulatePrincipalPolicy / SimulateCustomPolicy, GetAccountSummary
 pkgs/v1/common/iampolicy/      # Policy language + evaluator shared by every service (no service imports)
 pkgs/v1/server/iamauth/        # Service ↔ OpenIAM: internal API handler, caching client, Authorizer, Mapper helpers
@@ -80,6 +84,11 @@ apps/go/<svc>/server/iam_authorizer.go  # Per-service Mapper: request → <svc>:
 | New service | the scaffold generates `iam_authorizer.go`; `tools/services:check` requires it and `iamauth.Setup` |
 
 ## Security notes
+
+- `AssumeRoleWithWebIdentity` is the only unsigned action (`AuthOptions.AnonymousActions`); requests that carry an
+  `Authorization` header or a security token are still verified. Token verification is security-critical: keep
+  the algorithm allow-list (RS256/ES256), the mandatory `kid`, `iss`, `aud`, `exp` and size checks, and cover every
+  change with a case in `pkgs/v1/iam/tests/web_identity_test.go`. Never log the token.
 
 - Secret access keys and session secrets never leave OpenIAM: services receive SigV4 signing keys
   derived for one date/region/service.

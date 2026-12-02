@@ -122,6 +122,18 @@ func credentialsXML(c *iam.Credentials) xmlCredentials {
 	return xmlCredentials{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken, Expiration: isoTime(c.Expiration)}
 }
 
+// policyArns returns the PolicyArns.member.N.arn session policy ARNs.
+func policyArns(c *call) []string {
+	var arns []string
+	for i := 1; ; i++ {
+		v, ok := c.params["PolicyArns.member."+itoa(i)+".arn"]
+		if !ok {
+			return arns
+		}
+		arns = append(arns, v[0])
+	}
+}
+
 func registerSTS(h *Handler) {
 	reg := func(name string, resource func(*Handler, *call) string, run func(*Handler, *call) (any, error)) {
 		h.register("sts", name, resource, run)
@@ -167,6 +179,40 @@ func registerSTS(h *Handler) {
 			PackedPolicySize int             `xml:"PackedPolicySize"`
 			SourceIdentity   string          `xml:"SourceIdentity,omitempty"`
 		}{credentialsXML(out.Credentials), assumedRoleUser{out.AssumedRoleID, out.AssumedRoleArn}, out.PackedPolicySize, out.SourceIdentity}, nil
+	})
+	reg("AssumeRoleWithWebIdentity", nil, func(h *Handler, c *call) (any, error) {
+		if err := required(c, "RoleArn", "RoleSessionName", "WebIdentityToken"); err != nil {
+			return nil, err
+		}
+		if c.get("ProviderId") != "" {
+			return nil, &iam.Error{Code: "InvalidParameterValue", Message: "ProviderId (OAuth 2.0 access tokens) is not supported; use an OpenID Connect ID token", Status: 400}
+		}
+		duration, err := c.int("DurationSeconds")
+		if err != nil {
+			return nil, err
+		}
+		out, err := h.engine.AssumeRoleWithWebIdentity(c.r.Context(), iam.AssumeRoleWithWebIdentityInput{
+			RoleArn: c.get("RoleArn"), RoleSessionName: c.get("RoleSessionName"), WebIdentityToken: c.get("WebIdentityToken"),
+			DurationSeconds: duration, Policy: c.get("Policy"), PolicyArns: policyArns(c),
+		}, c.ctx)
+		if err != nil {
+			h.log.Warningf("AssumeRoleWithWebIdentity denied for role %s: %s", c.get("RoleArn"), iam.AsError(err).Error())
+			return nil, err
+		}
+		h.log.Infof("AssumeRoleWithWebIdentity: %s assumed %s as %s", out.SubjectFromWebIdentityToken, c.get("RoleArn"), out.AssumedRoleArn)
+		type assumedRoleUser struct {
+			AssumedRoleID string `xml:"AssumedRoleId"`
+			Arn           string `xml:"Arn"`
+		}
+		return struct {
+			Credentials                 xmlCredentials  `xml:"Credentials"`
+			SubjectFromWebIdentityToken string          `xml:"SubjectFromWebIdentityToken"`
+			AssumedRoleUser             assumedRoleUser `xml:"AssumedRoleUser"`
+			PackedPolicySize            int             `xml:"PackedPolicySize"`
+			Provider                    string          `xml:"Provider"`
+			Audience                    string          `xml:"Audience"`
+		}{credentialsXML(out.Credentials), out.SubjectFromWebIdentityToken, assumedRoleUser{out.AssumedRoleID, out.AssumedRoleArn},
+			out.PackedPolicySize, out.Provider, out.Audience}, nil
 	})
 	reg("GetSessionToken", nil, func(h *Handler, c *call) (any, error) {
 		duration, err := c.int("DurationSeconds")
