@@ -49,6 +49,12 @@ func sessionTokenFromContext(ctx context.Context) string {
 // token: HTTP Basic "AWS:<token>" (what `docker login` sends with the
 // password from `aws ecr get-login-password`) or a Bearer token from
 // /v2/token. It returns the token claims (the caller's access key).
+//
+// When a KeyAuthenticator is configured, HTTP Basic "<AccessKeyId>:<secret>"
+// is also accepted: a static `docker login` (or k3s registries.yaml, or a
+// Kubernetes pull secret) that does not expire every 12 hours. The key is
+// authenticated by the KeyAuthenticator (OpenIAM) and the request is then
+// authorized exactly like a token for the same key.
 func (h *Handler) registryAuth(r *http.Request) (*ecr.AuthorizationClaims, bool) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
@@ -59,6 +65,9 @@ func (h *Handler) registryAuth(r *http.Request) (*ecr.AuthorizationClaims, bool)
 		username, password, ok := r.BasicAuth()
 		if !ok {
 			return nil, false
+		}
+		if claims, ok := h.accessKeyAuth(r, username, password); ok {
+			return claims, true
 		}
 		// Docker sends the username as the token too (aws ecr get-login
 		// instructs `docker login -u AWS -p <token>`); accept both.
@@ -72,6 +81,19 @@ func (h *Handler) registryAuth(r *http.Request) (*ecr.AuthorizationClaims, bool)
 		return nil, false
 	}
 	return claims, true
+}
+
+// accessKeyAuth authenticates HTTP Basic "<AccessKeyId>:<secret>" with the
+// configured KeyAuthenticator. The username "AWS" is the token flow.
+func (h *Handler) accessKeyAuth(r *http.Request, accessKeyID, secret string) (*ecr.AuthorizationClaims, bool) {
+	if h.opts.KeyAuth == nil || accessKeyID == "" || secret == "" || strings.HasPrefix(accessKeyID, "AWS") {
+		return nil, false
+	}
+	if err := h.opts.KeyAuth.AuthenticateKey(r.Context(), accessKeyID, secret); err != nil {
+		h.log.Warningf("registry basic auth of access key %q rejected: %v", accessKeyID, err)
+		return nil, false
+	}
+	return &ecr.AuthorizationClaims{AccessKeyID: accessKeyID}, true
 }
 
 // bearerToken extracts the token of a Bearer Authorization header.

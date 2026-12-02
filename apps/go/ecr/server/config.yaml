@@ -21,6 +21,12 @@ ecr:
   serverSecret: "dev-only-not-for-production"
   # How long an ECR authorization token is valid (hours, like AWS).
   authTokenTtlHours: 12
+  # Also accept HTTP Basic "<AccessKeyId>:<secret>" on the registry endpoint:
+  # a static `docker login` / pull secret that does not expire.
+  registryBasicAuth: false
+  # Create a missing repository on the first push (authorized as
+  # ecr:CreateRepository).
+  createOnPush: false
   # Blob storage for image layers and configs: "memory" (default with
   # storageType=memory), "filesystem" or "s3".
   blobStorage:

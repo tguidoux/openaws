@@ -28,6 +28,7 @@ openaws_go_test(
     ],
     embed = [":go_default_library"],
     deps = [
+        "//apps/go/ecr/server/handlers:go_default_library",
         "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_service_ecr//:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_service_ecr//types:go_default_library",

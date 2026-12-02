@@ -70,6 +70,18 @@ type Options struct {
 	// its authorization token. Nil accepts any valid token (authentication
 	// disabled).
 	RegistryAuth RegistryAuthenticator
+	// KeyAuth, when set, lets /v2/ clients authenticate with HTTP Basic
+	// "<AccessKeyId>:<secret>" besides the ECR authorization token.
+	KeyAuth KeyAuthenticator
+	// CreateOnPush creates a missing repository on the first push to it
+	// (authorized as ecr:CreateRepository), like ECR's create-on-push.
+	CreateOnPush bool
+}
+
+// KeyAuthenticator checks an access key and its secret (OpenIAM, or the
+// local credential store without it).
+type KeyAuthenticator interface {
+	AuthenticateKey(ctx context.Context, accessKeyID, secret string) error
 }
 
 // Handler serves the OpenECR API.

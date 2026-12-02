@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **ecr**: static registry login. With `ecr.registryBasicAuth: true` the `/v2/` endpoint also accepts HTTP Basic
+  `<AccessKeyId>:<secret>` (`docker login -u <key> -p <secret>`), authenticated like SigV4 (OpenIAM when enabled)
+  and authorized per request: CI, k3s `registries.yaml` and Kubernetes pull secrets no longer expire every
+  `authTokenTtlHours`.
+- **ecr**: create-on-push. With `ecr.createOnPush: true` the first push to a missing repository creates it
+  (authorized as `ecr:CreateRepository`), so `docker push` / crane / rules_oci `oci_push` work without a
+  `create-repository` step.
 - **iam**: `sts:AssumeRoleWithWebIdentity` (IRSA for Kubernetes, k3s, kind, ...). Pods exchange their projected
   ServiceAccount token for role credentials with the standard `AWS_ROLE_ARN` / `AWS_WEB_IDENTITY_TOKEN_FILE`
   variables; the call is unsigned, the token (RS256/ES256, `kid`, `iss`, `aud`, `exp`) and the role trust policy

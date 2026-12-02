@@ -122,6 +122,8 @@ func main() {
 	handler := handlers.NewHandler(engine, log, handlers.Options{
 		Upstreams:    upstreamRegistries(cfg.Ecr.PullThrough),
 		RegistryAuth: newRegistryAuthenticator(engine, credStore, iam, cfg.Ecr.Region, cfg.Auth.IsEnabled()),
+		KeyAuth:      newKeyAuthenticator(credStore, iam, cfg.Auth.IsEnabled() && cfg.Ecr.RegistryBasicAuth),
+		CreateOnPush: cfg.Ecr.CreateOnPush,
 	})
 
 	// API middleware chain from the shared components (outermost first).

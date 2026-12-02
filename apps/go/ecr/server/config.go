@@ -102,6 +102,14 @@ type EcrConfig struct {
 	// PullThrough lists the upstream registry credentials, keyed by the
 	// rule's ECR repository prefix.
 	PullThrough PullThroughConfig `yaml:"pullThrough"`
+	// RegistryBasicAuth lets registry clients log in with HTTP Basic
+	// "<AccessKeyId>:<secret>" (a static `docker login`), besides the
+	// 12-hour authorization token. Authenticated like SigV4 (OpenIAM when
+	// enabled) and authorized per request.
+	RegistryBasicAuth bool `yaml:"registryBasicAuth"`
+	// CreateOnPush creates a missing repository on the first push to it,
+	// authorized as ecr:CreateRepository.
+	CreateOnPush bool `yaml:"createOnPush"`
 }
 
 // BlobStorageConfig selects and configures the blob backend.

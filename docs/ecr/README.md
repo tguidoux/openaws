@@ -36,8 +36,24 @@ docker tag busybox localhost:9400/demo:latest
 docker push localhost:9400/demo:latest
 ```
 
-> Docker requires HTTPS for non-localhost registries: configure `server.tls` or add the registry
-> to Docker's `insecure-registries` daemon setting.
+> Docker requires HTTPS for non-localhost registries: configure `server.tls`, put a TLS reverse
+> proxy in front, or add the registry to Docker's `insecure-registries` daemon setting.
+
+### Static login and create-on-push
+
+`get-login-password` tokens expire after `authTokenTtlHours`. With `ecr.registryBasicAuth: true`
+the registry also accepts the access key itself, which suits CI, k3s `registries.yaml` and
+Kubernetes pull secrets:
+
+```bash
+docker login --username "$AWS_ACCESS_KEY_ID" --password "$AWS_SECRET_ACCESS_KEY" localhost:9400
+```
+
+The key is authenticated like a SigV4 request (by OpenIAM when enabled) and every request is
+authorized per action, so a pull-only key (`ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`) can
+only pull. With `ecr.createOnPush: true` the first push to a missing repository creates it,
+authorized as `ecr:CreateRepository`; `docker push` / `crane` / `oci_push` then need no
+`create-repository` step.
 
 ## Features
 
