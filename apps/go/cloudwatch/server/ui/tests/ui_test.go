@@ -29,6 +29,10 @@ func TestPagesRender(t *testing.T) {
 	metric := model.NewMetricID("Datadog", "system.load.1", []model.Dimension{{Name: "host", Value: "web-1"}})
 	_, err := engine.Put(context.Background(), "123456789012", []model.Datum{{Metric: metric, Timestamp: now, Agg: model.SingleValue(0.5, now)}})
 	require.NoError(t, err)
+	threshold := 2.0
+	_, err = engine.PutMetricAlarm("123456789012", cloudwatch.Alarm{Name: "load-high", Namespace: "Datadog", MetricName: "system.load.1",
+		Statistic: "Average", Period: 60, EvaluationPeriods: 1, Threshold: &threshold, ComparisonOperator: "GreaterThanThreshold"})
+	require.NoError(t, err)
 
 	srv := openUI(ui.NewServer(ui.Options{
 		Engine: engine, Credentials: credentials.NewMemoryCredentialStore(), EndpointURL: "http://localhost:9340",
@@ -39,6 +43,7 @@ func TestPagesRender(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":                   "Datadog",
 		"/namespaces/Datadog": "system.load.1",
+		"/alarms":             "Average(Datadog/system.load.1, 60s) &gt; 2 for 1 of 1 periods",
 		"/series/" + id:       "host=web-1",
 		"/intake":             "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://localhost:9340/v1/metrics",
 		"/credentials":        "Credentials",

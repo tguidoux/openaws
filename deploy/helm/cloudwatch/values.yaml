@@ -257,6 +257,10 @@ config:
   # with auth.initialCredentials (prefer extraEnv/extraEnvFrom for secrets).
   auth:
     enabled: true
+  # Metric alarms are evaluated on this interval; actions are recorded, never delivered.
+  alarms:
+    evaluationEnabled: true
+    evaluationIntervalSeconds: 60
   # Storage tiers (0 = default): 1-second buckets, 1-minute and 1-hour rollups.
   retention:
     rawHours: 24

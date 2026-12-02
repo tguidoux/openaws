@@ -55,6 +55,9 @@ var queryCompatibleTypes = map[string]string{
 	"InvalidParameterCombination": "InvalidParameterCombinationException",
 	"InternalServiceError":        "InternalServiceFault",
 	"InvalidNextToken":            "InvalidNextToken",
+	"InvalidFormat":               "InvalidFormatFault",
+	"ResourceNotFound":            "ResourceNotFound",
+	"LimitExceeded":               "LimitExceededFault",
 }
 
 // WriteError writes an error in the given protocol. The JSON and CBOR

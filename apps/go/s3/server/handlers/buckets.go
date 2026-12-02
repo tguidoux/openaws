@@ -59,7 +59,11 @@ func (h *Handler) createBucket(req *request) error {
 			}
 		}
 	}
-	if _, err := h.engine.CreateBucket(ctxOf(req), req.bucket, cfg.LocationConstraint); err != nil {
+	tags, err := tagMap(cfg.Tags)
+	if err != nil {
+		return err
+	}
+	if _, err := h.engine.CreateBucketWithTags(ctxOf(req), req.bucket, cfg.LocationConstraint, tags); err != nil {
 		return err
 	}
 	req.w.Header().Set("Location", "/"+req.bucket)
@@ -134,8 +138,13 @@ func readTagging(req *request) (map[string]string, error) {
 	if err := readXML(req, &t); err != nil {
 		return nil, err
 	}
+	return tagMap(t.TagSet)
+}
+
+// tagMap converts a tag list, rejecting duplicate keys.
+func tagMap(list []tagXML) (map[string]string, error) {
 	tags := map[string]string{}
-	for _, tag := range t.TagSet {
+	for _, tag := range list {
 		if _, dup := tags[tag.Key]; dup {
 			return nil, &s3.Error{Code: s3.CodeInvalidTag, Status: http.StatusBadRequest, Message: "Cannot provide multiple Tags with the same key"}
 		}

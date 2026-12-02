@@ -131,6 +131,21 @@ func TestAWSSDKApprovalAndHooks(t *testing.T) {
 	require.Len(t, tags.Tags, 1)
 	assert.Equal(t, codedeploy.TagLifecycleMode, *tags.Tags[0].Key)
 
+	// The AWS form of a deployment group ARN (what Terraform builds) names the same group.
+	tags, err = cd.ListTagsForResource(ctx, &awscd.ListTagsForResourceInput{
+		ResourceArn: aws.String("arn:aws:codedeploy:us-east-1:123456789012:deploymentgroup:shop/prod"),
+	})
+	require.NoError(t, err)
+	require.Len(t, tags.Tags, 1)
+
+	cfg, err := cd.GetDeploymentConfig(ctx, &awscd.GetDeploymentConfigInput{
+		DeploymentConfigName: aws.String("CodeDeployDefault.HalfAtATime"),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.DeploymentConfigInfo.MinimumHealthyHosts)
+	assert.Equal(t, types.MinimumHealthyHostsTypeFleetPercent, cfg.DeploymentConfigInfo.MinimumHealthyHosts.Type)
+	assert.Equal(t, int32(50), cfg.DeploymentConfigInfo.MinimumHealthyHosts.Value)
+
 	apps, err := cd.ListApplications(ctx, &awscd.ListApplicationsInput{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"shop"}, apps.Applications)

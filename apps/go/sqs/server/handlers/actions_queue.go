@@ -35,9 +35,21 @@ func (h *Handler) handleCreateQueue(ctx context.Context, req Request) (*Response
 		)
 	}
 
+	tags := req.GetTags()
+	if err := validateTags(nil, tags); err != nil {
+		return nil, err
+	}
+
+	_, lookupErr := h.manager.LookupQueue(name)
+	isNew := lookupErr != nil
+
 	q, err := h.manager.CreateQueue(name, attrs)
 	if err != nil {
 		return nil, err
+	}
+	// Like AWS, tags only apply when CreateQueue creates the queue.
+	if isNew && len(tags) > 0 {
+		q.SetTags(tags)
 	}
 
 	return &Response{
@@ -106,11 +118,14 @@ func (h *Handler) handleGetQueueAttributes(ctx context.Context, req Request) (*R
 	attrs := make(map[string]string)
 
 	if len(attrNames) == 0 || slices.Contains(attrNames, AllAttributes) {
-		// Return all attributes
+		// Return all attributes; like AWS, optional attributes that are not set are omitted.
 		for _, name := range queryableAttributeNames() {
-			if v, ok := q.GetAttribute(name); ok {
+			if v, ok := q.GetAttribute(name); ok && v != "" {
 				attrs[name] = v
 			}
+		}
+		if attrs[types.AttributeKmsMasterKeyId] == "" {
+			delete(attrs, types.AttributeKmsDataKeyReusePeriodSeconds)
 		}
 	} else {
 		for _, name := range attrNames {

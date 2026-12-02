@@ -595,14 +595,20 @@ func (e *Engine) UpdateAssumeRolePolicy(name, doc string) error {
 	})
 }
 
-// DeleteRole deletes a role with no policies.
+// DeleteRole deletes a role with no policies that is in no instance profile.
 func (e *Engine) DeleteRole(name string) error {
 	return e.store.Update(func(tx kv.Tx) error {
 		role, err := loadRole(tx, name)
 		if err != nil {
 			return err
 		}
+		inProfile, err := roleInInstanceProfile(tx, role.RoleName)
+		if err != nil {
+			return err
+		}
 		switch {
+		case inProfile:
+			return errDeleteConflict("Cannot delete entity, must remove roles from instance profile first.")
 		case len(role.InlinePolicies) > 0:
 			return errDeleteConflict("Cannot delete entity, must delete policies first.")
 		case len(role.AttachedPolicies) > 0:

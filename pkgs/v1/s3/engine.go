@@ -9,6 +9,8 @@ package s3
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,6 +91,37 @@ func BucketArn(bucket string) string { return "arn:aws:s3:::" + bucket }
 
 // ObjectArn returns the ARN of an object (arn:aws:s3:::<bucket>/<key>).
 func ObjectArn(bucket, key string) string { return "arn:aws:s3:::" + bucket + "/" + key }
+
+// ParseBucketArn returns the bucket of a general purpose bucket ARN, in
+// either the classic form (arn:aws:s3:::<bucket>) or the regional S3 Control
+// form (arn:aws:s3:<region>:<account>:bucket/<bucket>), in any partition.
+// Object, access point, job and other S3 ARNs are rejected with
+// InvalidRequest.
+func ParseBucketArn(arn string) (string, error) {
+	invalid := newErr(CodeInvalidRequest, http.StatusBadRequest,
+		"The resource ARN %q is not a supported S3 bucket ARN.", arn)
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[1] == "" || parts[2] != "s3" {
+		return "", invalid
+	}
+	region, account, resource := parts[3], parts[4], parts[5]
+	var bucket string
+	switch {
+	case region == "" && account == "":
+		bucket = resource
+	case region != "" && account != "":
+		var ok bool
+		if bucket, ok = strings.CutPrefix(resource, "bucket/"); !ok {
+			return "", invalid
+		}
+	default:
+		return "", invalid
+	}
+	if bucket == "" || strings.Contains(bucket, "/") {
+		return "", invalid
+	}
+	return bucket, nil
+}
 
 func (e *Engine) now() time.Time {
 	if e.opts.Now != nil {

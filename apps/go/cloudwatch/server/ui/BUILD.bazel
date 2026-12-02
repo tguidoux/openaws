@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_library")
 openaws_go_library(
     name = "go_default_library",
     srcs = [
+        "alarms.go",
         "handlers.go",
         "server.go",
     ],
@@ -11,6 +12,7 @@ openaws_go_library(
         "templates/intake.html",
         "templates/metric.html",
         "templates/namespace.html",
+        "templates/alarms.html",
     ],
     importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/ui",
     visibility = ["//visibility:public"],

@@ -37,6 +37,9 @@ All servers expose a health endpoint on port `8001` in non-local environments.
 
 All of these are optional, and so is each service's own UI. See [docs/console.md](docs/console.md).
 
+Infrastructure as code works with the official Terraform `hashicorp/aws` provider and custom endpoints: see
+[docs/terraform.md](docs/terraform.md).
+
 ## Quickstart
 
 ```bash

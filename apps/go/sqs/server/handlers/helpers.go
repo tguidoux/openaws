@@ -105,11 +105,17 @@ func queryableAttributeNames() []string {
 		types.AttributeDelaySeconds,
 		types.AttributeMaximumMessageSize,
 		types.AttributeMessageRetentionPeriod,
+		types.AttributePolicy,
 		types.AttributeQueueArn,
 		types.AttributeReceiveMessageWaitTimeSeconds,
+		types.AttributeRedrivePolicy,
 		types.AttributeVisibilityTimeout,
 		types.AttributeFifoQueue,
 		types.AttributeContentBasedDeduplication,
 		types.AttributeSqsManagedSseEnabled,
+		types.AttributeKmsMasterKeyId,
+		types.AttributeKmsDataKeyReusePeriodSeconds,
+		types.AttributeDeduplicationScope,
+		types.AttributeFifoThroughputLimit,
 	}
 }

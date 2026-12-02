@@ -91,7 +91,7 @@ func (e *Engine) Simulate(in SimulationInput) ([]SimulationResult, error) {
 // AccountSummary returns the entity counts and quotas of GetAccountSummary.
 func (e *Engine) AccountSummary() (map[string]int, error) {
 	out := map[string]int{
-		"UsersQuota": 5000, "GroupsQuota": 300, "RolesQuota": 1000, "PoliciesQuota": 1500,
+		"UsersQuota": 5000, "InstanceProfilesQuota": 1000, "GroupsQuota": 300, "RolesQuota": 1000, "PoliciesQuota": 1500,
 		"AccessKeysPerUserQuota": MaxAccessKeysPerUser, "GroupsPerUserQuota": MaxGroupsPerUser,
 		"AttachedPoliciesPerUserQuota": MaxAttachedPolicies, "AttachedPoliciesPerGroupQuota": MaxAttachedPolicies,
 		"AttachedPoliciesPerRoleQuota": MaxAttachedPolicies, "PolicyVersionsInUseQuota": 10000,
@@ -115,6 +115,10 @@ func (e *Engine) AccountSummary() (map[string]int, error) {
 		if err != nil {
 			return err
 		}
+		profiles, err := kv.ListJSON[*InstanceProfile](r, bucketInstanceProfiles, "")
+		if err != nil {
+			return err
+		}
 		versions := 0
 		for _, p := range policies {
 			versions += len(p.Versions)
@@ -127,6 +131,7 @@ func (e *Engine) AccountSummary() (map[string]int, error) {
 		}
 		out["Users"], out["Groups"], out["Roles"], out["Policies"] = len(users), len(groups), len(roles), len(policies)
 		out["PolicyVersionsInUse"] = versions
+		out["InstanceProfiles"] = len(profiles)
 		out["AccountAccessKeysPresent"] = min(keys, 1)
 		return nil
 	})

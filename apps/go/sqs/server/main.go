@@ -132,7 +132,7 @@ func main() {
 	}
 
 	manager := queue.NewQueueManager(
-		cfg.SQS.NodeAddress,
+		console.HTTPURL(cfg.SQS.NodeAddress, cfg.Server.TLS.Enabled),
 		cfg.SQS.AccountID,
 		cfg.SQS.Region,
 		[]byte(cfg.SQS.ServerSecret),

@@ -174,11 +174,7 @@ func (qm *QueueManager) PurgeQueue(ctx context.Context, name string) error {
 
 // QueueURL returns the URL for a queue name.
 func (qm *QueueManager) QueueURL(name string) string {
-	q, err := qm.LookupQueue(name)
-	if err != nil {
-		return fmt.Sprintf("http://%s/%s/%s", qm.nodeAddress, qm.accountID, name)
-	}
-	return q.URL(qm.nodeAddress, qm.accountID)
+	return (&Queue{name: name}).URL(qm.nodeAddress, qm.accountID)
 }
 
 // NodeAddress returns the configured node address.

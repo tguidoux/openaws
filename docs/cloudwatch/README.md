@@ -20,6 +20,12 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
   `GetMetricStatistics` (standard + extended statistics: `p99`, `tm90`, `IQM`, `wm90`, `tc90`, `ts90`, ...).
   All three wire protocols used by the AWS SDKs and CLI: **Smithy RPC v2 CBOR** (current default), **JSON 1.0** and
   **Query/XML**. SigV4 with the `monitoring` signing name.
+- **Metric alarms**: `PutMetricAlarm` (single metric or metric math `Metrics`, `ThresholdMetricId`, tags),
+  `DescribeAlarms`, `DescribeAlarmsForMetric`, `DeleteAlarms`, `SetAlarmState`, `EnableAlarmActions` /
+  `DisableAlarmActions`, `DescribeAlarmHistory`, and `TagResource` / `UntagResource` / `ListTagsForResource` on alarm
+  ARNs. A background evaluator (every 60 s by default) moves alarms between `OK`, `ALARM` and `INSUFFICIENT_DATA`
+  (`EvaluationPeriods`, `DatapointsToAlarm`, `TreatMissingData`); actions are recorded in the history, not delivered.
+  Works with the Terraform `aws_cloudwatch_metric_alarm` resource (create, read without drift, update, import, destroy).
 - **Datadog**: `/api/v1/series`, `/api/v2/series` (JSON and agent protobuf), `/api/v1/distribution_points`,
   `/api/beta/sketches` (agent DDSketches imported bin for bin), `/api/v1/validate`; the agent's metadata/check_run
   endpoints are accepted and discarded. Works with the Datadog agent (`dd_url`), DogStatsD and the API clients.
@@ -33,7 +39,8 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
 - **Storage** on the shared kv backends (memory, SQLite, BadgerDB, PostgreSQL) with three resolutions: 1-second
   buckets (24 h), 1-minute rollups (15 days) and 1-hour rollups (63 days), all configurable. Percentiles survive
   rollups (mergeable sketches, ~1% relative accuracy).
-- **Web UI**: namespace/metric browser, chart with statistic and range selection, intake setup snippets, access keys.
+- **Web UI**: namespace/metric browser, chart with statistic and range selection, alarms and their state, intake setup
+  snippets, access keys.
 
 ## Quick Start
 
@@ -77,6 +84,7 @@ See [examples/cloudwatch](../../examples/cloudwatch/README.md).
 
 ## Not supported
 
-Alarms, dashboards, anomaly detection, Metric Streams, Metrics Insights (`SELECT ...` expressions), CloudWatch Logs,
+Composite alarms, alarm action delivery (SNS, Auto Scaling, EC2, ...), anomaly detection bands
+(`ANOMALY_DETECTION_BAND`), Metrics Insights alarms, dashboards, anomaly detection, Metric Streams, Metrics Insights (`SELECT ...` expressions), CloudWatch Logs,
 cross-account queries (`AccountId` is ignored), Prometheus remote_write 2.0 / remote_read, native histograms, PromQL
 subqueries and `group_left`/`group_right`. Unsupported CloudWatch actions return `InvalidAction`.

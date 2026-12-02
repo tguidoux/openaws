@@ -492,6 +492,7 @@ func instanceMatches(inst Instance, filters []EC2TagFilter) bool {
 
 // TagResource adds or replaces tags on a resource.
 func (e *Engine) TagResource(arn string, tags map[string]string) error {
+	arn = e.CanonicalArn(arn)
 	if len(tags) == 0 {
 		return badRequest("Tags must not be empty")
 	}
@@ -505,6 +506,7 @@ func (e *Engine) TagResource(arn string, tags map[string]string) error {
 
 // UntagResource removes tag keys from a resource.
 func (e *Engine) UntagResource(arn string, keys []string) error {
+	arn = e.CanonicalArn(arn)
 	return e.store.Update(func(tx kv.Tx) error {
 		if err := e.resourceExists(tx, arn); err != nil {
 			return err
@@ -525,6 +527,7 @@ func (e *Engine) UntagResource(arn string, keys []string) error {
 
 // ListTagsForResource returns a resource's tags.
 func (e *Engine) ListTagsForResource(arn string) (map[string]string, error) {
+	arn = e.CanonicalArn(arn)
 	tags := map[string]string{}
 	err := e.store.View(func(r kv.Reader) error {
 		if err := e.resourceExists(r, arn); err != nil {
@@ -556,6 +559,23 @@ func (e *Engine) putTags(tx kv.Tx, arn string, tags map[string]string) error {
 		return badRequest("A resource can have at most 50 tags")
 	}
 	return kv.PutJSON(tx, bucketTags, arn, existing)
+}
+
+// CanonicalArn rewrites the AWS deployment group ARN form
+// (deploymentgroup:<app>/<group>, what the AWS SDKs and Terraform build) to
+// the OpenCodeDeploy form (application:<app>:deploymentgroup:<group>).
+// Other ARNs are returned unchanged.
+func (e *Engine) CanonicalArn(arn string) string {
+	prefix := "arn:aws:codedeploy:" + e.opts.Region + ":" + e.opts.AccountID + ":deploymentgroup:"
+	ref, ok := strings.CutPrefix(arn, prefix)
+	if !ok {
+		return arn
+	}
+	app, group, ok := strings.Cut(ref, "/")
+	if !ok || app == "" || group == "" {
+		return arn
+	}
+	return e.GroupArn(app, group)
 }
 
 // resourceExists checks that arn names an existing OpenCodeDeploy resource.

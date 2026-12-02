@@ -12,6 +12,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awscreds "github.com/aws/aws-sdk-go-v2/credentials"
 	awsiam "github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -117,4 +118,70 @@ func TestAWSSDKAssumeRoleWithWebIdentity(t *testing.T) {
 	who, err = sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 	require.NoError(t, err)
 	assert.Equal(t, "arn:aws:sts::123456789012:assumed-role/ci-deployer/pod-session", aws.ToString(who.Arn))
+}
+
+// TestAWSSDKInstanceProfiles walks the calls Terraform's aws_iam_role and
+// aws_iam_instance_profile resources make with the AWS SDK IAM client.
+func TestAWSSDKInstanceProfiles(t *testing.T) {
+	ctx := context.Background()
+	log := logger.New("sdk-test", logger.UncontextualLoggerType)
+	root := credentials.NewMemoryCredentialStore()
+	_, err := root.Import("root", "AKIATESTROOTSDK00002", "root-sdk-test-secret", "us-east-1", "123456789012")
+	require.NoError(t, err)
+	engine := iam.New(memory.New(), iam.Options{Region: "us-east-1", AccountID: "123456789012", RootCredentials: root})
+	srv := httptest.NewServer(middleware.RequestLogger(log)(newAuthMiddleware(engine, log)(handlers.NewHandler(engine, log))))
+	defer srv.Close()
+	client := awsiam.NewFromConfig(aws.Config{Region: "us-east-1", BaseEndpoint: aws.String(srv.URL),
+		Credentials: awscreds.NewStaticCredentialsProvider("AKIATESTROOTSDK00002", "root-sdk-test-secret", "")})
+
+	_, err = client.CreateRole(ctx, &awsiam.CreateRoleInput{RoleName: aws.String("web"), AssumeRolePolicyDocument: aws.String(
+		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}`)})
+	require.NoError(t, err)
+	created, err := client.CreateInstanceProfile(ctx, &awsiam.CreateInstanceProfileInput{
+		InstanceProfileName: aws.String("web-profile"), Path: aws.String("/app/"),
+		Tags: []iamtypes.Tag{{Key: aws.String("env"), Value: aws.String("dev")}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws:iam::123456789012:instance-profile/app/web-profile", aws.ToString(created.InstanceProfile.Arn))
+	assert.Regexp(t, `^AIPA`, aws.ToString(created.InstanceProfile.InstanceProfileId))
+	require.NotNil(t, created.InstanceProfile.CreateDate)
+
+	_, err = client.AddRoleToInstanceProfile(ctx, &awsiam.AddRoleToInstanceProfileInput{
+		InstanceProfileName: aws.String("web-profile"), RoleName: aws.String("web")})
+	require.NoError(t, err)
+	got, err := client.GetInstanceProfile(ctx, &awsiam.GetInstanceProfileInput{InstanceProfileName: aws.String("web-profile")})
+	require.NoError(t, err)
+	require.Len(t, got.InstanceProfile.Roles, 1)
+	assert.Equal(t, "web", aws.ToString(got.InstanceProfile.Roles[0].RoleName))
+	assert.Contains(t, aws.ToString(got.InstanceProfile.Roles[0].AssumeRolePolicyDocument), "ec2.amazonaws.com")
+	tags, err := client.ListInstanceProfileTags(ctx, &awsiam.ListInstanceProfileTagsInput{InstanceProfileName: aws.String("web-profile")})
+	require.NoError(t, err)
+	require.Len(t, tags.Tags, 1)
+
+	forRole, err := client.ListInstanceProfilesForRole(ctx, &awsiam.ListInstanceProfilesForRoleInput{RoleName: aws.String("web")})
+	require.NoError(t, err)
+	require.Len(t, forRole.InstanceProfiles, 1)
+	assert.Equal(t, "web-profile", aws.ToString(forRole.InstanceProfiles[0].InstanceProfileName))
+	assert.False(t, forRole.IsTruncated)
+
+	_, err = client.DeleteRole(ctx, &awsiam.DeleteRoleInput{RoleName: aws.String("web")})
+	var conflict *iamtypes.DeleteConflictException
+	require.ErrorAs(t, err, &conflict)
+
+	// Terraform's aws_iam_role delete path.
+	_, err = client.ListAttachedRolePolicies(ctx, &awsiam.ListAttachedRolePoliciesInput{RoleName: aws.String("web")})
+	require.NoError(t, err)
+	_, err = client.ListRolePolicies(ctx, &awsiam.ListRolePoliciesInput{RoleName: aws.String("web")})
+	require.NoError(t, err)
+	_, err = client.RemoveRoleFromInstanceProfile(ctx, &awsiam.RemoveRoleFromInstanceProfileInput{
+		InstanceProfileName: aws.String("web-profile"), RoleName: aws.String("web")})
+	require.NoError(t, err)
+	_, err = client.DeleteRole(ctx, &awsiam.DeleteRoleInput{RoleName: aws.String("web")})
+	require.NoError(t, err)
+
+	_, err = client.DeleteInstanceProfile(ctx, &awsiam.DeleteInstanceProfileInput{InstanceProfileName: aws.String("web-profile")})
+	require.NoError(t, err)
+	_, err = client.GetInstanceProfile(ctx, &awsiam.GetInstanceProfileInput{InstanceProfileName: aws.String("web-profile")})
+	var notFound *iamtypes.NoSuchEntityException
+	require.ErrorAs(t, err, &notFound)
 }

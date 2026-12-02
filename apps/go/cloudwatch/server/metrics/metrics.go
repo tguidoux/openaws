@@ -47,8 +47,21 @@ var (
 		Name: "opencloudwatch_compacted_chunks_total",
 		Help: "Total number of storage chunks removed by retention.",
 	})
+
+	// AlarmEvaluations counts alarm evaluations.
+	AlarmEvaluations = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "opencloudwatch_alarm_evaluations_total",
+		Help: "Total number of metric alarm evaluations.",
+	})
+
+	// AlarmTransitions counts alarm state changes made by the evaluator.
+	AlarmTransitions = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "opencloudwatch_alarm_transitions_total",
+		Help: "Total number of metric alarm state transitions made by the evaluator.",
+	})
 )
 
 func init() {
-	prometheus.MustRegister(APIRequests, IntakeRequests, IngestedPoints, DroppedPoints, PromQueries, Series, CompactedChunks)
+	prometheus.MustRegister(APIRequests, IntakeRequests, IngestedPoints, DroppedPoints, PromQueries, Series, CompactedChunks,
+		AlarmEvaluations, AlarmTransitions)
 }

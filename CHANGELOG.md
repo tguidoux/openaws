@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **terraform**: the official Terraform `hashicorp/aws` provider (v5 and v6) works against openaws with custom
+  endpoints; see the new [docs/terraform.md](docs/terraform.md) (supported resources, provider block, S3 state
+  backend on OpenS3).
+- **cloudwatch**: metric alarms over RPCv2 CBOR, JSON 1.0 and Query: `PutMetricAlarm` (single metric or metric math,
+  `ThresholdMetricId`), `DescribeAlarms`, `DescribeAlarmsForMetric`, `DeleteAlarms`, `SetAlarmState`,
+  `EnableAlarmActions`/`DisableAlarmActions`, `DescribeAlarmHistory`, and `TagResource`/`UntagResource`/
+  `ListTagsForResource` on alarm ARNs, so Terraform `aws_cloudwatch_metric_alarm` works. A background evaluator
+  (`alarms.evaluationIntervalSeconds`, default 60s) honours `EvaluationPeriods`, `DatapointsToAlarm` and
+  `TreatMissingData`; actions are recorded in the history but not delivered. OpenIAM authorizes alarm actions on
+  alarm ARNs; the web UI has an Alarms page.
+- **iam**: instance profiles (`CreateInstanceProfile`, `GetInstanceProfile`, `DeleteInstanceProfile`,
+  `ListInstanceProfiles`, `ListInstanceProfilesForRole`, `AddRoleToInstanceProfile`,
+  `RemoveRoleFromInstanceProfile`, `TagInstanceProfile`, `UntagInstanceProfile`, `ListInstanceProfileTags`).
+  `DeleteRole` returns `DeleteConflict` while the role is in an instance profile, like AWS. Terraform
+  `aws_iam_role` destroy and `aws_iam_instance_profile` now work.
+- **s3**: the S3 Control `ListTagsForResource`, `TagResource` and `UntagResource` operations on bucket ARNs
+  (including the SDK's `<account>.` host prefix), sharing tags with Get/Put/DeleteBucketTagging, so Terraform
+  provider v6 manages `aws_s3_bucket`. `CreateBucket` applies `CreateBucketConfiguration` `Tags`. OpenIAM checks
+  them as `s3:ListTagsForResource`/`s3:TagResource`/`s3:UntagResource`.
 - **ecr**: static registry login. With `ecr.registryBasicAuth: true` the `/v2/` endpoint also accepts HTTP Basic
   `<AccessKeyId>:<secret>` (`docker login -u <key> -p <secret>`), authenticated like SigV4 (OpenIAM when enabled)
   and authorized per request: CI, k3s `registries.yaml` and Kubernetes pull secrets no longer expire every
@@ -80,6 +99,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stat strip and status badges; page names match their nav entries.
 
 ### Fixed
+- **sqs**: `GetQueueAttributes` with `All` returns `RedrivePolicy`, `Policy` and the KMS/FIFO throughput attributes
+  when they are set (Terraform's redrive waiter no longer hangs), and omits unset optional attributes like AWS.
+- **sqs**: `CreateQueue` applies its tags (`tags` in JSON, `Tag.N.*` in Query) when it creates the queue, so
+  Terraform no longer shows perpetual tag drift. Queue URLs use `https://` when `server.tls.enabled`.
+- **ecr**: `DescribeRepositories`/`CreateRepository` always return `imageScanningConfiguration` and
+  `encryptionConfiguration`, like AWS (no Terraform drift on `image_scanning_configuration`).
+- **codedeploy**: `ListTagsForResource`/`TagResource`/`UntagResource` accept the AWS deployment group ARN form
+  `deploymentgroup:<app>/<group>` (what Terraform builds); `minimumHealthyHosts` is serialized as
+  `{type, value}` like AWS, so `GetDeploymentConfig` no longer returns it empty to the SDKs.
 - **sqs**: viewing a queue in the web UI no longer receives its messages (it raised their receive count on every
   view and refresh and could push them to a dead-letter queue). Stores gain `PeekMessages` and
   `DeleteMessageByID`; the UI deletes a shown message by ID. The queue list keeps a stable order and its

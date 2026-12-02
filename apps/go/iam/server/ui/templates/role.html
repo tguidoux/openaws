@@ -22,5 +22,13 @@
     </form>
     <pre class="code-block">aws sts assume-role --endpoint-url {{.V.Endpoint}} --role-arn {{.V.Role.Arn}} --role-session-name my-session</pre>
 </div>
+{{if .V.InstanceProfiles}}
+<div class="card">
+    <h2>Instance profiles</h2>
+    <ul>
+        {{range .V.InstanceProfiles}}<li class="mono">{{.Arn}}</li>{{end}}
+    </ul>
+</div>
+{{end}}
 {{template "policies" .V.Policies}}
 {{end}}

@@ -4,6 +4,7 @@ openaws_go_test(
     name = "go_default_test",
     srcs = [
         "engine_test.go",
+        "instance_profiles_test.go",
         "web_identity_test.go",
     ],
     deps = [

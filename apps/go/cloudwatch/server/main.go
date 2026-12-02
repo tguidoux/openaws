@@ -93,7 +93,7 @@ func main() {
 	credStore := st.credentials
 	seedInitialCredentials(credStore, cfg.Auth, cfg.Cloudwatch.Region, cfg.Cloudwatch.AccountID, log)
 
-	engine := cloudwatch.New(st.kv, cloudwatch.Options{Retention: cloudwatch.Retention{
+	engine := cloudwatch.New(st.kv, cloudwatch.Options{Region: cfg.Cloudwatch.Region, Retention: cloudwatch.Retention{
 		Raw:    time.Duration(cfg.Retention.RawHours) * time.Hour,
 		Minute: time.Duration(cfg.Retention.MinuteDays) * 24 * time.Hour,
 		Hour:   time.Duration(cfg.Retention.HourDays) * 24 * time.Hour,
@@ -103,6 +103,12 @@ func main() {
 	}
 	stopCompaction := startCompaction(engine, cfg.Retention.CompactionInterval(), log)
 	defer stopCompaction()
+	if cfg.Alarms.IsEvaluationEnabled() {
+		stopAlarms := startAlarmEvaluation(engine, cfg.Alarms.EvaluationInterval(), log)
+		defer stopAlarms()
+	} else {
+		log.Info("alarm evaluation disabled")
+	}
 
 	// CloudWatch API (SigV4).
 	var cwHandler http.Handler = handlers.NewHandler(engine, cfg.Cloudwatch.AccountID, log)
@@ -110,7 +116,7 @@ func main() {
 	if cfg.Auth.IsEnabled() {
 		iam = iamauth.Setup(iamauth.Options{
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "cloudwatch", Account: cfg.Cloudwatch.AccountID,
-			Map: cloudwatchResourceMapper(),
+			Map: cloudwatchResourceMapper(engine, cfg.Cloudwatch.AccountID),
 		})
 		cwHandler = newAuthMiddleware(credStore, cfg.Cloudwatch.Region, iam, log)(cwHandler)
 		if iam.Enabled() {
@@ -305,6 +311,39 @@ func startCompaction(engine *cloudwatch.Engine, every time.Duration, log logger.
 		}
 	}()
 	updateSeriesGauge(engine)
+	return func() {
+		close(stop)
+		<-done
+	}
+}
+
+// startAlarmEvaluation evaluates every metric alarm periodically.
+func startAlarmEvaluation(engine *cloudwatch.Engine, every time.Duration, log logger.LoggerInterface) func() {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	log.Infof("evaluating alarms every %s", every)
+	go func() {
+		defer close(done)
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				res, err := engine.EvaluateAlarms()
+				if err != nil {
+					log.Errorf("alarm evaluation failed: %v", err)
+					continue
+				}
+				cwmetrics.AlarmEvaluations.Add(float64(res.Evaluated))
+				cwmetrics.AlarmTransitions.Add(float64(res.Transitions))
+				if res.Errors > 0 {
+					log.Errorf("%d of %d alarms could not be evaluated", res.Errors, res.Evaluated)
+				}
+			}
+		}
+	}()
 	return func() {
 		close(stop)
 		<-done

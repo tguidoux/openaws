@@ -4,3 +4,6 @@
 5e0fafb5a96d53420958332da892d44b395c672d:apps/go/server/middleware/tests/auth_test.go:aws-access-token:32
 # Throwaway e2e test token (tools/scaffold/e2e.sh), replaced by a generated token in the next commit.
 9298b2dc03f29525923fadbf04102ca20226e216:tools/scaffold/e2e.sh:curl-auth-header:169
+# Fake SDK test key, renamed to an allowlisted AKIATEST... key in the next commit.
+613b936e974579499282e9d51936353166a192bd:apps/go/iam/server/sdk_test.go:aws-access-token:129
+613b936e974579499282e9d51936353166a192bd:apps/go/iam/server/sdk_test.go:aws-access-token:135

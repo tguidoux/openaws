@@ -1,6 +1,7 @@
 // Package handlers implements the CloudWatch API actions supported by
-// OpenCloudWatch (PutMetricData, ListMetrics, GetMetricData,
-// GetMetricStatistics) on top of the domain engine (pkgs/v1/cloudwatch).
+// OpenCloudWatch (metrics: PutMetricData, ListMetrics, GetMetricData,
+// GetMetricStatistics; metric alarms: PutMetricAlarm, DescribeAlarms, ...;
+// tags) on top of the domain engine (pkgs/v1/cloudwatch).
 // Wire formats (Query, JSON 1.0, RPCv2 CBOR) are handled by the protocol
 // package; health, metrics, auth and the web UI come from the shared openaws
 // server components (pkgs/v1/server).
@@ -63,6 +64,18 @@ var actions = map[string]actionFunc{
 	"ListMetrics":         (*Handler).listMetrics,
 	"GetMetricData":       (*Handler).getMetricData,
 	"GetMetricStatistics": (*Handler).getMetricStatistics,
+
+	"PutMetricAlarm":          (*Handler).putMetricAlarm,
+	"DescribeAlarms":          (*Handler).describeAlarms,
+	"DescribeAlarmsForMetric": (*Handler).describeAlarmsForMetric,
+	"DeleteAlarms":            (*Handler).deleteAlarms,
+	"SetAlarmState":           (*Handler).setAlarmState,
+	"EnableAlarmActions":      (*Handler).enableAlarmActions,
+	"DisableAlarmActions":     (*Handler).disableAlarmActions,
+	"DescribeAlarmHistory":    (*Handler).describeAlarmHistory,
+	"TagResource":             (*Handler).tagResource,
+	"UntagResource":           (*Handler).untagResource,
+	"ListTagsForResource":     (*Handler).listTagsForResource,
 }
 
 // Actions returns the names of the implemented actions.

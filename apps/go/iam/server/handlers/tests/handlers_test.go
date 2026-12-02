@@ -115,3 +115,54 @@ func TestPolicyDocumentsAreURLEncoded(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "<Code>MalformedPolicyDocument</Code>")
 }
+
+func TestInstanceProfilesXML(t *testing.T) {
+	engine, h := newHandler(t)
+	trust := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	rec := call(t, engine, h, "", iamParams("CreateRole", "RoleName", "web", "AssumeRolePolicyDocument", trust))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec = call(t, engine, h, "", iamParams("CreateInstanceProfile", "InstanceProfileName", "web-profile", "Path", "/app/",
+		"Tags.member.1.Key", "env", "Tags.member.1.Value", "dev"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, `<CreateInstanceProfileResponse xmlns="https://iam.amazonaws.com/doc/2010-05-08/">`)
+	assert.Contains(t, body, "<Arn>arn:aws:iam::"+account+":instance-profile/app/web-profile</Arn>")
+	assert.Regexp(t, `<InstanceProfileId>AIPA[A-Z2-7]{17}</InstanceProfileId>`, body)
+	assert.Contains(t, body, "<Roles></Roles>")
+
+	rec = call(t, engine, h, "", iamParams("AddRoleToInstanceProfile", "InstanceProfileName", "web-profile", "RoleName", "web"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = call(t, engine, h, "", iamParams("ListInstanceProfilesForRole", "RoleName", "web"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body = rec.Body.String()
+	assert.Contains(t, body, "<InstanceProfiles><member>")
+	assert.Contains(t, body, "<Roles><member><Path>/</Path><RoleName>web</RoleName>")
+	assert.Contains(t, body, "<IsTruncated>false</IsTruncated>")
+
+	rec = call(t, engine, h, "", iamParams("DeleteRole", "RoleName", "web"))
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "<Code>DeleteConflict</Code>")
+	rec = call(t, engine, h, "", iamParams("ListInstanceProfileTags", "InstanceProfileName", "web-profile"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "<Key>env</Key>")
+	rec = call(t, engine, h, "", iamParams("GetInstanceProfile", "InstanceProfileName", "missing"))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), "<Code>NoSuchEntity</Code>")
+}
+
+func TestInstanceProfileActionsAreAuthorized(t *testing.T) {
+	engine, h := newHandler(t)
+	_, err := engine.CreateUser(iam.CreateUserInput{UserName: "bob"})
+	require.NoError(t, err)
+	key, err := engine.CreateAccessKey("bob")
+	require.NoError(t, err)
+	require.NoError(t, engine.PutInlinePolicy(iam.KindUser, "bob", "profiles",
+		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iam:CreateInstanceProfile","Resource":"arn:aws:iam::`+account+`:instance-profile/allowed"}]}`))
+
+	rec := call(t, engine, h, key.AccessKeyID, iamParams("CreateInstanceProfile", "InstanceProfileName", "allowed"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = call(t, engine, h, key.AccessKeyID, iamParams("CreateInstanceProfile", "InstanceProfileName", "denied"))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "iam:CreateInstanceProfile")
+}

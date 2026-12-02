@@ -74,7 +74,7 @@ sqs:
 
 | Field | Description | Default |
 |-------|-------------|--------|
-| `nodeAddress` | Host:port used in queue URLs | — |
+| `nodeAddress` | Host:port used in queue URLs (`http://` unless `server.tls.enabled`); a full `https://host[:port]` URL is used as is. Terraform `hashicorp/aws` v6 only imports `aws_sqs_queue` from URLs of the form `https://sqs.<region>.<domain>/<account>/<name>`, so set e.g. `https://sqs.us-east-1.openaws.example.com` behind a TLS proxy to import queues | — |
 | `accountId` | AWS account ID used in queue URLs and ARNs | — |
 | `region` | AWS region used in queue ARNs | — |
 | `storageType` | Storage backend: `memory`, `sqlite`, or `badger` | `memory` |

@@ -171,3 +171,24 @@ func accessKeyXML(k *iam.AccessKey, withSecret bool) xmlAccessKey {
 	}
 	return x
 }
+
+type xmlInstanceProfile struct {
+	Path                string    `xml:"Path"`
+	InstanceProfileName string    `xml:"InstanceProfileName"`
+	InstanceProfileID   string    `xml:"InstanceProfileId"`
+	Arn                 string    `xml:"Arn"`
+	CreateDate          string    `xml:"CreateDate"`
+	Roles               []xmlRole `xml:"Roles>member"`
+	Tags                *[]xmlTag `xml:"Tags>member,omitempty"`
+}
+
+func instanceProfileXML(p *iam.InstanceProfile) xmlInstanceProfile {
+	roles := make([]xmlRole, len(p.Roles))
+	for i, r := range p.Roles {
+		roles[i] = roleXML(r, false)
+	}
+	return xmlInstanceProfile{
+		Path: p.Path, InstanceProfileName: p.InstanceProfileName, InstanceProfileID: p.InstanceProfileID, Arn: p.Arn,
+		CreateDate: isoTime(p.CreateDate), Roles: roles, Tags: tagsXML(p.Tags),
+	}
+}

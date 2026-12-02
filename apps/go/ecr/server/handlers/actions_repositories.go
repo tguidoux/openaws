@@ -198,13 +198,12 @@ func repositoryView(repo *ecr.Repository, scanOnPush bool) map[string]any {
 		"createdAt":          ecr.NewTime(repo.CreatedAt),
 		"imageTagMutability": repo.ImageTagMutability,
 	}
-	if scanOnPush {
-		view["imageScanningConfiguration"] = map[string]any{"scanOnPush": true}
-	}
+	// AWS always returns both configurations; Terraform reads them to detect drift.
+	view["imageScanningConfiguration"] = map[string]any{"scanOnPush": scanOnPush}
+	encryption := map[string]any{"encryptionType": "AES256"}
 	if repo.EncryptionType != "" && repo.EncryptionType != "AES256" {
-		view["encryptionConfiguration"] = map[string]any{
-			"encryptionType": repo.EncryptionType, "kmsKey": repo.EncryptionKMSKey,
-		}
+		encryption = map[string]any{"encryptionType": repo.EncryptionType, "kmsKey": repo.EncryptionKMSKey}
 	}
+	view["encryptionConfiguration"] = encryption
 	return view
 }

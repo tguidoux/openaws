@@ -354,11 +354,15 @@ func (r *JSONRequest) parseSystemAttrsFromMap(m map[string]any) map[string]types
 }
 
 // GetTags extracts tags from the JSON body.
-// In JSON Protocol: {"Tags": {"Environment": "dev", "Team": "backend"}}
+// In JSON Protocol: {"Tags": {"Environment": "dev", "Team": "backend"}} (TagQueue);
+// CreateQueue names the member "tags".
 func (r *JSONRequest) GetTags() map[string]string {
 	tags := make(map[string]string)
 
 	raw, ok := r.Body["Tags"]
+	if !ok {
+		raw, ok = r.Body["tags"]
+	}
 	if !ok {
 		return tags
 	}

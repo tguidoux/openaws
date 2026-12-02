@@ -5,6 +5,7 @@ openaws_go_library(
     srcs = [
         "body.go",
         "buckets.go",
+        "control.go",
         "encoding.go",
         "handlers.go",
         "metrics.go",

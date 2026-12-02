@@ -17,13 +17,15 @@ documents in responses are URL-encoded, as on AWS. The AWS CLI and SDKs work unc
 ## IAM actions
 
 Every IAM action is authorized as `iam:<Action>` on the entity ARN it targets
-(`arn:aws:iam::<account>:user/<path><name>`, `group/...`, `role/...`, `policy/...`) or `*` for listings.
+(`arn:aws:iam::<account>:user/<path><name>`, `group/...`, `role/...`, `policy/...`, `instance-profile/...`) or `*`
+for listings (`ListInstanceProfilesForRole` is authorized on the role ARN).
 
 | Area | Actions |
 |------|---------|
 | Users | `CreateUser`, `GetUser`, `UpdateUser`, `DeleteUser`, `ListUsers`, `TagUser`, `UntagUser`, `ListUserTags`, `PutUserPermissionsBoundary`, `DeleteUserPermissionsBoundary` |
 | Groups | `CreateGroup`, `GetGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroups`, `ListGroupsForUser`, `AddUserToGroup`, `RemoveUserFromGroup` |
 | Roles | `CreateRole`, `GetRole`, `UpdateRole`, `UpdateRoleDescription`, `UpdateAssumeRolePolicy`, `DeleteRole`, `ListRoles`, `TagRole`, `UntagRole`, `ListRoleTags`, `PutRolePermissionsBoundary`, `DeleteRolePermissionsBoundary` |
+| Instance profiles | `CreateInstanceProfile`, `GetInstanceProfile`, `DeleteInstanceProfile`, `ListInstanceProfiles`, `ListInstanceProfilesForRole`, `AddRoleToInstanceProfile`, `RemoveRoleFromInstanceProfile`, `TagInstanceProfile`, `UntagInstanceProfile`, `ListInstanceProfileTags` |
 | Access keys | `CreateAccessKey`, `UpdateAccessKey`, `DeleteAccessKey`, `ListAccessKeys`, `GetAccessKeyLastUsed` |
 | Managed policies | `CreatePolicy`, `GetPolicy`, `DeletePolicy`, `ListPolicies`, `CreatePolicyVersion`, `GetPolicyVersion`, `DeletePolicyVersion`, `ListPolicyVersions`, `SetDefaultPolicyVersion`, `TagPolicy`, `UntagPolicy`, `ListPolicyTags`, `ListEntitiesForPolicy` |
 | Attachments | `AttachUserPolicy`, `DetachUserPolicy`, `ListAttachedUserPolicies`, `AttachGroupPolicy`, `DetachGroupPolicy`, `ListAttachedGroupPolicies`, `AttachRolePolicy`, `DetachRolePolicy`, `ListAttachedRolePolicies` |
@@ -34,9 +36,18 @@ Every IAM action is authorized as `iam:<Action>` on the entity ARN it targets
 
 Limits follow AWS quotas: 2 access keys per user, 5 versions per managed policy, 20 attached managed
 policies per entity, 10 groups per user, 50 tags per entity, policy documents up to 10 240 characters,
-session policies up to 2 048 characters. Error codes: `NoSuchEntity`, `EntityAlreadyExists`,
+session policies up to 2 048 characters, 1 role per instance profile. Error codes: `NoSuchEntity`, `EntityAlreadyExists`,
 `DeleteConflict`, `LimitExceeded`, `MalformedPolicyDocument`, `ValidationError`, `InvalidInput`,
 `AccessDenied`.
+
+### Instance profiles
+
+Instance profile ARNs are `arn:aws:iam::<account>:instance-profile/<path><name>` and their IDs start with `AIPA`.
+`InstanceProfile` results carry `Path`, `InstanceProfileName`, `InstanceProfileId`, `Arn`, `CreateDate`, `Tags` and
+`Roles` (full role shapes). As on AWS, a profile holds at most one role (`LimitExceeded`), `DeleteInstanceProfile`
+fails with `DeleteConflict` while it still has a role, and `DeleteRole` fails with `DeleteConflict` while the role
+is in an instance profile (remove it with `RemoveRoleFromInstanceProfile` first, as Terraform's `aws_iam_role` does
+through `ListInstanceProfilesForRole`). Terraform `aws_iam_role` and `aws_iam_instance_profile` work unchanged.
 
 ### OpenID Connect providers
 
@@ -114,7 +125,7 @@ With `openaws.iam.url` set, each service authorizes requests as `<prefix>:<Actio
 |---------|--------|----------------------------|
 | SQS | `sqs` | `arn:aws:sqs:<region>:<account>:<queue>`; the **queue policy** (`Policy` attribute) is the resource-based policy; queue tags (`aws:ResourceTag/*`); `aws:RequestTag/*` on `CreateQueue` / `TagQueue`. Batch actions are authorized as `SendMessage`, `DeleteMessage`, `ChangeMessageVisibility`. `ListQueues` is on `*`. |
 | SSM | `ssm` | `parameter/<name>`, `document/<name>`, `managed-instance/<id>`, `command/<id>`, `session/<id>` (`arn:aws:ssm:<region>:<account>:...`); `GetParameters`/`DeleteParameters` check each name; `SendCommand` checks the document and each instance; resource tags. |
-| CloudWatch | `cloudwatch` | `*` (no resource-level permissions, like AWS); `cloudwatch:namespace` for actions with a `Namespace`. Intakes (Datadog, OTLP, remote_write) and the Prometheus API require `cloudwatch:PutMetricData`. |
+| CloudWatch | `cloudwatch` | Alarm actions (`PutMetricAlarm`, `DescribeAlarms` with `AlarmNames`, `DeleteAlarms`, tagging, ...) on `arn:aws:cloudwatch:<region>:<account>:alarm:<name>`; metric actions on `*` (no resource-level permissions, like AWS); `cloudwatch:namespace` for actions with a `Namespace`. Intakes (Datadog, OTLP, remote_write) and the Prometheus API require `cloudwatch:PutMetricData`. |
 | OpenTickets | `tickets` | `arn:aws:tickets:<region>:<account>:<type>/<id>` for the most specific resource the request names (`issue`, `project`, `cycle`, `webhook`, `label`, `member`, `team`, `workspace`) or `ResourceArn`; resource tags; `aws:RequestTag/*`. |
 | OpenFlags | `appconfig` | AppConfig ARNs: `application/<id>`, `.../environment/<id>`, `.../configurationprofile/<id>`, `.../hostedconfigurationversion/<n>`, `deploymentstrategy/<id>`, `.../deployment/<n>`, and `application/<a>/environment/<e>/configuration/<p>` for `StartConfigurationSession`, `GetLatestConfiguration` and `GetConfiguration`. Extension operations are `appconfig:<Operation>` (`PutFlag`, `Publish`, `Evaluate`, `CreateSDKKey`, ...). SDK-key endpoints are not SigV4 and not affected. |
 | OpenECR | `ecr` | `arn:aws:ecr:<region>:<account>:repository/<name>`; the **repository policy** (`SetRepositoryPolicy`) is the resource-based policy; repository tags (`aws:ResourceTag/*`); `aws:RequestTag/*` on `CreateRepository` / `TagResource`. Registry-level actions (`DescribeRegistry`, `PutRegistryPolicy`, ...) are on `*`. The `/v2/` registry endpoint is authenticated by the ECR authorization token and authorized per-request as `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`, `ecr:BatchCheckLayerAvailability`, `ecr:InitiateLayerUpload`/`UploadLayerPart`/`CompleteLayerUpload`, `ecr:PutImage` on the repository ARN. |
