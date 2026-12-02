@@ -5,6 +5,7 @@ openaws_go_library(
     srcs = [
         "actions.go",
         "handlers.go",
+        "members.go",
         "metrics.go",
         "protocol.go",
     ],

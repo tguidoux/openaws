@@ -64,6 +64,44 @@ func (r *deploymentRecord) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// putDeployment stores a deployment and keeps the index of active (Ready or
+// InProgress) deployments that Tick iterates, so the ticker's cost follows
+// the active work rather than the whole deployment history.
+func putDeployment(tx kv.Tx, rec *deploymentRecord) error {
+	if err := kv.PutJSON(tx, bucketDeployments, rec.DeploymentId, rec); err != nil {
+		return err
+	}
+	if rec.Status == DeploymentReady || rec.Status == DeploymentInProgress {
+		return tx.Put(bucketActive, rec.DeploymentId, []byte{1})
+	}
+	return tx.Delete(bucketActive, rec.DeploymentId)
+}
+
+// activeDeployments loads the indexed active deployments, dropping index
+// entries whose deployment is gone or finished.
+func activeDeployments(tx kv.Tx) ([]deploymentRecord, error) {
+	entries, err := tx.List(bucketActive, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []deploymentRecord
+	for _, entry := range entries {
+		var rec deploymentRecord
+		err := kv.GetJSON(tx, bucketDeployments, entry.Key, &rec)
+		if err == kv.ErrNotFound || (err == nil && rec.Status != DeploymentReady && rec.Status != DeploymentInProgress) {
+			if err := tx.Delete(bucketActive, entry.Key); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, nil
+}
+
 // HookExecutionID is the lifecycleEventHookExecutionId of an instance's
 // lifecycle event: "<instanceId>/<lifecycleEventName>".
 func HookExecutionID(instanceID, eventName string) string {
@@ -123,7 +161,7 @@ func (e *Engine) CreateDeployment(in DeploymentInput) (*Deployment, error) {
 			return err
 		}
 		out = &rec.Deployment
-		return kv.PutJSON(tx, bucketDeployments, rec.DeploymentId, rec)
+		return putDeployment(tx, rec)
 	})
 	if err != nil {
 		return nil, err
@@ -232,7 +270,7 @@ func (e *Engine) ContinueDeployment(deploymentID, waitType string) (*Deployment,
 		rec.ReadyUntil = nil
 		e.startBatches(tx, &rec, cfg, now)
 		out = &rec.Deployment
-		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
+		return putDeployment(tx, &rec)
 	})
 	if err != nil {
 		return nil, err
@@ -452,7 +490,7 @@ func (e *Engine) PutLifecycleEvent(deploymentID, instanceID, eventName, status, 
 		} else if rec.ExternalHooks {
 			e.advanceDeployment(tx, &rec, now)
 		}
-		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
+		return putDeployment(tx, &rec)
 	})
 	if err != nil {
 		return nil, err
@@ -535,7 +573,7 @@ func (e *Engine) rollback(tx kv.Tx, rec *deploymentRecord, now time.Time) {
 	}, CreatorRollback, now)
 	if err == nil {
 		rb.RollbackInfo = &RollbackInfo{RollbackTriggeringDeploymentId: d.DeploymentId}
-		err = kv.PutJSON(tx, bucketDeployments, rb.DeploymentId, rb)
+		err = putDeployment(tx, rb)
 	}
 	if err != nil {
 		info.RollbackMessage = "Rollback failed: " + err.Error()
@@ -595,7 +633,7 @@ func (e *Engine) StopDeployment(deploymentID string) (*Deployment, error) {
 			e.rollback(tx, &rec, e.now())
 		}
 		out = &rec.Deployment
-		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
+		return putDeployment(tx, &rec)
 	})
 	if err != nil {
 		return nil, err
@@ -642,7 +680,7 @@ func (e *Engine) BatchDeployInstance(deploymentID, instanceID string) error {
 		}
 		now := e.now()
 		e.startBatches(tx, &rec, cfg, now)
-		return kv.PutJSON(tx, bucketDeployments, deploymentID, rec)
+		return putDeployment(tx, &rec)
 	})
 }
 
@@ -655,7 +693,7 @@ func (e *Engine) Tick() error {
 	e.deployMu.Lock()
 	defer e.deployMu.Unlock()
 	return e.store.Update(func(tx kv.Tx) error {
-		records, err := kv.ListJSON[deploymentRecord](tx, bucketDeployments, "")
+		records, err := activeDeployments(tx)
 		if err != nil {
 			return err
 		}
@@ -676,7 +714,7 @@ func (e *Engine) Tick() error {
 				}
 			}
 			if changed {
-				if err := kv.PutJSON(tx, bucketDeployments, rec.DeploymentId, rec); err != nil {
+				if err := putDeployment(tx, &rec); err != nil {
 					return err
 				}
 			}

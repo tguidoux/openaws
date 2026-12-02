@@ -576,3 +576,32 @@ func TestHookExecutionIDWithSlashInInstanceID(t *testing.T) {
 	_, err = e.PutLifecycleEventHookExecution(d.DeploymentId, "a/b/ApplicationStop", codedeploy.EventSucceeded, "")
 	assert.Equal(t, codedeploy.CodeInstanceNotFound, codedeploy.AsError(err).Code, "split on the last slash")
 }
+
+// TestTickResumesAfterRestart checks the active-deployment index is rebuilt
+// from storage, so in-progress deployments keep advancing after a restart.
+func TestTickResumesAfterRestart(t *testing.T) {
+	store := memory.New()
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	opts := codedeploy.Options{Region: "us-east-1", AccountID: "123456789012", Now: func() time.Time { return now }}
+	e, err := codedeploy.New(store, opts)
+	require.NoError(t, err)
+	_, err = e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{ApplicationName: "shop", DeploymentGroupName: "prod"})
+	require.NoError(t, err)
+	d, err := e.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: "v1"}},
+	})
+	require.NoError(t, err)
+
+	restarted, err := codedeploy.New(store, opts)
+	require.NoError(t, err)
+	for range 7 {
+		now = now.Add(time.Second)
+		require.NoError(t, restarted.Tick())
+	}
+	got, err := restarted.GetDeployment(d.DeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentSucceeded, got.Status)
+}

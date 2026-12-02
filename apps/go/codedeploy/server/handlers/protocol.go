@@ -45,7 +45,15 @@ func DetectRequest(r *http.Request) (Protocol, string) {
 }
 
 var cborDecMode = func() cbor.DecMode {
-	m, err := cbor.DecOptions{DefaultMapType: reflect.TypeOf(map[string]any(nil))}.DecMode()
+	m, err := cbor.DecOptions{
+		DefaultMapType: reflect.TypeOf(map[string]any(nil)),
+		// Duplicate keys could name one resource for authorization and
+		// another for the action.
+		DupMapKey:        cbor.DupMapKeyEnforcedAPF,
+		MaxNestedLevels:  16,
+		MaxArrayElements: 4096,
+		MaxMapPairs:      4096,
+	}.DecMode()
 	if err != nil {
 		panic(err)
 	}

@@ -12,6 +12,9 @@ func decode(body json.RawMessage, out any) *APIError {
 	if len(body) == 0 {
 		return nil
 	}
+	if err := CheckMembers(body); err != nil {
+		return &APIError{Code: "InvalidActionException", Message: "Invalid request body: " + err.Error(), Status: 400}
+	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return &APIError{Code: "InvalidActionException", Message: "Invalid request body", Status: 400}
 	}
