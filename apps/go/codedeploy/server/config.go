@@ -68,7 +68,8 @@ type CodedeployConfig struct {
 	// signing tokens or other derived secrets as the service grows.
 	ServerSecret string `yaml:"serverSecret"`
 	// DeploymentTickSeconds is how often in-progress deployments advance
-	// (lifecycle events and batches). Defaults to 5.
+	// (lifecycle events and batches) and hook/approval timeouts are checked.
+	// Defaults to 5.
 	DeploymentTickSeconds int `yaml:"deploymentTickSeconds"`
 }
 

@@ -11,5 +11,8 @@ openaws_go_library(
     ],
     importpath = "github.com/tguidoux/openaws/pkgs/v1/codedeploy",
     visibility = ["//visibility:public"],
-    deps = ["//pkgs/v1/common/kv:go_default_library"],
+    deps = [
+        "//pkgs/v1/common/kv:go_default_library",
+        "@com_github_fxamacker_cbor_v2//:go_default_library",
+    ],
 )

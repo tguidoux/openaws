@@ -17,7 +17,7 @@ codedeploy:
   # variable by the Helm chart. Never commit real secrets to source control.
   serverSecret: "dev-only-not-for-production"
   # How often in-progress deployments advance (lifecycle events and
-  # batches), in seconds.
+  # batches) and hook/approval timeouts are checked, in seconds.
   deploymentTickSeconds: 5
 
 log:

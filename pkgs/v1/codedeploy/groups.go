@@ -23,7 +23,13 @@ type GroupInput struct {
 	AutoScalingGroups    []AutoScalingGroup
 	AlarmConfiguration   *AlarmConfiguration
 	TriggerConfiguration *TriggerConfig
-	Tags                 map[string]string
+	// AutoRollbackConfiguration is the default rollback behavior of the
+	// group's deployments.
+	AutoRollbackConfiguration *AutoRollbackConfiguration
+	// BlueGreenDeploymentConfiguration.DeploymentReadyOption gates deployments
+	// behind ContinueDeployment (approval).
+	BlueGreenDeploymentConfiguration *BlueGreenDeploymentConfiguration
+	Tags                             Tags
 }
 
 // CreateDeploymentGroup creates a deployment group in an application.
@@ -46,7 +52,12 @@ func (e *Engine) CreateDeploymentGroup(in GroupInput) (*DeploymentGroup, error) 
 		AutoScalingGroups:    in.AutoScalingGroups,
 		AlarmConfiguration:   in.AlarmConfiguration,
 		TriggerConfiguration: in.TriggerConfiguration,
-		Tags:                 in.Tags,
+
+		AutoRollbackConfiguration:        in.AutoRollbackConfiguration,
+		BlueGreenDeploymentConfiguration: in.BlueGreenDeploymentConfiguration,
+	}
+	if err := validateReadyOption(in.BlueGreenDeploymentConfiguration); err != nil {
+		return nil, err
 	}
 	err := e.store.Update(func(tx kv.Tx) error {
 		if _, err := e.resolveApplication(tx, in.ApplicationName); err != nil {
@@ -57,6 +68,11 @@ func (e *Engine) CreateDeploymentGroup(in GroupInput) (*DeploymentGroup, error) 
 		}
 		if err := e.configExists(tx, in.DeploymentConfigName); err != nil {
 			return err
+		}
+		if len(in.Tags) > 0 {
+			if err := e.putTags(tx, e.GroupArn(in.ApplicationName, in.DeploymentGroupName), in.Tags); err != nil {
+				return err
+			}
 		}
 		return kv.PutJSON(tx, bucketGroups, group.DeploymentGroupId, group)
 	})
@@ -113,6 +129,15 @@ func (e *Engine) UpdateDeploymentGroup(appName, groupName string, in *GroupInput
 			}
 			if in.TriggerConfiguration != nil {
 				g.TriggerConfiguration = in.TriggerConfiguration
+			}
+			if in.AutoRollbackConfiguration != nil {
+				g.AutoRollbackConfiguration = in.AutoRollbackConfiguration
+			}
+			if in.BlueGreenDeploymentConfiguration != nil {
+				if err := validateReadyOption(in.BlueGreenDeploymentConfiguration); err != nil {
+					return err
+				}
+				g.BlueGreenDeploymentConfiguration = in.BlueGreenDeploymentConfiguration
 			}
 		}
 		group = g
@@ -175,6 +200,23 @@ func (e *Engine) ListDeploymentGroups(appName string) ([]DeploymentGroup, error)
 		return strings.ToLower(groups[i].DeploymentGroupName) < strings.ToLower(groups[j].DeploymentGroupName)
 	})
 	return groups, nil
+}
+
+// validateReadyOption checks a deployment group's deploymentReadyOption.
+func validateReadyOption(bg *BlueGreenDeploymentConfiguration) error {
+	if bg == nil || bg.DeploymentReadyOption == nil {
+		return nil
+	}
+	o := bg.DeploymentReadyOption
+	switch o.ActionOnTimeout {
+	case ReadyActionContinue, ReadyActionStop:
+	default:
+		return badRequest("Invalid deploymentReadyOption.actionOnTimeout %q", o.ActionOnTimeout)
+	}
+	if o.WaitTimeInMinutes < 0 || o.WaitTimeInMinutes > maxReadyWaitMinutes {
+		return badRequest("deploymentReadyOption.waitTimeInMinutes must be between 0 and %d", maxReadyWaitMinutes)
+	}
+	return nil
 }
 
 // resolveGroup finds a deployment group by application and group name.
@@ -525,8 +567,8 @@ func (e *Engine) resourceExists(r kv.Reader, arn string) error {
 	}
 	rest := strings.TrimPrefix(arn, prefix)
 	if ref, ok := strings.CutPrefix(rest, "application:"); ok {
-		if group, ok := strings.CutPrefix(ref, "deploymentgroup:"); ok {
-			if _, err := e.resolveGroup(r, ref[:len(ref)-len(group)-len(":deploymentgroup:")], group); err != nil {
+		if app, group, ok := strings.Cut(ref, ":deploymentgroup:"); ok {
+			if _, err := e.resolveGroup(r, app, group); err != nil {
 				return err
 			}
 			return nil

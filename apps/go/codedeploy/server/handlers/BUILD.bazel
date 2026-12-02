@@ -5,7 +5,9 @@ openaws_go_library(
     srcs = [
         "actions.go",
         "handlers.go",
+        "members.go",
         "metrics.go",
+        "protocol.go",
     ],
     importpath = "github.com/tguidoux/openaws/apps/go/codedeploy/server/handlers",
     visibility = ["//visibility:public"],
@@ -13,6 +15,7 @@ openaws_go_library(
         "//pkgs/v1/codedeploy:go_default_library",
         "//pkgs/v1/common/id:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "@com_github_fxamacker_cbor_v2//:go_default_library",
         "@com_github_prometheus_client_golang//prometheus:go_default_library",
     ],
 )

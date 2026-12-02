@@ -16,8 +16,9 @@ Ready-to-use examples for running OpenCodeDeploy in various environments.
 
 ## Calling the API
 
-OpenCodeDeploy speaks AWS JSON 1.1 signed with SigV4 (signing name `codedeploy`,
-`X-Amz-Target: OpenCodeDeploy.<Action>`). [commands/quick-start.sh](commands/quick-start.sh) sends a signed
+OpenCodeDeploy speaks AWS JSON 1.1 (`X-Amz-Target: OpenCodeDeploy.<Action>` or
+`CodeDeploy_20141006.<Action>`) and Smithy RPCv2 CBOR, signed with SigV4 (signing name
+`codedeploy`), so the AWS CLI and SDKs work with `AWS_ENDPOINT_URL`. [commands/quick-start.sh](commands/quick-start.sh) sends a signed
 request with `curl --aws-sigv4`, using the credential seeded by the local `config.yaml`:
 
 ```bash
@@ -25,5 +26,8 @@ examples/codedeploy/commands/quick-start.sh
 ```
 
 The quick start creates an application, a deployment group and a deployment of an inline AppSpec
-revision, then lists the deployments (the server ticker advances them every 5 seconds). See
+revision, then lists the deployments (the server ticker advances them every 5 seconds). To drive
+deployments from CI or a script instead (external lifecycle hooks, an approval gate with
+`ContinueDeployment`, automatic rollback), see "External hooks, approval and rollback" in
+[docs/codedeploy/README.md](../../docs/codedeploy/README.md). See
 [docs/codedeploy/README.md](../../docs/codedeploy/README.md) for the full API.

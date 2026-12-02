@@ -27,9 +27,11 @@ const (
 	bucketConfigs     = "codedeploy.configs"
 	bucketRevisions   = "codedeploy.revisions"
 	bucketDeployments = "codedeploy.deployments"
-	bucketInstances   = "codedeploy.instances"
-	bucketTags        = "codedeploy.tags"
-	bucketCounters    = "codedeploy.counters"
+	// bucketActive indexes the Ready / InProgress deployment IDs (Tick).
+	bucketActive    = "codedeploy.deployments.active"
+	bucketInstances = "codedeploy.instances"
+	bucketTags      = "codedeploy.tags"
+	bucketCounters  = "codedeploy.counters"
 )
 
 // Default deployment configuration names (the CodeDeploy built-ins).
@@ -71,7 +73,29 @@ func New(store kv.Store, opts Options) (*Engine, error) {
 	if err := e.installPredefinedConfigs(); err != nil {
 		return nil, err
 	}
+	if err := e.indexActiveDeployments(); err != nil {
+		return nil, err
+	}
 	return e, nil
+}
+
+// indexActiveDeployments (re)builds the active deployment index at startup,
+// which also indexes deployments stored before the index existed.
+func (e *Engine) indexActiveDeployments() error {
+	return e.store.Update(func(tx kv.Tx) error {
+		records, err := kv.ListJSON[deploymentRecord](tx, bucketDeployments, "")
+		if err != nil {
+			return err
+		}
+		for _, rec := range records {
+			if rec.Status == DeploymentReady || rec.Status == DeploymentInProgress {
+				if err := tx.Put(bucketActive, rec.DeploymentId, []byte{1}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // Store returns the underlying kv store.
@@ -132,7 +156,7 @@ func IsPredefinedConfig(name string) bool {
 type ApplicationInput struct {
 	ApplicationName string
 	Description     *string
-	Tags            map[string]string
+	Tags            Tags
 }
 
 // CreateApplication creates an application.

@@ -19,6 +19,15 @@ const (
 	CodeNameTaken          = "NameConflictException"
 	CodeInvalidName        = "InvalidNameException"
 	CodeInternal           = "InternalErrorException"
+	// CodeNotReady is returned by ContinueDeployment for a deployment that
+	// is not waiting in Ready.
+	CodeNotReady = "DeploymentIsNotInReadyStateException"
+	// CodeAlreadyCompleted is returned when reporting a lifecycle event of a
+	// deployment that is no longer in progress.
+	CodeAlreadyCompleted = "DeploymentAlreadyCompletedException"
+	// CodeInvalidHookExecutionID is returned for a malformed
+	// lifecycleEventHookExecutionId.
+	CodeInvalidHookExecutionID = "InvalidLifecycleEventHookExecutionIdException"
 )
 
 // Error is a domain error carrying a CodeDeploy error code.

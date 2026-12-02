@@ -16,7 +16,8 @@ lifecycle event logs, on the shared openaws storage backends.
 bazel run //apps/go/codedeploy/server:codedeploy-server
 ```
 
-- API: `http://localhost:9390` (AWS JSON 1.1, `X-Amz-Target: OpenCodeDeploy.<Action>`)
+- API: `http://localhost:9390` (AWS JSON 1.1 with `X-Amz-Target: OpenCodeDeploy.<Action>` or
+  `CodeDeploy_20141006.<Action>`, and Smithy RPCv2 CBOR: the AWS SDKs and CLI work with an endpoint override)
 - Web UI: `http://localhost:9391` (applications, deployment groups, deployments with lifecycle events)
 - Metrics: `http://localhost:9392/metrics`
 - Health: `http://localhost:8001/health` (non-local environments)
@@ -46,8 +47,25 @@ selected instance the in-place lifecycle event list — `ApplicationStop`, `Down
 ticker (`codedeploy.deploymentTickSeconds`, default 5s) advances events and instance batches,
 respecting the deployment configuration's minimum healthy hosts (`CodeDeployDefault.AllAtOnce`,
 `HalfAtATime`, `OneAtATime`, ...). A failed lifecycle event (reported through
-`PutLifecycleEventHookExecutionStatus` or simulated by the ticker) fails the instance and the
-deployment; `StopDeployment` stops an in-progress deployment.
+`PutLifecycleEventHookExecutionStatus`, or simulated by the ticker for groups without external hooks) fails the instance and the
+deployment; `StopDeployment` stops an in-progress or `Ready` deployment.
+
+### External hooks, approval and rollback (CI-driven deployments)
+
+OpenCodeDeploy has no CodeDeploy agent, but a deployment group can hand its lifecycle events to an
+external driver (a CI job, a script) and gate deployments behind an approval:
+
+| Group setting | Effect |
+|---------------|--------|
+| Tag `openaws:lifecycle=external` | Events are not simulated: each one stays `InProgress` until `PutLifecycleEventHookExecutionStatus` reports it (`lifecycleEventHookExecutionId` = `<targetId>/<lifecycleEventName>`). |
+| Tag `openaws:hook-timeout-seconds=<n>` | An external event running longer than `n` seconds (default 3600) fails the deployment. |
+| `blueGreenDeploymentConfiguration.deploymentReadyOption = {actionOnTimeout: STOP_DEPLOYMENT, waitTimeInMinutes: n}` | New deployments wait in `Ready` until `ContinueDeployment` (UI: **Approve**); `StopDeployment` (UI: **Reject**) stops them; they stop after `n` minutes (0: no limit). |
+| `autoRollbackConfiguration = {enabled: true, events: [DEPLOYMENT_FAILURE]}` | A failed deployment starts a rollback deployment of the last successful revision (`rollbackInfo` links both; rollbacks skip the approval gate and never roll back themselves). |
+
+A driver loop: `CreateDeployment` → poll `GetDeployment` until `InProgress` (approved) →
+`ListDeploymentTargets` → `GetDeploymentTarget` → run the `InProgress` event's work → report it → repeat until the deployment
+is `Succeeded` or `Failed` (then follow `rollbackInfo.rollbackDeploymentId`, whose events the driver
+runs the same way).
 
 ## Deploy
 

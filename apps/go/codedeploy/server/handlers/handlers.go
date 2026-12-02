@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/tguidoux/openaws/pkgs/v1/codedeploy"
 	"github.com/tguidoux/openaws/pkgs/v1/common/id"
@@ -19,9 +20,14 @@ const (
 	TargetHeader = "X-Amz-Target"
 	// JSONContentType is the AWS JSON 1.1 content type.
 	JSONContentType = "application/x-amz-json-1.1"
-	// TargetPrefix is the prefix of every X-Amz-Target value.
+	// TargetPrefix is the OpenCodeDeploy X-Amz-Target prefix.
 	TargetPrefix = "OpenCodeDeploy."
+	// AWSTargetPrefix is the X-Amz-Target prefix the AWS SDKs and CLI send.
+	AWSTargetPrefix = "CodeDeploy_20141006."
 )
+
+// targetPrefixes are the accepted X-Amz-Target prefixes.
+var targetPrefixes = []string{TargetPrefix, AWSTargetPrefix}
 
 // ErrorBody is the AWS JSON 1.1 error shape.
 type ErrorBody struct {
@@ -96,6 +102,7 @@ var actions = map[string]actionFunc{
 	"BatchGetDeployments":                  (*Handler).batchGetDeployments,
 	"GetDeploymentTarget":                  (*Handler).getDeploymentTarget,
 	"ListDeploymentTargets":                (*Handler).listDeploymentTargets,
+	"ContinueDeployment":                   (*Handler).continueDeployment,
 	"PutLifecycleEventHookExecutionStatus": (*Handler).putLifecycleEventHookExecutionStatus,
 
 	// Revisions
@@ -133,11 +140,23 @@ func (h *Handler) Handle(ctx context.Context, action string, body []byte) (*Resp
 }
 
 // ExtractAction extracts the action name from an X-Amz-Target value
-// (e.g. "OpenCodeDeploy.ListThings" -> "ListThings"). It returns "" when
-// the header is missing or not prefixed with the service target prefix.
+// ("OpenCodeDeploy.ListThings" or "CodeDeploy_20141006.ListThings" ->
+// "ListThings"). It returns "" when the header is missing or has no accepted
+// prefix.
 func ExtractAction(target string) string {
-	if len(target) <= len(TargetPrefix) || target[:len(TargetPrefix)] != TargetPrefix {
+	prefix := MatchedPrefix(target)
+	if prefix == "" || len(target) == len(prefix) {
 		return ""
 	}
-	return target[len(TargetPrefix):]
+	return target[len(prefix):]
+}
+
+// MatchedPrefix returns the accepted X-Amz-Target prefix of target, or "".
+func MatchedPrefix(target string) string {
+	for _, p := range targetPrefixes {
+		if strings.HasPrefix(target, p) {
+			return p
+		}
+	}
+	return ""
 }

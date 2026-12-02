@@ -15,32 +15,51 @@ import (
 // (ListApplications, CreateDeploymentConfig) are authorized on "*".
 func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 	return func(r *http.Request, body []byte) (*iamauth.Target, error) {
-		p := iamauth.ParseParams(r, body, handlers.TargetPrefix)
-		if p.Action == "" {
+		protocol, action := handlers.DetectRequest(r)
+		if action == "" {
 			return nil, nil
 		}
-		t := &iamauth.Target{Action: p.Action, Context: iamauth.RequestTags(p.StringMap("Tags"))}
-		app := p.String("ApplicationName")
-		group := p.String("DeploymentGroupName")
-		config := p.String("DeploymentConfigName")
-		deploymentID := p.String("DeploymentId")
-		arn := p.String("ResourceArn")
+		jsonBody, err := handlers.ToJSON(protocol, body)
+		if err != nil {
+			// Still authorize the action (on "*"); the handler then rejects
+			// the malformed body.
+			return &iamauth.Target{Action: action}, nil
+		}
+		// ParseParams reads the action from X-Amz-Target: give RPCv2
+		// requests one so both protocols map the same way. It is only used
+		// for the request tags (condition keys).
+		jr := r.Clone(r.Context())
+		jr.Header.Set(handlers.TargetHeader, handlers.TargetPrefix+action)
+		p := iamauth.ParseParams(jr, jsonBody, handlers.TargetPrefix)
+		tags := p.StringMap("Tags")
+		if len(tags) == 0 {
+			tags = p.StringMap("tags")
+		}
+		t := &iamauth.Target{Action: action, Context: iamauth.RequestTags(tags)}
 
+		// Resources come from the members decoded exactly like the handler
+		// does (case-insensitive, duplicates rejected), so the authorized
+		// resource is the one the action changes.
+		m, err := handlers.DecodeMembers(jsonBody)
+		if err != nil {
+			return t, nil // authorized on "*"; the handler rejects the body
+		}
 		var arns []string
 		switch {
-		case arn != "":
-			// TagResource / UntagResource / ListTagsForResource.
-			arns = append(arns, arn)
-		case deploymentID != "":
-			if d, err := engine.GetDeployment(deploymentID); err == nil {
+		case tagActions[action]:
+			if m.ResourceArn != "" {
+				arns = append(arns, m.ResourceArn)
+			}
+		case m.DeploymentId != "":
+			if d, err := engine.GetDeployment(m.DeploymentId); err == nil {
 				arns = append(arns, engine.GroupArn(d.ApplicationName, d.DeploymentGroupName))
 			}
-		case app != "" && group != "":
-			arns = append(arns, engine.GroupArn(app, group))
-		case app != "":
-			arns = append(arns, engine.ApplicationArn(app))
-		case config != "":
-			arns = append(arns, engine.ConfigArn(config))
+		case m.ApplicationName != "" && m.DeploymentGroupName != "":
+			arns = append(arns, engine.GroupArn(m.ApplicationName, m.DeploymentGroupName))
+		case m.ApplicationName != "":
+			arns = append(arns, engine.ApplicationArn(m.ApplicationName))
+		case m.DeploymentConfigName != "":
+			arns = append(arns, engine.ConfigArn(m.DeploymentConfigName))
 		}
 
 		for _, a := range arns {
@@ -53,3 +72,7 @@ func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 		return t, nil
 	}
 }
+
+// tagActions address their resource with ResourceArn; other actions ignore
+// that member, so it must not decide what they are authorized on.
+var tagActions = map[string]bool{"TagResource": true, "UntagResource": true, "ListTagsForResource": true}

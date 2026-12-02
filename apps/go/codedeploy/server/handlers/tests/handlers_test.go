@@ -58,6 +58,8 @@ func TestHandle_UnknownActionIsJSONWireCompatible(t *testing.T) {
 
 func TestExtractAction(t *testing.T) {
 	assert.Equal(t, "ListThings", handlers.ExtractAction(handlers.TargetPrefix+"ListThings"))
+	assert.Equal(t, "ListThings", handlers.ExtractAction(handlers.AWSTargetPrefix+"ListThings"))
+	assert.Equal(t, "", handlers.ExtractAction(handlers.AWSTargetPrefix))
 	assert.Equal(t, "", handlers.ExtractAction("SomethingElse.ListThings"))
 	assert.Equal(t, "", handlers.ExtractAction(""))
 	assert.Equal(t, "", handlers.ExtractAction(handlers.TargetPrefix))
@@ -72,7 +74,8 @@ func TestApplicationActions(t *testing.T) {
 
 	out, apiErr = call(t, h, "GetApplication", `{"applicationName":"shop"}`)
 	require.Nil(t, apiErr)
-	assert.Equal(t, "shop", out["applicationName"])
+	app, _ := out["application"].(map[string]any)
+	assert.Equal(t, "shop", app["applicationName"])
 
 	out, apiErr = call(t, h, "ListApplications", `{}`)
 	require.Nil(t, apiErr)
@@ -102,9 +105,7 @@ func TestDeploymentActions(t *testing.T) {
 	deploymentID, _ := out["deploymentId"].(string)
 	assert.NotEmpty(t, deploymentID)
 
-	out, apiErr = call(t, h, "GetDeployment", `{"deploymentId":"`+deploymentID+`"}`)
-	require.Nil(t, apiErr)
-	assert.Equal(t, "InProgress", out["status"])
+	assert.Equal(t, "InProgress", deploymentStatus(t, h, deploymentID))
 
 	out, apiErr = call(t, h, "ListDeployments", `{"applicationName":"shop","deploymentGroupName":"prod"}`)
 	require.Nil(t, apiErr)
@@ -121,9 +122,7 @@ func TestDeploymentActions(t *testing.T) {
 	_, apiErr = call(t, h, "StopDeployment", `{"deploymentId":"`+deploymentID+`"}`)
 	require.Nil(t, apiErr)
 
-	out, apiErr = call(t, h, "GetDeployment", `{"deploymentId":"`+deploymentID+`"}`)
-	require.Nil(t, apiErr)
-	assert.Equal(t, "Stopped", out["status"])
+	assert.Equal(t, "Stopped", deploymentStatus(t, h, deploymentID))
 }
 
 func TestTagActions(t *testing.T) {
@@ -137,16 +136,20 @@ func TestTagActions(t *testing.T) {
 
 	out, apiErr := call(t, h, "ListTagsForResource", `{"resourceArn":"`+arn+`"}`)
 	require.Nil(t, apiErr)
-	tags, _ := out["Tags"].(map[string]any)
-	assert.Equal(t, "web", tags["team"])
+	assert.Equal(t, []any{map[string]any{"Key": "team", "Value": "web"}}, out["Tags"])
+
+	// The AWS list form of tags is accepted too.
+	_, apiErr = call(t, h, "TagResource", `{"resourceArn":"`+arn+`","tags":[{"Key":"env","Value":"dev"}]}`)
+	require.Nil(t, apiErr)
+	_, apiErr = call(t, h, "UntagResource", `{"resourceArn":"`+arn+`","tagKeys":["env"]}`)
+	require.Nil(t, apiErr)
 
 	_, apiErr = call(t, h, "UntagResource", `{"resourceArn":"`+arn+`","tagKeys":["team"]}`)
 	require.Nil(t, apiErr)
 
 	out, apiErr = call(t, h, "ListTagsForResource", `{"resourceArn":"`+arn+`"}`)
 	require.Nil(t, apiErr)
-	tags, _ = out["Tags"].(map[string]any)
-	assert.Empty(t, tags)
+	assert.Empty(t, out["Tags"])
 }
 
 func TestDeploymentConfigActions(t *testing.T) {
@@ -163,7 +166,8 @@ func TestDeploymentConfigActions(t *testing.T) {
 
 	out, apiErr = call(t, h, "GetDeploymentConfig", `{"deploymentConfigName":"custom"}`)
 	require.Nil(t, apiErr)
-	assert.Equal(t, "custom", out["deploymentConfigName"])
+	cfg, _ := out["deploymentConfigInfo"].(map[string]any)
+	assert.Equal(t, "custom", cfg["deploymentConfigName"])
 
 	_, apiErr = call(t, h, "DeleteDeploymentConfig", `{"deploymentConfigName":"custom"}`)
 	require.Nil(t, apiErr)
@@ -172,4 +176,64 @@ func TestDeploymentConfigActions(t *testing.T) {
 	_, apiErr = call(t, h, "DeleteDeploymentConfig", `{"deploymentConfigName":"CodeDeployDefault.AllAtOnce"}`)
 	require.NotNil(t, apiErr)
 	assert.Equal(t, codedeploy.CodeBadRequest, apiErr.Code)
+}
+
+// deploymentStatus returns a deployment's status through GetDeployment.
+func deploymentStatus(t *testing.T, h *handlers.Handler, deploymentID string) string {
+	t.Helper()
+	out, apiErr := call(t, h, "GetDeployment", `{"deploymentId":"`+deploymentID+`"}`)
+	require.Nil(t, apiErr)
+	info, _ := out["deploymentInfo"].(map[string]any)
+	status, _ := info["status"].(string)
+	return status
+}
+
+func TestApprovalAndExternalHooks(t *testing.T) {
+	h := newHandler(t)
+	_, apiErr := call(t, h, "CreateApplication", `{"applicationName":"shop"}`)
+	require.Nil(t, apiErr)
+	_, apiErr = call(t, h, "CreateDeploymentGroup", `{"applicationName":"shop","deploymentGroupName":"prod",
+		"blueGreenDeploymentConfiguration":{"deploymentReadyOption":{"actionOnTimeout":"STOP_DEPLOYMENT","waitTimeInMinutes":60}},
+		"tags":[{"Key":"openaws:lifecycle","Value":"external"}]}`)
+	require.Nil(t, apiErr)
+
+	out, apiErr := call(t, h, "CreateDeployment", `{"applicationName":"shop","deploymentGroupName":"prod",
+		"revision":{"revisionType":"String","string":{"content":"v1"}}}`)
+	require.Nil(t, apiErr)
+	deploymentID, _ := out["deploymentId"].(string)
+	assert.Equal(t, "Ready", deploymentStatus(t, h, deploymentID))
+
+	// Hooks cannot be reported before approval.
+	_, apiErr = call(t, h, "PutLifecycleEventHookExecutionStatus", `{"deploymentId":"`+deploymentID+`",
+		"lifecycleEventHookExecutionId":"x/ApplicationStop","status":"Succeeded"}`)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, codedeploy.CodeAlreadyCompleted, apiErr.Code)
+
+	_, apiErr = call(t, h, "ContinueDeployment", `{"deploymentId":"`+deploymentID+`","deploymentWaitType":"READY_WAIT"}`)
+	require.Nil(t, apiErr)
+	assert.Equal(t, "InProgress", deploymentStatus(t, h, deploymentID))
+
+	_, apiErr = call(t, h, "ContinueDeployment", `{"deploymentId":"`+deploymentID+`"}`)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, codedeploy.CodeNotReady, apiErr.Code)
+
+	out, apiErr = call(t, h, "ListDeploymentTargets", `{"deploymentId":"`+deploymentID+`"}`)
+	require.Nil(t, apiErr)
+	targetID := out["targetIds"].([]any)[0].(string)
+
+	for i, event := range []string{"ApplicationStop", "DownloadBundle", "BeforeInstall", "Install", "AfterInstall", "ApplicationStart", "ValidateService"} {
+		out, apiErr = call(t, h, "PutLifecycleEventHookExecutionStatus", `{"deploymentId":"`+deploymentID+`",
+			"lifecycleEventHookExecutionId":"`+targetID+`/`+event+`","status":"Succeeded"}`)
+		require.Nil(t, apiErr, event)
+		assert.Equal(t, targetID+"/"+event, out["lifecycleEventHookExecutionId"])
+		if i < 6 {
+			assert.Equal(t, "InProgress", deploymentStatus(t, h, deploymentID), event)
+		}
+	}
+	assert.Equal(t, "Succeeded", deploymentStatus(t, h, deploymentID))
+
+	_, apiErr = call(t, h, "PutLifecycleEventHookExecutionStatus", `{"deploymentId":"`+deploymentID+`",
+		"lifecycleEventHookExecutionId":"no-slash","status":"Succeeded"}`)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, codedeploy.CodeInvalidHookExecutionID, apiErr.Code)
 }
