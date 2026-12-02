@@ -2,8 +2,8 @@ apiVersion: v2
 name: flags
 description: OpenFlags - a self-hosted AWS-compatible AppConfig (feature flags, targeting rules, rollouts, experiments) server
 type: application
-version: "0.6.1"
-appVersion: "v0.6.1"
+version: "0.6.2"
+appVersion: "v0.6.2"
 keywords:
   - flags
   - aws
