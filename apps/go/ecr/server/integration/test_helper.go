@@ -5,6 +5,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -40,6 +41,12 @@ type Server struct {
 
 // NewServer starts the API with SigV4 authentication on a random port.
 func NewServer(t *testing.T) *Server {
+	return NewServerWithOptions(t, handlers.Options{})
+}
+
+// NewServerWithOptions is NewServer with handler options (registry basic
+// auth, create-on-push). opts.KeyAuth defaults to the test credential store.
+func NewServerWithOptions(t *testing.T, opts handlers.Options) *Server {
 	t.Helper()
 	log := logger.New("integration-test", logger.UncontextualLoggerType)
 	engine, err := ecr.New(memory.New(), ecr.Options{
@@ -64,7 +71,10 @@ func NewServer(t *testing.T) *Server {
 		},
 		Log: log,
 	})
-	srv := httptest.NewServer(auth(handlers.NewHandler(engine, log, handlers.Options{})))
+	if opts.KeyAuth == nil && opts.CreateOnPush {
+		opts.KeyAuth = storeKeyAuth{creds}
+	}
+	srv := httptest.NewServer(auth(handlers.NewHandler(engine, log, opts)))
 	t.Cleanup(srv.Close)
 
 	cfg := aws.Config{
@@ -73,4 +83,18 @@ func NewServer(t *testing.T) *Server {
 		BaseEndpoint: aws.String(srv.URL),
 	}
 	return &Server{URL: srv.URL, Engine: engine, ECR: awsecr.NewFromConfig(cfg)}
+}
+
+// storeKeyAuth authenticates registry basic auth against the test store.
+type storeKeyAuth struct{ creds credentials.CredentialStore }
+
+func (a storeKeyAuth) AuthenticateKey(_ context.Context, accessKeyID, secret string) error {
+	c, err := a.creds.GetByAccessKeyID(accessKeyID)
+	if err != nil {
+		return err
+	}
+	if c.SecretAccessKey != secret {
+		return errors.New("invalid secret")
+	}
+	return nil
 }

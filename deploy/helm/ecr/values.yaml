@@ -224,6 +224,11 @@ config:
     storageType: "memory"
     sqlitePath: "/data/ecr.db"
     badgerPath: "/data/badger"
+    # Registry login with HTTP Basic "<AccessKeyId>:<secret>" (static docker login)
+    # besides the 12-hour authorization token.
+    registryBasicAuth: false
+    # Create a missing repository on the first push (authorized as ecr:CreateRepository).
+    createOnPush: false
     # Image blobs (layers, configs): memory | filesystem | s3. Defaults to memory with
     # storageType=memory, filesystem (/data/ecr-blobs) otherwise.
     blobStorage:

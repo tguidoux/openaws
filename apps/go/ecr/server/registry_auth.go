@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -69,4 +71,34 @@ func (p *iamRegistryPrincipal) Authorize(r *http.Request, action, repository str
 		resources = []iamauth.Resource{repositoryResource(r, p.auth.engine, repository)}
 	}
 	return p.auth.iam.CheckIdentity(r, p.id, action, resources, nil)
+}
+
+// keyAuthenticator checks the access key and secret of registry HTTP Basic
+// logins (registryBasicAuth): with OpenIAM, OpenIAM authenticates them like
+// the secret of any SigV4 request; without it, the local credential store.
+type keyAuthenticator struct {
+	credStore credentials.CredentialStore
+	iam       *iamauth.Enforcement
+}
+
+func newKeyAuthenticator(credStore credentials.CredentialStore, iam *iamauth.Enforcement, enabled bool) handlers.KeyAuthenticator {
+	if !enabled {
+		return nil
+	}
+	return &keyAuthenticator{credStore: credStore, iam: iam}
+}
+
+func (a *keyAuthenticator) AuthenticateKey(ctx context.Context, accessKeyID, secret string) error {
+	if a.iam.Enabled() {
+		_, err := a.iam.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, "")
+		return err
+	}
+	cred, err := a.credStore.GetByAccessKeyID(accessKeyID)
+	if err != nil {
+		return fmt.Errorf("unknown access key %q", accessKeyID)
+	}
+	if subtle.ConstantTimeCompare([]byte(cred.SecretAccessKey), []byte(secret)) != 1 {
+		return fmt.Errorf("invalid secret for access key %q", accessKeyID)
+	}
+	return nil
 }

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **ecr**: static registry login. With `ecr.registryBasicAuth: true` the `/v2/` endpoint also accepts HTTP Basic
+  `<AccessKeyId>:<secret>` (`docker login -u <key> -p <secret>`), authenticated like SigV4 (OpenIAM when enabled)
+  and authorized per request: CI, k3s `registries.yaml` and Kubernetes pull secrets no longer expire every
+  `authTokenTtlHours`.
+- **ecr**: create-on-push. With `ecr.createOnPush: true` the first push to a missing repository creates it
+  (authorized as `ecr:CreateRepository`), so `docker push` / crane / rules_oci `oci_push` work without a
+  `create-repository` step.
 - **iam**: `sts:AssumeRoleWithWebIdentity` (IRSA for Kubernetes, k3s, kind, ...). Pods exchange their projected
   ServiceAccount token for role credentials with the standard `AWS_ROLE_ARN` / `AWS_WEB_IDENTITY_TOKEN_FILE`
   variables; the call is unsigned, the token (RS256/ES256, `kid`, `iss`, `aud`, `exp`) and the role trust policy
@@ -78,6 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DeleteMessageByID`; the UI deletes a shown message by ID. The queue list keeps a stable order and its
   auto-refresh now updates the counts.
 - **codedeploy**: the Applications page shows the API endpoint.
+- **ecr**: image pushes no longer hang. The API server had 30 s read/write deadlines, so any layer upload (or
+  download) taking longer — a large layer, a slow link, a reverse proxy in front — was cut off with `400
+  BLOB_UPLOAD_INVALID` and docker/crane/`oci_push` waited forever. The API server now has no read/write deadline
+  (like OpenS3); AWS JSON API request bodies keep a 30 s read deadline, and the 5 s header and 120 s idle
+  timeouts still bound idle clients. A go-containerregistry
+  push/pull integration test covers the registry path used by crane and rules_oci.
 
 ### Added
 - **s3** (OpenS3): a new service that replicates Amazon S3 on the S3 REST API (restXml, path-style and

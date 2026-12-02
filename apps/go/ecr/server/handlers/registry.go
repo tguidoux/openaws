@@ -37,6 +37,9 @@ func (h *Handler) handleRegistry(w http.ResponseWriter, r *http.Request) {
 	if checks := registryChecks(r, name, resource); !h.authorizeRegistry(w, r, principal, checks) {
 		return
 	}
+	if !h.ensureRepositoryOnPush(w, r, principal, name, resource) {
+		return
+	}
 	switch {
 	case resource == "tags/list":
 		h.handleTagsList(w, r, name)
@@ -53,6 +56,34 @@ func (h *Handler) handleRegistry(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeRegistryError(w, http.StatusNotFound, "NAME_UNKNOWN", "unknown endpoint")
 	}
+}
+
+// ensureRepositoryOnPush creates the repository of a push (upload start) when
+// it is missing and CreateOnPush is on, after authorizing ecr:CreateRepository.
+// Every blob upload of a push starts with POST /v2/<name>/blobs/uploads/, so
+// that is the one place to do it. It returns false after writing an error.
+func (h *Handler) ensureRepositoryOnPush(w http.ResponseWriter, r *http.Request, principal RegistryPrincipal, name, resource string) bool {
+	if !h.opts.CreateOnPush || r.Method != http.MethodPost || (resource != "blobs/uploads" && resource != "blobs/uploads/") {
+		return true
+	}
+	if _, err := h.engine.GetRepository(r.Context(), name); err == nil {
+		return true
+	} else if !ecr.IsNotFound(err) {
+		writeRegistryError(w, http.StatusInternalServerError, "UNKNOWN", err.Error())
+		return false
+	}
+	if !h.authorizeRegistry(w, r, principal, []registryCheck{{action: "CreateRepository", repository: name}}) {
+		return false
+	}
+	if _, err := h.engine.CreateRepository(r.Context(), ecr.CreateRepositoryInput{RepositoryName: name}); err != nil {
+		// A concurrent push may have created it first.
+		if _, getErr := h.engine.GetRepository(r.Context(), name); getErr != nil {
+			writeRegistryError(w, http.StatusBadRequest, "NAME_INVALID", ecr.AsError(err).Message)
+			return false
+		}
+	}
+	h.log.Infof("created repository %q on push", name)
+	return true
 }
 
 // handleCatalog serves GET /v2/_catalog.
