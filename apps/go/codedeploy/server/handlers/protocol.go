@@ -89,6 +89,9 @@ type protocolWriter struct {
 	protocol Protocol
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *protocolWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // WithProtocol detects the request protocol and records it on the response
 // writer for WriteError.
 func WithProtocol(next http.Handler) http.Handler {
@@ -98,10 +101,19 @@ func WithProtocol(next http.Handler) http.Handler {
 	})
 }
 
-// protocolOf returns the protocol recorded by WithProtocol (JSON by default).
+// protocolOf returns the protocol recorded by WithProtocol (JSON by default),
+// looking through writers that later middlewares (request logging, ...) wrap
+// around it.
 func protocolOf(w http.ResponseWriter) Protocol {
-	if pw, ok := w.(*protocolWriter); ok {
-		return pw.protocol
+	for w != nil {
+		if pw, ok := w.(*protocolWriter); ok {
+			return pw.protocol
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
 	}
 	return ProtocolJSON
 }

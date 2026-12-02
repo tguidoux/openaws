@@ -23,6 +23,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
 // newSDKClient serves the API behind the SigV4 middleware and returns an AWS
@@ -37,7 +38,8 @@ func newSDKClient(t *testing.T) *awscd.Client {
 	require.NoError(t, err)
 	handler := handlers.NewHandler(engine, log)
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handleAPIRequest(w, r, handler) })
-	srv := httptest.NewServer(handlers.WithProtocol(newAuthMiddleware(creds, "us-east-1", nil, log)(api)))
+	// Same chain as main.go: protocol detection, request logging, auth.
+	srv := httptest.NewServer(handlers.WithProtocol(middleware.RequestLogger(log)(newAuthMiddleware(creds, "us-east-1", nil, log)(api))))
 	t.Cleanup(srv.Close)
 	return awscd.NewFromConfig(aws.Config{
 		Region:       "us-east-1",
@@ -157,9 +159,9 @@ func newOpenServer(t *testing.T) string {
 	engine, err := codedeploy.New(memory.New(), codedeploy.Options{Region: "us-east-1", AccountID: "123456789012"})
 	require.NoError(t, err)
 	handler := handlers.NewHandler(engine, log)
-	srv := httptest.NewServer(handlers.WithProtocol(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(handlers.WithProtocol(middleware.RequestLogger(log)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handleAPIRequest(w, r, handler)
-	})))
+	}))))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
