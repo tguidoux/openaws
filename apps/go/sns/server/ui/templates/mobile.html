@@ -1,0 +1,79 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<div class="oa-page-head"><h1>Mobile push</h1><a class="btn btn-primary" href="#create">{{icon "plus"}}Create platform application</a></div>
+<p class="muted">A platform application holds the credentials of one push service; each device registers as an endpoint (its push token).
+Android and iOS apps built with Flutter usually use <strong>FCM</strong> (GCM platform), which reaches iOS through APNs too; use <strong>APNS</strong> to send to iOS directly,
+<strong>WEBPUSH</strong> for Flutter web, and <strong>FAKE</strong> during development (notifications land in the <a href="/inbox">Test inbox</a>).</p>
+
+<form method="GET" action="/users" class="form-row inline-form">
+    <div class="form-group"><label for="u-id">Find a user's devices</label><input type="text" id="u-id" name="id" placeholder="user ID"></div>
+    <button type="submit" class="btn btn-secondary">Search</button>
+</form>
+
+{{if .V.Apps}}
+<table class="table">
+    <thead><tr><th>Name</th><th>Platform</th><th>Endpoints</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range .V.Apps}}
+    <tr>
+        <td data-label="Name"><a href="/mobile/apps/{{pathEscape .App.Platform}}/{{pathEscape .App.Name}}">{{.App.Name}}</a></td>
+        <td data-label="Platform">{{.App.Platform}}</td>
+        <td data-label="Endpoints" class="num">{{.Endpoints}}</td>
+        <td data-label="Status">{{if .App.Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger">disabled</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No platform applications yet.</p>
+{{end}}
+
+<details class="card oa-create" id="create"{{if or (not .V.Apps) .V.VapidPublic}} open{{end}}>
+    <summary>Create platform application</summary>
+    <form method="POST" action="/mobile/apps">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="m-name">Name</label>
+                <input type="text" id="m-name" name="name" required maxlength="256" placeholder="my-flutter-app">
+            </div>
+            <div class="form-group">
+                <label for="m-platform">Platform</label>
+                <select id="m-platform" name="platform">
+                    <option value="GCM">GCM — Firebase Cloud Messaging (Android, iOS, web)</option>
+                    <option value="APNS">APNS — Apple Push Notification service</option>
+                    <option value="APNS_SANDBOX">APNS_SANDBOX — APNs development</option>
+                    <option value="WEBPUSH"{{if .V.VapidPublic}} selected{{end}}>WEBPUSH — Web Push (VAPID)</option>
+                    <option value="FAKE">FAKE — capture in the test inbox</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="m-cred">Platform credential</label>
+            <textarea id="m-cred" name="credential" rows="4" class="mono" placeholder="GCM: Firebase service account JSON key · APNS: .p8 signing key · WEBPUSH: VAPID private key">{{.V.VapidPrivate}}</textarea>
+            <p class="hint">Stored encrypted; never shown again.</p>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="m-principal">Platform principal</label>
+                <input type="text" id="m-principal" name="principal" class="mono" value="{{.V.VapidPublic}}" placeholder="APNS: key ID · WEBPUSH: VAPID public key">
+            </div>
+            <div class="form-group">
+                <label for="m-team">Apple team ID (APNS)</label>
+                <input type="text" id="m-team" name="teamId">
+            </div>
+            <div class="form-group">
+                <label for="m-bundle">Apple bundle ID (APNS)</label>
+                <input type="text" id="m-bundle" name="bundleId" placeholder="com.example.app">
+            </div>
+            <div class="form-group">
+                <label for="m-vapid">VAPID subject (WEBPUSH)</label>
+                <input type="text" id="m-vapid" name="vapidSubject" placeholder="mailto:ops@example.com">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create application</button>
+    </form>
+    <form method="POST" action="/mobile/vapid" class="inline">
+        <button type="submit" class="btn btn-secondary">Generate VAPID keys</button>
+    </form>
+</details>
+{{end}}

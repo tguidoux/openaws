@@ -1,0 +1,32 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<a href="/mobile" class="back-link">{{icon "back"}}Mobile push</a>
+<h1>User devices</h1>
+<form method="GET" action="/users" class="form-row inline-form">
+    <div class="form-group"><label for="u-id">User ID</label><input type="text" id="u-id" name="id" value="{{.V.User}}" required></div>
+    <button type="submit" class="btn btn-secondary">Search</button>
+</form>
+{{if .V.User}}
+<p>Publish to every device of this user with <code>Publish</code> + <code>TargetUserId={{.V.User}}</code> (or <code>POST /opensns/v1/users/{{.V.User}}/publish</code>).
+<a class="btn btn-sm btn-secondary" href="/send?mode=user&target={{.V.User}}">Send test</a></p>
+{{if .V.Endpoints}}
+<table class="table table-compact">
+    <thead><tr><th>Application</th><th>Token</th><th>Status</th><th>Updated</th></tr></thead>
+    <tbody>
+    {{range .V.Endpoints}}
+    <tr>
+        <td data-label="Application" class="mono small">{{lastPart .ApplicationARN}}</td>
+        <td data-label="Token" class="mono small">{{short .Token 48}}</td>
+        <td data-label="Status">{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-danger" title="{{.DisabledReason}}">disabled</span>{{end}}</td>
+        <td data-label="Updated" class="small">{{fmtTime .UpdatedAt}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No devices registered for this user.</p>
+{{end}}
+<h2>Recent deliveries</h2>
+{{template "deliveryTable" .V.Deliveries}}
+{{end}}
+{{end}}

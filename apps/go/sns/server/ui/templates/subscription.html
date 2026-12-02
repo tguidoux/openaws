@@ -1,0 +1,43 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<a href="/topics/{{pathEscape .V.TopicName}}" class="back-link">{{icon "back"}}{{.V.TopicName}}</a>
+<div class="oa-page-head"><h1>{{.V.Sub.Protocol}} subscription</h1>
+    <form method="POST" action="/subscriptions/delete" class="inline" data-confirm="Delete this subscription?">
+        <input type="hidden" name="arn" value="{{.V.Sub.ARN}}">
+        <input type="hidden" name="back" value="/topics/{{pathEscape .V.TopicName}}">
+        <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+</div>
+{{if .V.Sub.Pending}}
+<div class="card">
+    <p>This subscription is <span class="badge badge-warning">pending confirmation</span>: the endpoint must visit the <code>SubscribeURL</code> of the confirmation message (or call <code>ConfirmSubscription</code> with its token).</p>
+    <form method="POST" action="/subscriptions/resend" class="inline">
+        <input type="hidden" name="arn" value="{{.V.Sub.ARN}}">
+        <button type="submit" class="btn btn-secondary">Resend confirmation</button>
+    </form>
+</div>
+{{end}}
+<dl class="kv">
+{{range $k, $v := .V.Attributes}}<dt>{{$k}}</dt><dd class="mono small">{{$v}}</dd>{{end}}
+</dl>
+<div class="card">
+    <h2>Set attribute</h2>
+    <form method="POST" action="/subscriptions/attributes">
+        <input type="hidden" name="arn" value="{{.V.Sub.ARN}}">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="sa-name">Attribute</label>
+                <select id="sa-name" name="attribute">
+                    <option>FilterPolicy</option><option>FilterPolicyScope</option><option>RawMessageDelivery</option>
+                    <option>RedrivePolicy</option><option>DeliveryPolicy</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="sa-value">Value (empty removes it)</label>
+                <textarea id="sa-value" name="value" rows="3" class="mono" placeholder='{"deadLetterTargetArn": "arn:aws:sqs:…:dlq"}'></textarea>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+</div>
+{{end}}

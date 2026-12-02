@@ -186,6 +186,28 @@ services:
     volumes:
       - s3-data:/data
 
+  sns:
+    image: sns-server:latest
+    ports:
+      - "9420:9420"
+      - "127.0.0.1:9421:9421"
+    environment:
+      <<: *openaws
+      SNS__NODEADDRESS: localhost:9420
+      SNS__SERVERSECRET: ${SNS_SERVER_SECRET:-change-me-sns-secret}
+      SNS__STORAGETYPE: sqlite
+      SNS__SQLITEPATH: /data/sns.db
+      SNS__PUBLICURL: http://localhost:9420
+      # Deliver sqs subscriptions to the stack's OpenSQS (sign SendMessage with
+      # SNS__PROVIDERS__SQS__ACCESSKEYID/SECRETACCESSKEY when its auth is on).
+      SNS__PROVIDERS__SQS__ENDPOINT: http://sqs:9324
+      SNS__PROVIDERS__SMS__TYPE: log
+      OPENAWS__CONSOLE__APIURL: http://sns:9420
+      OPENAWS__CONSOLE__UIURL: http://sns:9421
+      UI__ALLOWEDHOSTS: sns,localhost,127.0.0.1
+    volumes:
+      - sns-data:/data
+
 volumes:
   console-data:
   sqs-data:
@@ -197,3 +219,4 @@ volumes:
   ecr-data:
   codedeploy-data:
   s3-data:
+  sns-data:

@@ -1,0 +1,82 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<h1>App keys</h1>
+<p class="muted">App keys let mobile and web apps (the OpenSNS Flutter SDK) register their own device endpoints and subscribe to allowed topics,
+without AWS credentials. A key is scoped to platform applications and topic patterns; devices can only manage the endpoint whose token they hold.
+To attach a device to a user, your backend signs a <em>user token</em> with the key's user secret (see the docs). Keys are stored hashed.</p>
+
+{{if .V.Created}}
+<div class="card credential-created-card">
+    <h2>New app key</h2>
+    <p class="hint">Embed it in your app (it is a public client key):</p>
+    <pre class="export-block" id="app-key">{{.V.Created}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="app-key">Copy</button>
+    <p class="hint">User secret — keep it on your backend only, it signs user tokens:</p>
+    <pre class="export-block" id="user-secret">{{.V.UserSecret}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="user-secret">Copy</button>
+    <p class="hint">Flutter:</p>
+    <pre class="code-block">final sns = OpenSNS(endpoint: Uri.parse('{{.V.Endpoint}}'), appKey: '{{.V.Created}}');</pre>
+</div>
+{{end}}
+{{if .V.UserToken}}
+<div class="card credential-created-card">
+    <h2>User token for {{.V.TokenUser}}</h2>
+    <pre class="export-block" id="user-token">{{.V.UserToken}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="user-token">Copy</button>
+</div>
+{{end}}
+
+{{if .V.Keys}}
+<table class="table">
+    <thead><tr><th>Key</th><th>Applications</th><th>Topics</th><th>Description</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+    {{range .V.Keys}}
+    <tr>
+        <td data-label="Key" class="mono">{{.Prefix}}…{{if .AllowUnverifiedUserIDs}} <span class="badge badge-warning" title="Any device may claim any user ID">unverified users</span>{{end}}</td>
+        <td data-label="Applications" class="small">{{range .ApplicationARNs}}{{lastPart .}} {{end}}</td>
+        <td data-label="Topics" class="mono small">{{range .Topics}}{{.}} {{end}}</td>
+        <td data-label="Description">{{.Description}}</td>
+        <td data-label="Created" class="small">{{fmtTime .CreatedAt}}</td>
+        <td class="action-cell">
+            <form method="POST" action="/appkeys/{{.ID}}/usertoken" class="inline">
+                <input type="text" name="userId" placeholder="user ID" aria-label="User ID" size="10">
+                <button type="submit" class="btn btn-sm btn-secondary">User token</button>
+            </form>
+            <form method="POST" action="/appkeys/{{.ID}}/delete" class="inline" data-confirm="Revoke this app key? Apps using it can no longer register devices.">
+                <button type="submit" class="btn btn-sm btn-danger">Revoke</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No app keys yet.</p>
+{{end}}
+
+<div class="card">
+    <h2>Create app key</h2>
+    {{if .V.Apps}}
+    <form method="POST" action="/appkeys">
+        <fieldset class="form-group">
+            <legend>Platform applications devices may register to</legend>
+            {{range .V.Apps}}<label class="checkbox-row"><input type="checkbox" name="apps" value="{{.ARN}}" checked> {{.Name}} ({{.Platform}})</label>{{end}}
+        </fieldset>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="k-topics">Topics devices may subscribe to</label>
+                <input type="text" id="k-topics" name="topics" class="mono" placeholder="news, alerts-*">
+            </div>
+            <div class="form-group">
+                <label for="k-desc">Description</label>
+                <input type="text" id="k-desc" name="description" placeholder="Flutter app">
+            </div>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="unverified"> Allow unverified user IDs (development only: any device may claim any user)</label>
+        <button type="submit" class="btn btn-primary">Create app key</button>
+    </form>
+    {{else}}
+    <p class="empty-state">Create a <a href="/mobile">platform application</a> first.</p>
+    {{end}}
+</div>
+{{end}}

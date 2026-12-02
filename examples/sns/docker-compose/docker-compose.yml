@@ -1,0 +1,34 @@
+# Docker Compose — OpenSNS with SQLite persistence
+#
+# Usage:
+#   docker compose -f examples/sns/docker-compose/docker-compose.yml up
+#
+# Endpoints:
+#   API:     http://localhost:9420 (SigV4, create access keys with the openaws CLI or auth.initialCredentials)
+#   Web UI:  http://localhost:9421 (sign in with an access key; published on 127.0.0.1 only)
+#   Metrics: http://localhost:9422/metrics
+
+services:
+  sns:
+    image: ghcr.io/tguidoux/openaws/sns-server:latest
+    ports:
+      - "9420:9420"  # API
+      - "127.0.0.1:9421:9421"  # Web UI (sign-in required; loopback only)
+      - "9422:9422"  # Metrics
+    environment:
+      SNS__NODEADDRESS: localhost:9420
+      SNS__SERVERSECRET: ${SNS_SERVER_SECRET:-change-me-sns-secret}
+      SNS__STORAGETYPE: sqlite
+      SNS__SQLITEPATH: /data/sns.db
+      # URL subscribers and apps use to reach the API (confirmation links, signing certificate).
+      SNS__PUBLICURL: http://localhost:9420
+      # Development: allow webhooks on private networks and log SMS instead of sending them.
+      SNS__PROVIDERS__HTTP__ALLOWPRIVATENETWORKS: "true"
+      SNS__PROVIDERS__SMS__TYPE: log
+      ENVIRONMENT: local
+    volumes:
+      - sns-data:/data
+    restart: unless-stopped
+
+volumes:
+  sns-data:

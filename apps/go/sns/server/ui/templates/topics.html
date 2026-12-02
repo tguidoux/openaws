@@ -1,0 +1,44 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<div class="oa-page-head"><h1>Topics</h1><a class="btn btn-primary" href="#create">{{icon "plus"}}Create topic</a></div>
+<p class="muted">Publish/subscribe messaging compatible with Amazon SNS. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{if .V.Topics}}
+<table class="table">
+    <thead><tr><th>Name</th><th>Type</th><th>ARN</th><th>Subscriptions (confirmed / pending)</th></tr></thead>
+    <tbody>
+    {{range .V.Topics}}
+    <tr>
+        <td data-label="Name"><a href="/topics/{{pathEscape .Topic.Name}}">{{.Topic.Name}}</a></td>
+        <td data-label="Type">{{if .FIFO}}<span class="badge badge-standard">FIFO</span>{{else}}Standard{{end}}</td>
+        <td data-label="ARN" class="mono small">{{.Topic.ARN}}</td>
+        <td data-label="Subscriptions" class="num">{{.Subscriptions}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty-state">No topics yet.</p>
+{{end}}
+
+<details class="card oa-create" id="create"{{if not .V.Topics}} open{{end}}>
+    <summary>Create topic</summary>
+    <form method="POST" action="/topics">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="t-name">Name</label>
+                <input type="text" id="t-name" name="name" required maxlength="256" pattern="[A-Za-z0-9_\-]+(\.fifo)?" placeholder="orders">
+            </div>
+            <div class="form-group">
+                <label for="t-display">Display name</label>
+                <input type="text" id="t-display" name="displayName" maxlength="100" placeholder="Orders">
+            </div>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="fifo"> FIFO topic (ordered, exactly-once to SQS FIFO queues)</label>
+        <label class="checkbox-row"><input type="checkbox" name="contentDedup"> Content-based deduplication (FIFO)</label>
+        <button type="submit" class="btn btn-primary">Create topic</button>
+    </form>
+</details>
+
+{{template "cli" .}}
+{{end}}

@@ -1,0 +1,21 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_binary", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/openaws/apps/go/sns/playground/backend_example",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//pkgs/v1/sns:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_credentials//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_sns//:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2_service_sns//types:go_default_library",
+    ],
+)
+
+openaws_go_binary(
+    name = "backend_example",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

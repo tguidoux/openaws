@@ -119,6 +119,12 @@ def go_dependencies():
         version = "v1.117.0",
     )
     go_repository(
+        name = "com_github_aws_aws_sdk_go_v2_service_sns",
+        importpath = "github.com/aws/aws-sdk-go-v2/service/sns",
+        sum = "h1:qj99U4/YNa7eZfX7BgtYRvEPrTZ+IhoYygfiMLGV/eo=",
+        version = "v1.48.3",
+    )
+    go_repository(
         name = "com_github_aws_aws_sdk_go_v2_service_signin",
         importpath = "github.com/aws/aws-sdk-go-v2/service/signin",
         sum = "h1:jY6/9VqXDU4CBpd4RkG12VvbOWKEP3jNo5wZnz1rFSE=",

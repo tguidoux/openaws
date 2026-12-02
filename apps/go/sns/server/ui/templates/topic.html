@@ -1,0 +1,120 @@
+{{define "content"}}
+{{template "snsstyles"}}
+<a href="/" class="back-link">{{icon "back"}}Topics</a>
+<div class="oa-page-head"><h1>{{.V.Topic.Name}}</h1>
+    <form method="POST" action="/topics/{{pathEscape .V.Topic.Name}}/delete" class="inline" data-confirm="Delete this topic and all its subscriptions?">
+        <button type="submit" class="btn btn-danger">Delete topic</button>
+    </form>
+</div>
+<p class="mono small">{{.V.Topic.ARN}}</p>
+
+<h2>Subscriptions</h2>
+{{if .V.Subscriptions}}
+<div class="table-wrap">
+<table class="table table-compact">
+    <thead><tr><th>Protocol</th><th>Endpoint</th><th>Status</th><th>Filter</th><th></th></tr></thead>
+    <tbody>
+    {{range .V.Subscriptions}}
+    <tr>
+        <td data-label="Protocol">{{.Protocol}}</td>
+        <td data-label="Endpoint" class="mono small"><a href="/subscriptions/view?arn={{.ARN}}">{{short .Endpoint 80}}</a></td>
+        <td data-label="Status">{{if .Pending}}<span class="badge badge-warning">pending confirmation</span>{{else}}<span class="badge badge-success">confirmed</span>{{end}}</td>
+        <td data-label="Filter" class="mono small">{{short (index .Attributes "FilterPolicy") 60}}</td>
+        <td class="action-cell">
+            <form method="POST" action="/subscriptions/delete" class="inline" data-confirm="Delete this subscription?">
+                <input type="hidden" name="arn" value="{{.ARN}}">
+                <input type="hidden" name="back" value="/topics/{{pathEscape $.V.Topic.Name}}">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-state">No subscriptions yet.</p>
+{{end}}
+
+<details class="card oa-create"{{if not .V.Subscriptions}} open{{end}}>
+    <summary>Create subscription</summary>
+    <form method="POST" action="/topics/{{pathEscape .V.Topic.Name}}/subscriptions">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="s-proto">Protocol</label>
+                <select id="s-proto" name="protocol">{{range .V.Protocols}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+            </div>
+            <div class="form-group">
+                <label for="s-endpoint">Endpoint</label>
+                <input type="text" id="s-endpoint" name="endpoint" required placeholder="arn:aws:sqs:…:queue, https://…, user@example.com, +15555550100 or an endpoint ARN">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="s-filter">Filter policy (optional JSON)</label>
+            <textarea id="s-filter" name="filterPolicy" rows="3" class="mono" placeholder='{"eventType": ["order_placed"], "amount": [{"numeric": [">=", 100]}]}'></textarea>
+        </div>
+        <div class="form-row">
+            <label class="checkbox-row"><input type="radio" name="filterScope" value="MessageAttributes" checked> Filter on message attributes</label>
+            <label class="checkbox-row"><input type="radio" name="filterScope" value="MessageBody"> Filter on the JSON message body</label>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="raw"> Raw message delivery (SQS, HTTP/S)</label>
+        <button type="submit" class="btn btn-primary">Subscribe</button>
+    </form>
+</details>
+
+<details class="card">
+    <summary>Publish message</summary>
+    <form method="POST" action="/topics/{{pathEscape .V.Topic.Name}}/publish">
+        <div class="form-group">
+            <label for="p-subject">Subject</label>
+            <input type="text" id="p-subject" name="subject" maxlength="100">
+        </div>
+        <div class="form-group">
+            <label for="p-message">Message</label>
+            <textarea id="p-message" name="message" rows="4" required></textarea>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" name="json"> Message structure JSON (per-protocol messages: <code>{"default": "…", "GCM": "…", "APNS": "…"}</code>)</label>
+        <div class="form-group">
+            <label for="p-attrs">Message attributes (one <code>name=value</code> per line, <code>name=number:42</code> for numbers)</label>
+            <textarea id="p-attrs" name="attributes" rows="2" class="mono"></textarea>
+        </div>
+        {{if .V.FIFO}}
+        <div class="form-row">
+            <div class="form-group"><label for="p-group">Message group ID</label><input type="text" id="p-group" name="groupId" required></div>
+            <div class="form-group"><label for="p-dedup">Deduplication ID</label><input type="text" id="p-dedup" name="dedupId"></div>
+        </div>
+        {{end}}
+        <button type="submit" class="btn btn-primary">Publish</button>
+    </form>
+</details>
+
+<details class="card">
+    <summary>Attributes</summary>
+    <dl class="kv">
+    {{range .V.AttributeKeys}}<dt>{{.}}</dt><dd class="mono small">{{index $.V.Attributes .}}</dd>{{end}}
+    </dl>
+    <form method="POST" action="/topics/{{pathEscape .V.Topic.Name}}/attributes">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="a-name">Attribute</label>
+                <select id="a-name" name="attribute">
+                    <option>DisplayName</option><option>Policy</option><option>DeliveryPolicy</option><option>SignatureVersion</option>
+                    {{if .V.FIFO}}<option>ContentBasedDeduplication</option>{{end}}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="a-value">Value</label>
+                <textarea id="a-value" name="value" rows="2" class="mono"></textarea>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-secondary">Set attribute</button>
+    </form>
+    {{if .V.TagKeys}}
+    <h3>Tags</h3>
+    <dl class="kv">{{range .V.TagKeys}}<dt>{{.}}</dt><dd>{{index $.V.Topic.Tags .}}</dd>{{end}}</dl>
+    {{end}}
+</details>
+
+<h2>Recent deliveries</h2>
+{{template "deliveryTable" .V.Deliveries}}
+{{end}}

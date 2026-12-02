@@ -223,3 +223,26 @@ jobs:
             bazel-testlogs/**/test.xml
           if-no-files-found: ignore
           retention-days: 7
+  # ==============================================================================
+  # OpenSNS Dart/Flutter SDK (not built by Bazel)
+  # ==============================================================================
+  dart-sdk:
+    name: OpenSNS Dart SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdks/flutter/opensns
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+
+      - name: Analyze and test
+        run: |
+          dart pub get
+          dart format --output=none --set-exit-if-changed .
+          dart analyze --fatal-infos
+          dart test

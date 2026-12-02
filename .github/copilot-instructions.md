@@ -40,6 +40,9 @@ openaws is a monorepo of lightweight, self-hostable AWS-compatible services.
 - `apps/go/ecr/server/` - ecr-server (OpenECR): ECR API (AWS JSON 1.1) + OCI Distribution `/v2/` endpoint, Web UI
 - `pkgs/v1/ecr/` - OpenECR engine (repositories, images, manifests, policies, lifecycle, pull-through, GC), `blob/` (memory, filesystem, s3 blob stores)
 - `apps/go/s3/server/` - s3-server (OpenS3): Amazon S3 REST API (restXml, path + virtual-hosted style, aws-chunked, presigned URLs), Web UI
+- `apps/go/sns/server/` - sns-server (OpenSNS): Amazon SNS API (Query + JSON 1.0), mobile push (FCM, APNs, Web Push), `/opensns/v1` device API (app keys) and user targeting, Web UI
+- `pkgs/v1/sns/` - OpenSNS engine (topics, subscriptions, filter policies, platform apps/endpoints, durable delivery pipeline), `delivery/` (providers)
+- `sdks/flutter/opensns/` - OpenSNS Dart/Flutter SDK (not Bazel-built; `dart test`)
 - `pkgs/v1/s3/` - OpenS3 engine (buckets, versioned objects, multipart uploads, checksums, CORS, policies) with memory/filesystem object data stores
 - `tools/` - Custom Bazel rules, release tool, CI helpers
 - `deploy/helm/` - `openaws-common` library chart, thin per-service charts (`<svc>/`), `openaws` umbrella chart (see docs/helm.md)

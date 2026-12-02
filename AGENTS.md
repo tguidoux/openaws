@@ -15,6 +15,7 @@ Service-specific guides:
 | iam (OpenIAM: IAM + STS, enforced on every service when enabled) | [docs/iam/AGENTS.md](docs/iam/AGENTS.md) | `apps/go/iam`, `pkgs/v1/iam`, `pkgs/v1/common/iampolicy`, `pkgs/v1/server/iamauth` |
 | ecr (OpenECR: Docker/OCI image registry, ECR API + /v2/, lifecycle, pull-through) | [docs/ecr/AGENTS.md](docs/ecr/AGENTS.md) | `apps/go/ecr`, `pkgs/v1/ecr` |
 | s3 (OpenS3: S3 REST API, buckets, objects, versioning, multipart, presigned URLs) | [docs/s3/AGENTS.md](docs/s3/AGENTS.md) | `apps/go/s3`, `pkgs/v1/s3` |
+| sns (OpenSNS: SNS topics/subscriptions, mobile push FCM/APNs/Web Push, Flutter SDK) | [docs/sns/AGENTS.md](docs/sns/AGENTS.md) | `apps/go/sns`, `pkgs/v1/sns`, `sdks/flutter/opensns` |
 
 Build-system details also live in `.github/copilot-instructions.md`.
 
@@ -37,6 +38,8 @@ apps/go/ssm/agent/           # ssm-agent binary + image
 apps/go/sqs/playground/      # SQS SDK examples
 apps/go/tickets/server/      # tickets-server: OpenTickets API + Linear-style web UI
 apps/go/flags/playground/    # OpenFlags Go SDK example
+apps/go/sns/playground/      # OpenSNS backend example (AWS SDK for Go)
+sdks/flutter/opensns/        # OpenSNS Dart/Flutter SDK (not Bazel-built: dart test, CI job dart-sdk)
 apps/go/console/server/      # optional openaws console: one UI for registered services, onboarding, access keys
 apps/go/cli/                 # openaws CLI: credentials + onboarding without a UI
 pkgs/v1/common/              # shared libraries: config, credentials, environment, iampolicy (IAM policy evaluator), id, kv, logger

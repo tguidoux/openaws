@@ -1,0 +1,135 @@
+# Kubernetes — OpenSNS with SQLite persistence
+#
+# Prefer the Helm chart (deploy/helm/sns) for real deployments; this manifest
+# shows the moving parts.
+#
+# Usage:
+#   kubectl create namespace opensns
+#   kubectl -n opensns create secret generic opensns --from-literal=serverSecret=$(openssl rand -hex 32) \
+#     --from-literal=openawsToken=$(openssl rand -hex 32)
+#   kubectl apply -f examples/sns/kubernetes/k8s.yaml
+#   kubectl -n opensns port-forward svc/opensns 9420:9420 9421:9421
+#
+# Create the first access key with the admin API, then use it for the API and to sign in to
+# the web UI (http://localhost:9421):
+#   export OPENAWS_TOKEN=$(kubectl -n opensns get secret opensns -o jsonpath='{.data.openawsToken}' | base64 -d)
+#   go run ./apps/go/cli credentials create --endpoint http://localhost:9420 --label admin
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opensns-config
+  namespace: opensns
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 9420
+    sns:
+      nodeAddress: "opensns.opensns.svc.cluster.local:9420"
+      region: "us-east-1"
+      accountId: "123456789012"
+      storageType: "sqlite"
+      sqlitePath: "/data/sns.db"
+    log:
+      level: "info"
+    health:
+      port: 8001
+    ui:
+      enabled: true
+      port: 9421
+    metrics:
+      enabled: true
+      port: 9422
+    environment: "prod"
+    auth:
+      enabled: true
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opensns-data
+  namespace: opensns
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opensns
+  namespace: opensns
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opensns
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opensns
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: sns-server
+          image: ghcr.io/tguidoux/openaws/sns-server:latest
+          env:
+            - name: CONFIG_PATH
+              value: /etc/opensns/config.yaml
+            - name: SNS__SERVERSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: opensns
+                  key: serverSecret
+            - name: OPENAWS__TOKEN  # admin API (/openaws/admin/v1/): bootstrap access keys without the UI
+              valueFrom:
+                secretKeyRef:
+                  name: opensns
+                  key: openawsToken
+          ports:
+            - {name: api, containerPort: 9420}
+            - {name: ui, containerPort: 9421}
+            - {name: metrics, containerPort: 9422}
+            - {name: health, containerPort: 8001}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/opensns}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: opensns-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: opensns-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensns
+  namespace: opensns
+spec:
+  selector:
+    app.kubernetes.io/name: opensns
+  ports:
+    - {name: api, port: 9420, targetPort: api}
+    - {name: ui, port: 9421, targetPort: ui}
+    - {name: metrics, port: 9422, targetPort: metrics}

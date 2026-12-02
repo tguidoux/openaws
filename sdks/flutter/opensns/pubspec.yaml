@@ -1,0 +1,19 @@
+name: opensns
+description: >-
+  Client for OpenSNS (openaws): register Flutter/Dart devices for push
+  notifications (FCM, APNs, Web Push) with an app key, subscribe them to
+  topics, and sign user tokens on your backend.
+version: 0.1.0
+repository: https://github.com/tguidoux/openaws/tree/main/sdks/flutter/opensns
+homepage: https://github.com/tguidoux/openaws/blob/main/docs/sns/flutter.md
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.3
+  http: ^1.2.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
