@@ -63,7 +63,8 @@ service in a matrix, and `bazel run //tools/release -- --service <svc>` releases
 Generate a new service with `bazel run //tools/scaffold -- new <svc> --title "..." --aws "..."` (see
 `docs/adding-a-service.md`); never copy a service by hand. It creates the server skeleton, the `pkgs/v1/<svc>` stub,
 the Helm chart (with `NOTES.txt`), docs (`README.md`, `configuration.md`, `AGENTS.md`), examples (compose, Kubernetes,
-quick-start) and all registry entries, including both compose stacks.
+quick-start) and all registry entries, including both compose stacks. Services with an AWS counterpart document
+Terraform (`hashicorp/aws`) in a `## Terraform` README section with a runnable `examples/<svc>/terraform/main.tf`.
 
 Every service follows the same pattern (see "The service pattern" in `AGENTS.md`; `tools/services:check` enforces it):
 - Config sections: `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging`, `rateLimit`,

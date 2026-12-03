@@ -39,6 +39,75 @@ aws s3 presign s3://my-bucket/path/file.bin --expires-in 3600
 SDKs work with path-style addressing (`UsePathStyle: true` / `forcePathStyle: true`), or with
 virtual-hosted-style when `s3.baseDomains` and a wildcard DNS entry are configured.
 
+## Terraform
+
+Manage buckets and objects with the official `hashicorp/aws` provider (v5 or v6): point the `s3` and `s3control`
+endpoints at OpenS3 and use path-style addressing.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+  s3_use_path_style           = true
+
+  endpoints {
+    s3        = "http://s3.localhost:9410"
+    s3control = "http://s3.localhost:9410"
+  }
+}
+
+resource "aws_s3_bucket" "assets" {
+  bucket = "my-assets"
+  tags   = { team = "web" }
+}
+
+resource "aws_s3_bucket_versioning" "assets" {
+  bucket = aws_s3_bucket.assets.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+```
+
+Provider v6 reads and writes bucket tags through S3 Control, which the SDK sends to `<account-id>.<s3control host>`:
+that name must resolve to OpenS3 (`*.localhost` does on most systems; otherwise use a wildcard DNS record).
+
+Supported: `aws_s3_bucket`, `aws_s3_bucket_versioning`, `aws_s3_bucket_policy`, `aws_s3_bucket_cors_configuration`,
+`aws_s3_object` and the `s3` state backend:
+
+```hcl
+terraform {
+  backend "s3" {
+    bucket                      = "tf-state"
+    key                         = "prod/terraform.tfstate"
+    region                      = "us-east-1"
+    endpoints                   = { s3 = "http://localhost:9410" }
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+  }
+}
+```
+
+See the [API reference](api-reference.md#terraform) for the details.
+
+Run it from [examples/s3/terraform](../../examples/s3/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/s3/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Deploy
 
 | How | Command |

@@ -19,7 +19,7 @@ type GroupInput struct {
 	ServiceRoleArn       string
 	Description          *string
 	EC2TagFilters        []EC2TagFilter
-	OnPremisesTags       []TagFilter
+	OnPremisesTags       []TagFilter `json:"OnPremisesInstanceTagFilters"`
 	AutoScalingGroups    []AutoScalingGroup
 	AlarmConfiguration   *AlarmConfiguration
 	TriggerConfiguration *TriggerConfig
@@ -596,11 +596,16 @@ func (e *Engine) putTags(tx kv.Tx, arn string, tags map[string]string) error {
 	return kv.PutJSON(tx, bucketTags, arn, existing)
 }
 
-// CanonicalArn rewrites the AWS deployment group ARN form
+// CanonicalArn fills in a missing account and rewrites the AWS deployment group ARN form
 // (deploymentgroup:<app>/<group>, what the AWS SDKs and Terraform build) to
 // the OpenCodeDeploy form (application:<app>:deploymentgroup:<group>).
 // Other ARNs are returned unchanged.
 func (e *Engine) CanonicalArn(arn string) string {
+	// The SDKs and Terraform leave the account out when they do not know it
+	// (skip_requesting_account_id): use the configured account.
+	if rest, ok := strings.CutPrefix(arn, "arn:aws:codedeploy:"+e.opts.Region+"::"); ok {
+		arn = "arn:aws:codedeploy:" + e.opts.Region + ":" + e.opts.AccountID + ":" + rest
+	}
 	prefix := "arn:aws:codedeploy:" + e.opts.Region + ":" + e.opts.AccountID + ":deploymentgroup:"
 	ref, ok := strings.CutPrefix(arn, prefix)
 	if !ok {

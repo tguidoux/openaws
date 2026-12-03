@@ -11,6 +11,7 @@
 | [k8s.no-auth.yaml](kubernetes/k8s.no-auth.yaml) | Disabled | Memory | Staging |
 | [k8s.with-creds.yaml](kubernetes/k8s.with-creds.yaml) | Pre-seeded | Memory | Staging |
 | [k8s.persistent.yaml](kubernetes/k8s.persistent.yaml) | Pre-seeded | SQLite + PVC | Production-like |
+| [terraform/main.tf](terraform/main.tf) | Pre-seeded (dev key) | — | Terraform `hashicorp/aws`: parameters |
 
 For production Kubernetes deployments prefer the [Helm chart](../../deploy/helm/ssm).
 

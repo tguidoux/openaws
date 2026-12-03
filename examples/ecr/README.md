@@ -13,6 +13,7 @@ Ready-to-use examples for running OpenECR in various environments.
 | Kubernetes (raw manifests) | `kubectl apply -f examples/ecr/kubernetes/k8s.yaml` |
 | Helm | `helm install ecr deploy/helm/ecr --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set ecr.enabled=true --set ecr.secret.serverSecret=...` |
+| Terraform (`hashicorp/aws`) | `cd examples/ecr/terraform && terraform init && terraform apply` |
 
 ## Push and pull with docker
 

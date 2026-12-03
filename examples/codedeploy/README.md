@@ -13,6 +13,7 @@ Ready-to-use examples for running OpenCodeDeploy in various environments.
 | Kubernetes (raw manifests) | `kubectl apply -f examples/codedeploy/kubernetes/k8s.yaml` |
 | Helm | `helm install codedeploy deploy/helm/codedeploy --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set codedeploy.enabled=true --set codedeploy.secret.serverSecret=...` |
+| Terraform (`hashicorp/aws`) | `cd examples/codedeploy/terraform && terraform init && terraform apply` |
 
 ## Calling the API
 

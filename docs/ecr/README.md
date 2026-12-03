@@ -77,6 +77,50 @@ authorized as `ecr:CreateRepository`; `docker push` / `crane` / `oci_push` then 
 - **Storage**: metadata in the shared kv store (memory, SQLite, Badger, PostgreSQL); blobs in a
   pluggable store (filesystem, S3-compatible, memory).
 
+## Terraform
+
+Manage repositories with the official `hashicorp/aws` provider (v5 or v6): point the `ecr` endpoint at OpenECR.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    ecr = "http://localhost:9400"
+  }
+}
+
+resource "aws_ecr_repository" "app" {
+  name                 = "my-app"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+```
+
+Supported: `aws_ecr_repository`, `aws_ecr_repository_policy`, `aws_ecr_lifecycle_policy`,
+`aws_ecr_registry_policy`, `aws_ecr_pull_through_cache_rule`, and the `aws_ecr_repository` /
+`aws_ecr_authorization_token` data sources. `repository_url` is `<ecr.registryHost>/<name>`, ready for
+`docker push`.
+
+Run it from [examples/ecr/terraform](../../examples/ecr/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/ecr/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Deploy
 
 | How | Command |

@@ -66,13 +66,24 @@ func TestVersions_JSONSchemaValidator(t *testing.T) {
 	require.NoError(t, f.e.ValidateConfiguration(f.app.Id, p.Id, "1"))
 }
 
-func TestVersions_DeleteProtection(t *testing.T) {
+func TestVersions_DeleteDeployed(t *testing.T) {
 	f := newFixture(t)
 	f.createVersion(t, checkoutDoc)
 	_, err := f.e.Publish(f.ctx, f.app.Id, f.env.Id, f.profile.Id, 0, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, flags.CodeConflict, codeOf(f.e.DeleteHostedConfigurationVersion(f.ctx, f.app.Id, f.profile.Id, 1)))
 	assert.Equal(t, flags.CodeConflict, codeOf(f.e.DeleteConfigurationProfile(f.ctx, f.app.Id, f.profile.Id)))
+
+	// Like AppConfig, a deployed version can be deleted (Terraform deletes it
+	// while the deployment still exists); environments keep serving it.
+	require.NoError(t, f.e.DeleteHostedConfigurationVersion(f.ctx, f.app.Id, f.profile.Id, 1))
+	_, err = f.e.GetHostedConfigurationVersion(f.app.Id, f.profile.Id, 1)
+	assert.True(t, flags.IsNotFound(err))
+	served, err := f.e.GetConfiguration(f.app.Id, f.env.Id, f.profile.Id, "client-1", "")
+	require.NoError(t, err)
+	assert.Equal(t, "1", served.ConfigurationVersion)
+	assert.NotEmpty(t, served.Content)
+
+	require.NoError(t, f.e.DeleteConfigurationProfile(f.ctx, f.app.Id, f.profile.Id))
 }
 
 func TestDiffVersions(t *testing.T) {

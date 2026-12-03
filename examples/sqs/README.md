@@ -45,6 +45,7 @@ examples/sqs/
 | [K8s — No Auth](kubernetes/) | Disabled | Memory | Staging |
 | [K8s — With Creds](kubernetes/) | Enabled (pre-seeded) | Memory | Staging |
 | [K8s — Persistent](kubernetes/) | Enabled (pre-seeded) | SQLite + PVC | Prod |
+| [Terraform](terraform/main.tf) | Enabled (dev key) | — | Terraform `hashicorp/aws`: queues, DLQ, policy |
 
 ## Choosing an Example
 

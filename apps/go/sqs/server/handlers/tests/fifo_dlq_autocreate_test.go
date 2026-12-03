@@ -494,3 +494,33 @@ func TestDLQ_SetQueueAttributes_RedrivePolicyChangeAndClear(t *testing.T) {
 	receiveOnce()
 	assert.Equal(t, "1", count("set-dlq"), "a cleared redrive policy no longer redrives")
 }
+
+func TestDLQ_RedriveAllowPolicy(t *testing.T) {
+	h := newTestHandler()
+	ctx := context.Background()
+	url := "http://localhost:9324/123456789012/allow-dlq"
+	_, err := h.HandleRequest(ctx, &mockRequest{action: "CreateQueue", queueName: "allow-dlq"}, handlers.JSONProtocol)
+	require.NoError(t, err)
+
+	policy := `{"redrivePermission":"byQueue","sourceQueueArns":["arn:aws:sqs:us-east-1:123456789012:allow-src"]}`
+	_, err = h.HandleRequest(ctx, &mockRequest{
+		action: "SetQueueAttributes", queueURL: url, attributes: map[string]string{"RedriveAllowPolicy": policy},
+	}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	resp, err := h.HandleRequest(ctx, &mockRequest{action: "GetQueueAttributes", queueURL: url, attributeNames: []string{"All"}}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.Equal(t, policy, resp.Attributes["RedriveAllowPolicy"])
+
+	_, err = h.HandleRequest(ctx, &mockRequest{
+		action: "SetQueueAttributes", queueURL: url, attributes: map[string]string{"RedriveAllowPolicy": `{"redrivePermission":"byQueue"}`},
+	}, handlers.JSONProtocol)
+	assert.Error(t, err)
+
+	_, err = h.HandleRequest(ctx, &mockRequest{
+		action: "SetQueueAttributes", queueURL: url, attributes: map[string]string{"RedriveAllowPolicy": ""},
+	}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	resp, err = h.HandleRequest(ctx, &mockRequest{action: "GetQueueAttributes", queueURL: url, attributeNames: []string{"All"}}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.NotContains(t, resp.Attributes, "RedriveAllowPolicy")
+}

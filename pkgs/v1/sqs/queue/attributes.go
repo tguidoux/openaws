@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync"
@@ -22,6 +23,7 @@ type QueueAttributes struct {
 	QueueArn                      string `yaml:"queueArn"`
 	Policy                        string `yaml:"policy"`
 	RedrivePolicy                 string `yaml:"redrivePolicy"`
+	RedriveAllowPolicy            string `yaml:"redriveAllowPolicy"`
 	FifoQueue                     bool   `yaml:"fifoQueue"`
 	ContentBasedDeduplication     bool   `yaml:"contentBasedDeduplication"`
 	KmsMasterKeyId                string `yaml:"kmsMasterKeyId"`
@@ -65,6 +67,8 @@ func (a *QueueAttributes) GetAttribute(name string) (string, bool) {
 		return a.Policy, true
 	case types.AttributeRedrivePolicy:
 		return a.RedrivePolicy, true
+	case types.AttributeRedriveAllowPolicy:
+		return a.RedriveAllowPolicy, true
 	case types.AttributeFifoQueue:
 		return strconv.FormatBool(a.FifoQueue), true
 	case types.AttributeContentBasedDeduplication:
@@ -158,6 +162,11 @@ func (a *QueueAttributes) SetAttribute(name, value string) error {
 			return fmt.Errorf("invalid RedrivePolicy: maxReceiveCount must be between 1 and 1000")
 		}
 		a.RedrivePolicy = value
+	case types.AttributeRedriveAllowPolicy:
+		if err := validateRedriveAllowPolicy(value); err != nil {
+			return err
+		}
+		a.RedriveAllowPolicy = value
 	case types.AttributeFifoQueue:
 		v, err := strconv.ParseBool(value)
 		if err != nil {
@@ -212,6 +221,7 @@ func (a *QueueAttributes) AllAttributes() map[string]string {
 	result[types.AttributeQueueArn] = a.QueueArn
 	result[types.AttributePolicy] = a.Policy
 	result[types.AttributeRedrivePolicy] = a.RedrivePolicy
+	result[types.AttributeRedriveAllowPolicy] = a.RedriveAllowPolicy
 	result[types.AttributeFifoQueue] = strconv.FormatBool(a.FifoQueue)
 	result[types.AttributeContentBasedDeduplication] = strconv.FormatBool(a.ContentBasedDeduplication)
 	result[types.AttributeKmsMasterKeyId] = a.KmsMasterKeyId
@@ -234,6 +244,7 @@ var validAttributes = []string{
 	types.AttributeQueueArn,
 	types.AttributePolicy,
 	types.AttributeRedrivePolicy,
+	types.AttributeRedriveAllowPolicy,
 	types.AttributeFifoQueue,
 	types.AttributeContentBasedDeduplication,
 	types.AttributeKmsMasterKeyId,
@@ -274,6 +285,7 @@ func (a *QueueAttributes) cloneUnlocked() QueueAttributes {
 		QueueArn:                      a.QueueArn,
 		Policy:                        a.Policy,
 		RedrivePolicy:                 a.RedrivePolicy,
+		RedriveAllowPolicy:            a.RedriveAllowPolicy,
 		FifoQueue:                     a.FifoQueue,
 		ContentBasedDeduplication:     a.ContentBasedDeduplication,
 		KmsMasterKeyId:                a.KmsMasterKeyId,
@@ -307,6 +319,7 @@ func (a *QueueAttributes) SetAttributes(attrs map[string]string) error {
 	a.QueueArn = clone.QueueArn
 	a.Policy = clone.Policy
 	a.RedrivePolicy = clone.RedrivePolicy
+	a.RedriveAllowPolicy = clone.RedriveAllowPolicy
 	a.FifoQueue = clone.FifoQueue
 	a.ContentBasedDeduplication = clone.ContentBasedDeduplication
 	a.KmsMasterKeyId = clone.KmsMasterKeyId
@@ -387,6 +400,11 @@ func (a *QueueAttributes) validateAndSet(name, value string) error {
 			return fmt.Errorf("invalid RedrivePolicy: maxReceiveCount must be between 1 and 1000")
 		}
 		a.RedrivePolicy = value
+	case types.AttributeRedriveAllowPolicy:
+		if err := validateRedriveAllowPolicy(value); err != nil {
+			return err
+		}
+		a.RedriveAllowPolicy = value
 	case types.AttributeFifoQueue:
 		v, err := strconv.ParseBool(value)
 		if err != nil {
@@ -422,6 +440,35 @@ func (a *QueueAttributes) validateAndSet(name, value string) error {
 		a.SqsManagedSseEnabled = v
 	default:
 		return fmt.Errorf("unknown attribute: %s", name)
+	}
+	return nil
+}
+
+// validateRedriveAllowPolicy checks a RedriveAllowPolicy ("" removes it):
+// redrivePermission allowAll, denyAll or byQueue, with 1-10 sourceQueueArns
+// for byQueue only.
+func validateRedriveAllowPolicy(value string) error {
+	if value == "" {
+		return nil
+	}
+	var p struct {
+		RedrivePermission string   `json:"redrivePermission"`
+		SourceQueueArns   []string `json:"sourceQueueArns"`
+	}
+	if err := json.Unmarshal([]byte(value), &p); err != nil {
+		return fmt.Errorf("invalid RedriveAllowPolicy: %w", err)
+	}
+	switch p.RedrivePermission {
+	case "allowAll", "denyAll":
+		if len(p.SourceQueueArns) > 0 {
+			return fmt.Errorf("invalid RedriveAllowPolicy: sourceQueueArns is only allowed with redrivePermission byQueue")
+		}
+	case "byQueue":
+		if len(p.SourceQueueArns) < 1 || len(p.SourceQueueArns) > 10 {
+			return fmt.Errorf("invalid RedriveAllowPolicy: byQueue needs 1 to 10 sourceQueueArns")
+		}
+	default:
+		return fmt.Errorf("invalid RedriveAllowPolicy: redrivePermission must be allowAll, denyAll or byQueue")
 	}
 	return nil
 }

@@ -91,8 +91,8 @@ pattern — and use the newest services (`tickets`, `flags`) as the reference fo
 | Domain | `pkgs/v1/<svc>`: `New(store kv.Store, opts Options) *Engine`; no HTTP or wire-format code |
 | Middleware | `RequestLogger` → SigV4 `Auth` (+ OpenIAM via `iamauth.Setup`/`Apply`) → rate limiter (`pkgs/v1/server/middleware`), then `console.Setup` |
 | Helm | `deploy/helm/<svc>`: `Chart.yaml`, `values.yaml` (`config:` mirrors `config.yaml`), `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt`; dependency of the umbrella chart; listed in `deploy/helm/test.sh` |
-| Docs | `docs/<svc>/`: `README.md`, `configuration.md`, `AGENTS.md` (+ `api-reference.md` once actions exist) |
-| Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` |
+| Docs | `docs/<svc>/`: `README.md` (with a `## Terraform` section), `configuration.md`, `AGENTS.md` (+ `api-reference.md` once actions exist) |
+| Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` (+ `terraform/main.tf` when Terraform resources exist) |
 | Stacks | runs in `apps/docker_compose/openaws` (image in `BUILD.bazel` + service in `docker-compose.yml`) and `examples/openaws/docker-compose.yml`, registered with the console |
 | Registry | `services.yaml`, root `BUILD.bazel` `service_files`, README services table, `CHANGELOG.md` |
 

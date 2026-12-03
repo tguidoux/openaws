@@ -101,6 +101,47 @@ See [examples/ssm/README.md](../../examples/ssm/README.md) and [deploy/helm/ssm/
 
 Details and limitations: [api-reference.md](api-reference.md).
 
+## Terraform
+
+Manage SSM parameters with the official `hashicorp/aws` provider (v5 or v6): point the `ssm` endpoint (and `kms`,
+for `SecureString` keys) at OpenSSM.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    ssm = "http://localhost:9330"
+    kms = "http://localhost:9330"
+  }
+}
+
+resource "aws_ssm_parameter" "db_password" {
+  name  = "/myapp/prod/db/password"
+  type  = "SecureString" # encrypted with the OpenSSM local KMS key
+  value = var.db_password
+}
+```
+
+Supported: `aws_ssm_parameter` (`String`, `StringList`, `SecureString`, tags, import) and the `aws_ssm_parameter` /
+`aws_ssm_parameters_by_path` data sources. Documents, activations and Run Command are not managed by Terraform here.
+
+Run it from [examples/ssm/terraform](../../examples/ssm/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/ssm/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Documentation
 
 | Document | Contents |

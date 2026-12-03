@@ -36,7 +36,8 @@ Notes:
 - Feature flag profiles validate content against the [flag document format](targeting.md); `JSON_SCHEMA`
   validators run on every profile. `LAMBDA` validators, KMS and non-hosted `LocationUri`s are rejected.
 - Deleting an application requires deleting its environments and profiles first; deleting a profile
-  requires deleting its versions; versions served to an environment cannot be deleted.
+  requires deleting its versions. Like AppConfig, a version served to an environment can be deleted: it leaves the
+  control plane and environments keep serving it until the next deployment.
 - List operations accept `max_results` (max 50) and `next_token`.
 - `GetAccountSettings`, `UpdateAccountSettings` and extensions are not implemented.
 

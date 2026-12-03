@@ -60,6 +60,9 @@ func TestAWSSDKApprovalAndHooks(t *testing.T) {
 		ApplicationName:     aws.String("shop"),
 		DeploymentGroupName: aws.String("prod"),
 		ServiceRoleArn:      aws.String("arn:aws:iam::123456789012:role/deploy"),
+		OnPremisesInstanceTagFilters: []types.TagFilter{
+			{Key: aws.String("env"), Value: aws.String("prod"), Type: types.TagFilterTypeKeyAndValue},
+		},
 		AutoRollbackConfiguration: &types.AutoRollbackConfiguration{
 			Enabled: true, Events: []types.AutoRollbackEvent{types.AutoRollbackEventDeploymentFailure},
 		},
@@ -143,6 +146,14 @@ func TestAWSSDKApprovalAndHooks(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, types.OutdatedInstancesStrategyUpdate, prodGroup.DeploymentGroupInfo.OutdatedInstancesStrategy)
+	require.Len(t, prodGroup.DeploymentGroupInfo.OnPremisesInstanceTagFilters, 1)
+	assert.Equal(t, "env", *prodGroup.DeploymentGroupInfo.OnPremisesInstanceTagFilters[0].Key)
+
+	// The ARN without an account (Terraform with skip_requesting_account_id) names the same app.
+	_, err = cd.ListTagsForResource(ctx, &awscd.ListTagsForResourceInput{
+		ResourceArn: aws.String("arn:aws:codedeploy:us-east-1::application:shop"),
+	})
+	require.NoError(t, err)
 
 	cfg, err := cd.GetDeploymentConfig(ctx, &awscd.GetDeploymentConfigInput{
 		DeploymentConfigName: aws.String("CodeDeployDefault.HalfAtATime"),

@@ -165,6 +165,57 @@ volumes:
 and subject, tokens are at most 16 KiB and 24 hours long, and only RS256/ES256 tokens with a `kid` are accepted.
 Tokens are never logged.
 
+## Terraform
+
+Manage users, groups, roles and policies with the official `hashicorp/aws` provider (v5 or v6): point the `iam` and
+`sts` endpoints at OpenIAM. Policies created here are enforced on every service that has `openaws.iam.url` set.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    iam = "http://localhost:9380"
+    sts = "http://localhost:9380"
+  }
+}
+
+resource "aws_iam_user" "ci" {
+  name = "ci"
+}
+
+resource "aws_iam_access_key" "ci" {
+  user = aws_iam_user.ci.name
+}
+
+resource "aws_iam_user_policy_attachment" "ci" {
+  user       = aws_iam_user.ci.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSQSFullAccess"
+}
+```
+
+Supported: `aws_iam_user`, `aws_iam_group`, `aws_iam_group_membership`, `aws_iam_user_group_membership`,
+`aws_iam_role`, `aws_iam_instance_profile`, `aws_iam_policy`, `aws_iam_user_policy`, `aws_iam_group_policy`,
+`aws_iam_role_policy`, the `*_policy_attachment` resources, `aws_iam_access_key`,
+`aws_iam_openid_connect_provider` and the `aws_iam_policy_document` data source. Without
+`skip_requesting_account_id`, the provider looks up the account with `sts:GetCallerIdentity`, which OpenIAM serves.
+
+Run it from [examples/iam/terraform](../../examples/iam/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/iam/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Deploy
 
 | How | Command |

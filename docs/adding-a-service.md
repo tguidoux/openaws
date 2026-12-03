@@ -159,6 +159,10 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
    (`arn:aws:<name>:<region>:<account>:<type>/<id>`), resource policy and tags each action touches, add a
    test, list them in [docs/iam/api-reference.md](iam/api-reference.md#service-actions-and-resources), and
    add `<Title>FullAccess` / `ReadOnlyAccess` managed policies in `pkgs/v1/iam/policies.go`.
+10. **Document Terraform** when the service has an AWS counterpart: fill the `## Terraform` section of
+    `docs/<name>/README.md` (provider `endpoints` key, example, supported `hashicorp/aws` resources), add a
+    runnable `examples/<name>/terraform/main.tf`, and list the resources in [docs/terraform.md](terraform.md).
+    Check it with `terraform apply`, a clean `terraform plan` and `terraform destroy` on provider v5 and v6.
 
 ## Releasing
 

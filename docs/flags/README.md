@@ -64,6 +64,53 @@ KMS encryption of hosted versions, Lambda validators, CloudWatch alarm rollbacks
 (OpenFlags assigns variations and reports exposures through SDK callbacks; analyze them in your own
 analytics pipeline).
 
+## Terraform
+
+Manage AppConfig resources with the official `hashicorp/aws` provider (v5 or v6): point the `appconfig` endpoint at
+OpenFlags.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    appconfig = "http://localhost:9370"
+  }
+}
+
+resource "aws_appconfig_application" "shop" {
+  name = "shop"
+}
+
+resource "aws_appconfig_configuration_profile" "flags" {
+  application_id = aws_appconfig_application.shop.id
+  name           = "flags"
+  location_uri   = "hosted"
+  type           = "AWS.AppConfig.FeatureFlags"
+}
+```
+
+Supported: `aws_appconfig_application`, `aws_appconfig_environment`, `aws_appconfig_configuration_profile`,
+`aws_appconfig_hosted_configuration_version`, `aws_appconfig_deployment_strategy`, `aws_appconfig_deployment` (tags
+and import included). Targeting rules, rollouts and experiments live in the flag document (see
+[targeting.md](targeting.md)) or the `/openflags/v1` API.
+
+Run it from [examples/flags/terraform](../../examples/flags/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/flags/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## openaws console
 
 Like every openaws service, OpenFlags registers with the optional [openaws console](../console.md) when

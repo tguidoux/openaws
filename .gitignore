@@ -73,3 +73,9 @@ coverage.html
 # =====================
 .internal/
 deploy/helm/*/charts/
+
+# Terraform examples
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*

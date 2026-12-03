@@ -13,6 +13,7 @@ Ready-to-use examples for running OpenS3 in various environments.
 | Kubernetes (raw manifests) | `kubectl apply -f examples/s3/kubernetes/k8s.yaml` |
 | Helm | `helm install s3 deploy/helm/s3 --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set s3.enabled=true --set s3.secret.serverSecret=...` |
+| Terraform (`hashicorp/aws`) | `cd examples/s3/terraform && terraform init && terraform apply` |
 
 ## Calling the API
 

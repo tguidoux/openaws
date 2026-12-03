@@ -67,7 +67,7 @@ func flagsResourceMapper(handler *handlers.Handler, engine *flags.Engine) iamaut
 				arns = append(arns, engine.StrategyArn(in.DeploymentStrategyId))
 			}
 		case op.Path["ResourceArn"] != "":
-			arns = append(arns, op.Path["ResourceArn"])
+			arns = append(arns, engine.CanonicalArn(op.Path["ResourceArn"]))
 		case op.Path["DeploymentStrategyId"] != "":
 			arns = append(arns, engine.StrategyArn(op.Path["DeploymentStrategyId"]))
 		case op.Path["DeploymentNumber"] != "":

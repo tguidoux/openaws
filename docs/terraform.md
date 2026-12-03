@@ -33,16 +33,20 @@ provider "aws" {
 
 ## Supported resources
 
+Each service README has a **Terraform** section, and each `examples/<svc>/terraform/main.tf` is a runnable
+example (tested with provider v5 and v6: apply, a clean re-plan, destroy).
+
 | Service | Resources |
 |---------|-----------|
-| OpenIAM | `aws_iam_user`, `aws_iam_group`, `aws_iam_group_membership`, `aws_iam_role`, `aws_iam_instance_profile`, `aws_iam_policy`, `aws_iam_*_policy_attachment`, `aws_iam_access_key`, `aws_iam_openid_connect_provider` |
-| OpenSSM | `aws_ssm_parameter` (String, StringList, SecureString) |
-| OpenSQS | `aws_sqs_queue` (redrive, policy, tags), `aws_sqs_queue_policy`, `aws_sqs_queue_redrive_policy` |
-| OpenCloudWatch | `aws_cloudwatch_metric_alarm` |
-| OpenFlags | `aws_appconfig_application`, `aws_appconfig_environment`, `aws_appconfig_configuration_profile`, `aws_appconfig_hosted_configuration_version`, `aws_appconfig_deployment_strategy` |
-| OpenECR | `aws_ecr_repository`, `aws_ecr_repository_policy`, `aws_ecr_lifecycle_policy` |
-| OpenCodeDeploy | `aws_codedeploy_app`, `aws_codedeploy_deployment_group`, `aws_codedeploy_deployment_config` |
-| OpenS3 | `aws_s3_bucket`, `aws_s3_bucket_versioning`, `aws_s3_object`, ...; also the `s3` state backend |
+| [OpenIAM](iam/README.md#terraform) | `aws_iam_user`, `aws_iam_group`, `aws_iam_group_membership`, `aws_iam_user_group_membership`, `aws_iam_role`, `aws_iam_instance_profile`, `aws_iam_policy`, `aws_iam_{user,group,role}_policy`, `aws_iam_*_policy_attachment`, `aws_iam_access_key`, `aws_iam_openid_connect_provider` ([example](../examples/iam/terraform/main.tf)) |
+| [OpenSSM](ssm/README.md#terraform) | `aws_ssm_parameter` (String, StringList, SecureString), `aws_ssm_parameter(s_by_path)` data sources ([example](../examples/ssm/terraform/main.tf)) |
+| [OpenSQS](sqs/README.md#terraform) | `aws_sqs_queue` (redrive, policy, tags, FIFO), `aws_sqs_queue_policy`, `aws_sqs_queue_redrive_policy`, `aws_sqs_queue_redrive_allow_policy` ([example](../examples/sqs/terraform/main.tf)) |
+| [OpenCloudWatch](cloudwatch/README.md#terraform) | `aws_cloudwatch_metric_alarm` (incl. metric math) ([example](../examples/cloudwatch/terraform/main.tf)) |
+| [OpenFlags](flags/README.md#terraform) | `aws_appconfig_application`, `aws_appconfig_environment`, `aws_appconfig_configuration_profile`, `aws_appconfig_hosted_configuration_version`, `aws_appconfig_deployment_strategy`, `aws_appconfig_deployment` ([example](../examples/flags/terraform/main.tf)) |
+| [OpenECR](ecr/README.md#terraform) | `aws_ecr_repository`, `aws_ecr_repository_policy`, `aws_ecr_lifecycle_policy`, `aws_ecr_registry_policy`, `aws_ecr_pull_through_cache_rule` ([example](../examples/ecr/terraform/main.tf)) |
+| [OpenCodeDeploy](codedeploy/README.md#terraform) | `aws_codedeploy_app`, `aws_codedeploy_deployment_group`, `aws_codedeploy_deployment_config` ([example](../examples/codedeploy/terraform/main.tf)) |
+| [OpenS3](s3/README.md#terraform) | `aws_s3_bucket`, `aws_s3_bucket_versioning`, `aws_s3_bucket_policy`, `aws_s3_bucket_cors_configuration`, `aws_s3_object`; also the `s3` state backend ([example](../examples/s3/terraform/main.tf)) |
+| OpenTickets | No AWS counterpart, so no `hashicorp/aws` resources; use the API (see [tickets](tickets/README.md)) |
 
 ## Notes
 

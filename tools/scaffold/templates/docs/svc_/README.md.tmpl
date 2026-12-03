@@ -24,6 +24,13 @@ The scaffold implements a single example action flow: every request is dispatche
 `UnknownOperationException` error response. Implement real actions by registering them in the
 `actions` map in [handlers.go](../../apps/go/{{.Name}}/server/handlers/handlers.go).
 
+## Terraform
+
+When {{.Title}} implements the {{.AWS}} actions the Terraform `hashicorp/aws` provider calls, point the provider's
+endpoint for this service at `http://localhost:{{.Ports.API}}`, add a runnable example in
+`examples/{{.Name}}/terraform/main.tf`, and list the supported resources here and in
+[docs/terraform.md](../terraform.md).
+
 ## Deploy
 
 | How | Command |

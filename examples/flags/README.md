@@ -8,6 +8,7 @@ Ready-to-use examples for running OpenFlags and using feature flags from your ap
 | [docker-compose/](docker-compose/docker-compose.yml) | OpenFlags with SQLite persistence, seeded credentials and a seeded application |
 | [kubernetes/k8s.yaml](kubernetes/k8s.yaml) | Plain Kubernetes manifests (prefer the Helm chart) |
 | [Go SDK example](../../apps/go/flags/playground/sdk_example/main.go) | Local evaluation with `pkgs/v1/flags/client` |
+| [terraform/main.tf](terraform/main.tf) | Terraform `hashicorp/aws`: application, environment, flag profile, version, deployment |
 
 ## Quick reference
 

@@ -69,6 +69,55 @@ aws cloudwatch get-metric-statistics --namespace MyApp --metric-name Latency --s
 Intakes authenticate with an **API key** = the secret access key of an openaws access key (or
 `<accessKeyId>:<secretAccessKey>`); see [intake.md](intake.md).
 
+## Terraform
+
+Manage metric alarms with the official `hashicorp/aws` provider (v5 or v6): point the `cloudwatch` endpoint at
+OpenCloudWatch.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    cloudwatch = "http://localhost:9340"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "high_latency" {
+  alarm_name          = "api-high-latency"
+  namespace           = "MyApp"
+  metric_name         = "Latency"
+  dimensions          = { Service = "api" }
+  extended_statistic  = "p99"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 3
+  threshold           = 500
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+}
+```
+
+Supported: `aws_cloudwatch_metric_alarm` (single metric, extended statistics, metric math `metric_query`, tags,
+import). Alarms are evaluated against the stored metrics every `alarms.evaluationIntervalSeconds`; alarm actions
+are recorded in the alarm history, not delivered. Dashboards, composite alarms and CloudWatch Logs are not supported.
+
+Run it from [examples/cloudwatch/terraform](../../examples/cloudwatch/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/cloudwatch/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Deploy
 
 | How | Command |
