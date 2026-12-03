@@ -25,10 +25,12 @@ import (
 
 // kv buckets.
 const (
-	bucketApps        = "flags.apps"
-	bucketEnvs        = "flags.envs"
-	bucketProfiles    = "flags.profiles"
-	bucketVersions    = "flags.versions"
+	bucketApps     = "flags.apps"
+	bucketEnvs     = "flags.envs"
+	bucketProfiles = "flags.profiles"
+	bucketVersions = "flags.versions"
+	// bucketRetired keeps deleted versions an environment still serves.
+	bucketRetired     = "flags.versions.retired"
 	bucketStrategies  = "flags.strategies"
 	bucketDeployments = "flags.deployments"
 	bucketInProgress  = "flags.deployments.inprogress"

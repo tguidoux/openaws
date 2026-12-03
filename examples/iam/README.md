@@ -13,6 +13,7 @@ Ready-to-use examples for running OpenIAM and enforcing it on the other openaws 
 | Kubernetes (raw manifests) | `kubectl apply -f examples/iam/kubernetes/k8s.yaml` |
 | Helm | `helm install iam deploy/helm/iam --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella, enforced everywhere) | `helm install openaws deploy/helm/openaws --set global.openaws.token.value=$(openssl rand -hex 32) --set iam.enabled=true --set iam.secret.serverSecret=... --set global.openaws.iamEnabled=true --set sqs.enabled=true ...` |
+| Terraform (`hashicorp/aws`) | `cd examples/iam/terraform && terraform init && terraform apply` |
 
 ## Walkthrough
 

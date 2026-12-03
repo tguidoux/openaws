@@ -64,7 +64,7 @@ func (e *Engine) GetDeployedFlags(app, env, profile, clientID string, useLatest 
 		if version == 0 {
 			return nil
 		}
-		v, err := getVersionNumber(r, t.Application.Id, t.Profile.Id, version)
+		v, err := getServedVersion(r, t.Application.Id, t.Profile.Id, version)
 		if err != nil {
 			return err
 		}

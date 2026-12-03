@@ -61,6 +61,7 @@ const (
 	AttributeQueueArn                              = "QueueArn"
 	AttributeReceiveMessageWaitTimeSeconds         = "ReceiveMessageWaitTimeSeconds"
 	AttributeRedrivePolicy                         = "RedrivePolicy"
+	AttributeRedriveAllowPolicy                    = "RedriveAllowPolicy"
 	AttributeVisibilityTimeout                     = "VisibilityTimeout"
 	AttributeKmsMasterKeyId                        = "KmsMasterKeyId"
 	AttributeKmsDataKeyReusePeriodSeconds          = "KmsDataKeyReusePeriodSeconds"

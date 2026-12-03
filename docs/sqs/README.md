@@ -98,6 +98,58 @@ kubectl apply -f examples/sqs/kubernetes/k8s.with-creds.yaml
 
 See [`examples/sqs/README.md`](../../examples/sqs/README.md) for the full overview.
 
+## Terraform
+
+Manage queues with the official `hashicorp/aws` provider (v5 or v6): point the `sqs` endpoint at OpenSQS.
+
+```hcl
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "AKIA..."
+  secret_key                  = "..."
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    sqs = "http://localhost:9324"
+  }
+}
+
+resource "aws_sqs_queue" "orders_dlq" {
+  name = "orders-dlq"
+}
+
+resource "aws_sqs_queue" "orders" {
+  name                       = "orders"
+  visibility_timeout_seconds = 60
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.orders_dlq.arn
+    maxReceiveCount     = 5
+  })
+  tags = { team = "checkout" }
+}
+```
+
+Supported: `aws_sqs_queue` (Standard and FIFO, redrive, policy, tags), `aws_sqs_queue_policy`,
+`aws_sqs_queue_redrive_policy`, `aws_sqs_queue_redrive_allow_policy` and the `aws_sqs_queue` data source.
+
+`terraform import` works with provider v5. Provider v6 only imports queue URLs of the form
+`https://sqs.<region>.<domain>/<account>/<name>`: to import with v6, set `sqs.nodeAddress` to such an `https://` URL
+(behind a TLS proxy). Creating and managing queues works with any address. Startup queues of `config.yaml`
+(`queues.startup`) already exist, so import them instead of creating them.
+
+Run it from [examples/sqs/terraform](../../examples/sqs/terraform/main.tf) against a local server (it uses the dev
+key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
+
+```bash
+cd examples/sqs/terraform
+terraform init && terraform apply
+```
+
+See [docs/terraform.md](../terraform.md) for a provider block covering every service.
+
 ## Features
 
 - **SQS-compatible API** — 23 actions implemented:

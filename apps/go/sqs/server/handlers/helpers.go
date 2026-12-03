@@ -109,6 +109,7 @@ func queryableAttributeNames() []string {
 		types.AttributeQueueArn,
 		types.AttributeReceiveMessageWaitTimeSeconds,
 		types.AttributeRedrivePolicy,
+		types.AttributeRedriveAllowPolicy,
 		types.AttributeVisibilityTimeout,
 		types.AttributeFifoQueue,
 		types.AttributeContentBasedDeduplication,

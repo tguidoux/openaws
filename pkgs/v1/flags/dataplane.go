@@ -122,7 +122,7 @@ func (e *Engine) GetLatestConfiguration(token string) (*LatestConfiguration, err
 		if version == 0 || version == t.Version {
 			return nil
 		}
-		v, err := getVersionNumber(r, t.ApplicationId, t.ProfileId, version)
+		v, err := getServedVersion(r, t.ApplicationId, t.ProfileId, version)
 		if err != nil {
 			return err
 		}
@@ -185,7 +185,7 @@ func (e *Engine) GetConfiguration(app, env, profile, clientID, clientVersion str
 		if out.ConfigurationVersion == clientVersion {
 			return nil
 		}
-		v, err := getVersionNumber(r, t.Application.Id, t.Profile.Id, version)
+		v, err := getServedVersion(r, t.Application.Id, t.Profile.Id, version)
 		if err != nil {
 			return err
 		}

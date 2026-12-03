@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **docs**: a **Terraform** section in every service README (provider setup, example resources, supported
+  resources, caveats) and a runnable `examples/<svc>/terraform/main.tf` per service, tested with provider v5 and v6.
+- **sqs**: the `RedriveAllowPolicy` queue attribute (`aws_sqs_queue_redrive_allow_policy`).
+
+### Fixed
+- **s3**: S3 Control requests (`ListTagsForResource`, `TagResource`, `UntagResource`) from the AWS SDK and
+  Terraform provider v6 no longer fail with `SignatureDoesNotMatch`: like the SDK (its s3control endpoint rules
+  disable double encoding), OpenS3 verifies the escaped path encoded once. The docs no longer claim that
+  `skip_requesting_account_id` avoids S3 Control.
+- **sqs**: `SetQueueAttributes` with an empty `RedrivePolicy` removes the dead-letter queue instead of failing
+  (Terraform deletes `aws_sqs_queue_redrive_policy` this way), and a `RedrivePolicy` set, changed or removed
+  after creation now takes effect immediately (the stores kept the redrive settings of `CreateQueue`).
+- **codedeploy**: `CreateDeploymentGroup`/`UpdateDeploymentGroup` read the AWS member
+  `onPremisesInstanceTagFilters` (on-premises tag filters were dropped), and tag actions accept ARNs without an
+  account (`arn:aws:codedeploy:<region>::application:<name>`, what Terraform builds with
+  `skip_requesting_account_id`).
+- **flags**: tag actions accept ARNs without an account (Terraform with `skip_requesting_account_id`), and like
+  AppConfig a hosted configuration version that is still deployed can be deleted: environments keep serving it
+  until the next deployment (Terraform destroy of `aws_appconfig_hosted_configuration_version` failed with 409).
+- **codedeploy**: deployment groups store and return `outdatedInstancesStrategy` (default `UPDATE`, like AWS) and
+  `terminationHookEnabled`, so Terraform `aws_codedeploy_deployment_group` shows no drift.
+
+## v0.7.0 (2026-12-02) and the earlier releases since 2026-11-29
+
+### Added
 - **terraform**: the official Terraform `hashicorp/aws` provider (v5 and v6) works against openaws with custom
   endpoints; see the new [docs/terraform.md](docs/terraform.md) (supported resources, provider block, S3 state
   backend on OpenS3).

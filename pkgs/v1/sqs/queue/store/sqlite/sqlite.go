@@ -832,3 +832,11 @@ func (s *SQLiteStore) redriveIfNeededLocked(ctx context.Context) {
 		s.redriveFunc(msg)
 	}
 }
+
+// SetRedrive implements store.RedriveConfigurer.
+func (s *SQLiteStore) SetRedrive(maxReceiveCount int, fn store.RedriveFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.maxReceiveCount = maxReceiveCount
+	s.redriveFunc = fn
+}

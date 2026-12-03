@@ -586,3 +586,11 @@ func (s *MemoryStore) removeMessage(mm *memoryMessage) {
 		}
 	}
 }
+
+// SetRedrive implements store.RedriveConfigurer.
+func (s *MemoryStore) SetRedrive(maxReceiveCount int, fn store.RedriveFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.maxReceiveCount = maxReceiveCount
+	s.redriveFunc = fn
+}

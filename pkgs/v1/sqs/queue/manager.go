@@ -70,20 +70,12 @@ func (qm *QueueManager) CreateQueue(name string, attrs *QueueAttributes) (*Queue
 		MessageRetentionPeriod:    attrs.MessageRetentionPeriod,
 	}
 
-	if attrs.RedrivePolicy != "" {
-		rp, err := dlq.ParseRedrivePolicy(attrs.RedrivePolicy)
-		if err != nil {
-			return nil, fmt.Errorf("invalid redrive policy for queue %q: %w", name, err)
-		}
-		if rp.MaxReceiveCount > 0 {
-			storeCfg.MaxReceiveCount = rp.MaxReceiveCount
-			// Set up the redrive callback that sends messages to the DLQ
-			dlqArn := rp.DeadLetterTargetArn
-			storeCfg.RedriveFunc = func(msg *types.Message) {
-				qm.redriveMessage(dlqArn, msg)
-			}
-		}
+	maxReceiveCount, redriveFunc, err := qm.redriveConfig(attrs.RedrivePolicy)
+	if err != nil {
+		return nil, fmt.Errorf("invalid redrive policy for queue %q: %w", name, err)
 	}
+	storeCfg.MaxReceiveCount = maxReceiveCount
+	storeCfg.RedriveFunc = redriveFunc
 
 	// Create the message store via the factory
 	msgStore, err := qm.storeFactory(name, attrs.VisibilityTimeout, qm.serverSecret, storeCfg)
@@ -95,6 +87,36 @@ func (qm *QueueManager) CreateQueue(name string, attrs *QueueAttributes) (*Queue
 	qm.queues[name] = q
 
 	return q, nil
+}
+
+// redriveConfig returns the store dead-letter settings of a RedrivePolicy
+// (0 and nil when it is empty).
+func (qm *QueueManager) redriveConfig(policy string) (int, store.RedriveFunc, error) {
+	if policy == "" {
+		return 0, nil, nil
+	}
+	rp, err := dlq.ParseRedrivePolicy(policy)
+	if err != nil {
+		return 0, nil, err
+	}
+	if rp.MaxReceiveCount <= 0 {
+		return 0, nil, nil
+	}
+	dlqArn := rp.DeadLetterTargetArn
+	return rp.MaxReceiveCount, func(msg *types.Message) { qm.redriveMessage(dlqArn, msg) }, nil
+}
+
+// ApplyRedrivePolicy reconfigures the queue's store after its RedrivePolicy
+// changed (SetQueueAttributes); an empty policy stops redriving.
+func (qm *QueueManager) ApplyRedrivePolicy(q *Queue) error {
+	maxReceiveCount, redriveFunc, err := qm.redriveConfig(q.GetRedrivePolicy())
+	if err != nil {
+		return err
+	}
+	if rc, ok := q.Store().(store.RedriveConfigurer); ok {
+		rc.SetRedrive(maxReceiveCount, redriveFunc)
+	}
+	return nil
 }
 
 // DeleteQueue removes a queue and all its messages.

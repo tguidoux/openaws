@@ -81,6 +81,13 @@ type StoreConfig struct {
 	MessageRetentionPeriod    int // seconds; 0 means use default
 }
 
+// RedriveConfigurer is implemented by stores whose dead-letter settings can
+// change after creation (SetQueueAttributes with a new or empty RedrivePolicy).
+// maxReceiveCount 0 disables redrive.
+type RedriveConfigurer interface {
+	SetRedrive(maxReceiveCount int, fn RedriveFunc)
+}
+
 // RedriveFunc is called by a store when a message exceeds maxReceiveCount.
 // The store invokes this callback instead of making the message visible again.
 type RedriveFunc func(msg *types.Message)

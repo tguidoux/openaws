@@ -516,6 +516,15 @@ func (e *Engine) DeleteConfigurationProfile(ctx context.Context, appID, profileI
 		if len(versions) > 0 {
 			return conflict("ConfigurationProfile %s still has hosted configuration versions; delete them first", profileID)
 		}
+		retired, err := tx.List(bucketRetired, key(appID, profileID)+"/")
+		if err != nil {
+			return err
+		}
+		for _, r := range retired {
+			if err := tx.Delete(bucketRetired, r.Key); err != nil {
+				return err
+			}
+		}
 		active, err := tx.List(bucketActive, appID+"/")
 		if err != nil {
 			return err
@@ -613,6 +622,16 @@ func (e *Engine) putTags(tx kv.Tx, arn string, tags map[string]string) error {
 	return kv.PutJSON(tx, bucketTags, arn, existing)
 }
 
+// CanonicalArn fills in the account of an ARN without one
+// (arn:aws:appconfig:<region>::...), which the AWS SDKs and Terraform build
+// when they do not know the account ID (skip_requesting_account_id).
+func (e *Engine) CanonicalArn(arn string) string {
+	if rest, ok := strings.CutPrefix(arn, "arn:aws:appconfig:"+e.opts.Region+"::"); ok {
+		return "arn:aws:appconfig:" + e.opts.Region + ":" + e.opts.AccountID + ":" + rest
+	}
+	return arn
+}
+
 // resourceExists checks that arn names an existing OpenFlags resource.
 func (e *Engine) resourceExists(r kv.Reader, arn string) error {
 	prefix := "arn:aws:appconfig:" + e.opts.Region + ":" + e.opts.AccountID + ":"
@@ -642,6 +661,7 @@ func (e *Engine) resourceExists(r kv.Reader, arn string) error {
 
 // TagResource adds or replaces tags on a resource.
 func (e *Engine) TagResource(ctx context.Context, arn string, tags map[string]string) error {
+	arn = e.CanonicalArn(arn)
 	if len(tags) == 0 {
 		return badRequest("Tags must not be empty")
 	}
@@ -655,6 +675,7 @@ func (e *Engine) TagResource(ctx context.Context, arn string, tags map[string]st
 
 // UntagResource removes tag keys from a resource.
 func (e *Engine) UntagResource(ctx context.Context, arn string, keys []string) error {
+	arn = e.CanonicalArn(arn)
 	return e.store.Update(func(tx kv.Tx) error {
 		if err := e.resourceExists(tx, arn); err != nil {
 			return err
@@ -675,6 +696,7 @@ func (e *Engine) UntagResource(ctx context.Context, arn string, keys []string) e
 
 // ListTagsForResource returns a resource's tags.
 func (e *Engine) ListTagsForResource(arn string) (map[string]string, error) {
+	arn = e.CanonicalArn(arn)
 	tags := map[string]string{}
 	err := e.store.View(func(r kv.Reader) error {
 		if err := e.resourceExists(r, arn); err != nil {

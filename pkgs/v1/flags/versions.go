@@ -219,28 +219,27 @@ func labelMatches(filter, label string) bool {
 	return filter == label
 }
 
-// DeleteHostedConfigurationVersion deletes a version. Versions currently
-// served to an environment cannot be deleted.
+// DeleteHostedConfigurationVersion deletes a version. Like AppConfig, a
+// version an environment still serves can be deleted: it disappears from the
+// control plane, and the data plane keeps serving it until a new deployment
+// replaces it.
 func (e *Engine) DeleteHostedConfigurationVersion(ctx context.Context, appID, profileID string, n int) error {
 	return e.store.Update(func(tx kv.Tx) error {
-		if _, err := getVersionNumber(tx, appID, profileID, n); err != nil {
+		v, err := getVersionNumber(tx, appID, profileID, n)
+		if err != nil {
 			var p ConfigurationProfile
 			if perr := getProfile(tx, appID, profileID, &p); perr != nil {
 				return perr
 			}
 			return err
 		}
-		active, err := kv.ListJSON[activeConfig](tx, bucketActive, appID+"/")
+		served, err := versionServed(tx, appID, profileID, n)
 		if err != nil {
 			return err
 		}
-		entries, err := tx.List(bucketActive, appID+"/")
-		if err != nil {
-			return err
-		}
-		for i, a := range active {
-			if strings.HasSuffix(entries[i].Key, "/"+profileID) && (a.StableVersion == n || a.TargetVersion == n) {
-				return conflict("Version %d is deployed to an environment and cannot be deleted", n)
+		if served {
+			if err := kv.PutJSON(tx, bucketRetired, key(appID, profileID, numKey(n)), v); err != nil {
+				return err
 			}
 		}
 		if err := tx.Delete(bucketVersions, key(appID, profileID, numKey(n))); err != nil {
@@ -249,6 +248,39 @@ func (e *Engine) DeleteHostedConfigurationVersion(ctx context.Context, appID, pr
 		return e.recordAudit(ctx, tx, AuditEvent{Action: "DeleteHostedConfigurationVersion", ResourceType: "HostedConfigurationVersion",
 			ResourceID: key(profileID, strconv.Itoa(n)), ApplicationId: appID, Summary: auditf("deleted version %d", n)})
 	})
+}
+
+// versionServed reports whether an environment serves (or is rolling out)
+// version n of a profile.
+func versionServed(r kv.Reader, appID, profileID string, n int) (bool, error) {
+	active, err := kv.ListJSON[activeConfig](r, bucketActive, appID+"/")
+	if err != nil {
+		return false, err
+	}
+	entries, err := r.List(bucketActive, appID+"/")
+	if err != nil {
+		return false, err
+	}
+	for i, a := range active {
+		if strings.HasSuffix(entries[i].Key, "/"+profileID) && (a.StableVersion == n || a.TargetVersion == n) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// getServedVersion returns a version for the data plane: an existing one, or
+// a deleted one an environment still serves.
+func getServedVersion(r kv.Reader, appID, profileID string, n int) (*HostedConfigurationVersion, error) {
+	v, err := getVersionNumber(r, appID, profileID, n)
+	if err == nil || !IsNotFound(err) {
+		return v, err
+	}
+	var retired HostedConfigurationVersion
+	if gerr := kv.GetJSON(r, bucketRetired, key(appID, profileID, numKey(n)), &retired); gerr != nil {
+		return nil, err
+	}
+	return &retired, nil
 }
 
 // resolveVersion resolves a ConfigurationVersion string (a version number

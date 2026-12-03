@@ -12,6 +12,7 @@ Prometheus and StatsD. See [docs/cloudwatch](../../docs/cloudwatch/README.md) fo
 | Kubernetes manifests | `kubectl apply -f examples/cloudwatch/kubernetes/k8s.yaml` |
 | Helm | `helm install cloudwatch deploy/helm/cloudwatch --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set cloudwatch.enabled=true --set cloudwatch.secret.serverSecret=...` |
+| Terraform (`hashicorp/aws`) | `cd examples/cloudwatch/terraform && terraform init && terraform apply` |
 
 ## Credentials
 

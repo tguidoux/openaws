@@ -183,7 +183,7 @@ Sets attribute values for a queue. Attributes are applied immediately and persis
 | `DelaySeconds` | 0–900 seconds |
 | `ReceiveMessageWaitTimeSeconds` | 0–20 seconds |
 | `Policy` | JSON string |
-| `RedrivePolicy` | JSON string |
+| `RedrivePolicy` | JSON string; takes effect immediately; an empty value removes the dead-letter queue |
 | `FifoQueue` | `true` / `false` |
 | `ContentBasedDeduplication` | `true` / `false` |
 | `KmsMasterKeyId` | KMS key ID or ARN |

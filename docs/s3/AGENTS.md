@@ -106,6 +106,7 @@ examples/s3/         # Compose, Kubernetes and quick-start examples
   them). `IsControlRequest` (path `/v20180820/` + `x-amz-account-id`) is checked before S3 routing, so the
   SDK's `<account>.` host prefix is never a virtual-hosted bucket. They use the bucket tags of
   Get/Put/DeleteBucketTagging, S3 Control error documents (`<ErrorResponse><Error>`) and a second SigV4
-  middleware with `EscapedPathSigning` (the s3control SDK escapes the path twice, the s3 SDK does not).
+  middleware (S3 Control error documents, no presigned URLs). Like the s3 SDK, the s3control SDK signs the escaped
+  path once (its endpoint rules disable double encoding), so it must not use `EscapedPathSigning`.
 - **Not implemented** (501 `NotImplemented`): lifecycle, replication, website, logging, notifications, object
   lock, SSE-C/KMS, Select, browser POST uploads.
