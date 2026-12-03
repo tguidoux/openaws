@@ -6,6 +6,10 @@
     created {{fmtTime .V.Deployment.CreateTime}},
     <span class="badge {{stateClass .V.Deployment.Status}}">{{.V.Deployment.Status}}</span>
 </p>
+<p class="muted">
+    Created by {{if .V.Deployment.CreatedBy}}<span class="mono">{{.V.Deployment.CreatedBy}}</span>{{else}}{{.V.Deployment.Creator}}{{end}}
+    {{if .V.Deployment.ApprovalMode}} — <span class="badge badge-success" data-approval-mode="{{.V.Deployment.ApprovalMode}}">{{approvalLabel .V.Deployment.ApprovalMode}}</span>{{if .V.Deployment.ApprovedBy}} by <span class="mono">{{.V.Deployment.ApprovedBy}}</span>{{end}}{{end}}
+</p>
 {{if .V.Deployment.StatusReason}}<p class="muted">{{.V.Deployment.StatusReason}}</p>{{end}}
 {{if .V.Deployment.ErrorInformation}}<p class="muted">{{.V.Deployment.ErrorInformation.Code}}: {{.V.Deployment.ErrorInformation.Message}}</p>{{end}}
 
@@ -13,10 +17,11 @@
 <div class="card">
     <h2>Waiting for approval</h2>
     <p class="muted">This deployment starts only once approved (ContinueDeployment). Rejecting it stops it.</p>
+    <p>Time left before it stops: <strong>{{timeLeft .V.Deployment.ReadyUntil}}</strong>{{if .V.Deployment.ReadyUntil}} <span class="muted">(at {{fmtTime .V.Deployment.ReadyUntil}})</span>{{end}}</p>
     <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/approve" class="inline-form">
         <button type="submit" class="btn btn-primary">Approve</button>
     </form>
-    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form">
+    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form" data-confirm="Reject deployment {{.V.Deployment.DeploymentId}}? It will be stopped and never start.">
         <button type="submit" class="btn btn-danger">Reject</button>
     </form>
 </div>
@@ -37,7 +42,7 @@
 {{if .V.Deployment.Revision}}
 <div class="card">
     <h2>Revision</h2>
-    <p class="muted">{{.V.Deployment.Revision.RevisionType}}</p>
+    <p class="muted">{{.V.Deployment.Revision.RevisionType}}{{if or .V.Deployment.Revision.S3Location .V.Deployment.Revision.GitHubLocation}}: <span class="mono">{{revision .V.Deployment.Revision}}</span>{{end}}</p>
     {{if .V.Deployment.Revision.AppSpecContent}}
     <pre class="export-block">{{.V.Deployment.Revision.AppSpecContent.Content}}</pre>
     {{end}}

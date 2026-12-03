@@ -52,6 +52,8 @@ type RequestMembers struct {
 	DeploymentConfigName string
 	DeploymentId         string
 	ResourceArn          string
+	// AutoApprove is the CreateDeployment "autoApprove" extension member.
+	AutoApprove bool
 }
 
 // DecodeMembers decodes the resource members of a request body.

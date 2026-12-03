@@ -19,6 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parameters, examples and doc links (`apps/go/<svc>/server/llm.txt`, shared `serverbase.WithLLMDoc`). The file is
   part of the service pattern: the scaffold generates it and `tools/services:check` fails when it is missing or does
   not name every action of `docs/<svc>/api-reference.md`.
+- **codedeploy**: deployments waiting for approval are easy to find in the console: a count in the home page
+  header and per application, a *Waiting for approval* list (application, group, revision, creator, time left
+  before the deployment stops) with inline **Approve** / **Reject** on the home, application and group pages,
+  and the time left on the deployment page. With OpenIAM, the buttons require `codedeploy:ContinueDeployment`
+  / `codedeploy:StopDeployment` for the signed-in principal (#54).
+- **codedeploy**: auto-approved deployments (#55): `CreateDeployment` accepts `autoApprove: true` (or the
+  `X-Openaws-Auto-Approve: true` header for AWS SDKs) to skip a group's approval gate, allowed only for callers
+  that also hold `codedeploy:ContinueDeployment` on the group (`AccessDenied` otherwise); the console's group
+  create and edit forms set *Require approval* (with the wait) or *Auto-approve*; deployments record
+  `createdBy`, `approvalMode` (`manual` | `auto-deployment` | `auto-group`) and `approvedBy`, returned by
+  `GetDeployment` with `readyUntil` and shown in the console.
+- **server**: `iamauth.Enforcement.AuthorizeUI` authorizes one action for the principal signed in to a service
+  UI (OpenIAM sign-ins keep their identity in `ui.Principal.Identity`).
 - **docs**: a **Terraform** section in every service README (provider setup, example resources, supported
   resources, caveats) and a runnable `examples/<svc>/terraform/main.tf` per service, tested with provider v5 and v6.
 - **sqs**: the `RedriveAllowPolicy` queue attribute (`aws_sqs_queue_redrive_allow_policy`).

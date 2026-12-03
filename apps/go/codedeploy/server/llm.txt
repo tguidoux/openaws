@@ -104,8 +104,10 @@ Two protocols on the same port, same actions and shapes:
 ### Deployments
 - CreateDeployment: applicationName, deploymentGroupName, revision; deploymentConfigName, description,
   ignoreApplicationStopFailures, fileExistsBehavior, autoRollbackConfiguration, updateOutdatedInstancesOnly,
-  targetInstances; returns deploymentId. Starts immediately unless the group requires approval (see below).
-- GetDeployment: deploymentId; returns `deploymentInfo` (status, rollbackInfo, ...)
+  targetInstances, autoApprove (openaws extension; or header `X-Openaws-Auto-Approve: true`); returns
+  deploymentId. Starts immediately unless the group requires approval (see below).
+- GetDeployment: deploymentId; returns `deploymentInfo` (status, rollbackInfo, ...; openaws extensions:
+  createdBy, approvalMode `manual|auto-deployment|auto-group`, approvedBy, readyUntil)
 - BatchGetDeployments: deploymentIds; returns `deploymentsInfo`
 - ListDeployments: applicationName, deploymentGroupName; includeOnlyStatuses; returns `deployments` (IDs)
 - StopDeployment: deploymentId; stops an in-progress or `Ready` deployment, pending instances fail; returns
@@ -141,7 +143,10 @@ Two protocols on the same port, same actions and shapes:
   tag `openaws:hook-timeout-seconds` (default 3600) fails the deployment.
 - Approval: group `blueGreenDeploymentConfiguration.deploymentReadyOption = {actionOnTimeout: STOP_DEPLOYMENT,
   waitTimeInMinutes: n}` creates deployments in `Ready` until ContinueDeployment; stopped after n minutes
-  (0: no limit). `CONTINUE_DEPLOYMENT` starts them immediately.
+  (0: no limit). `CONTINUE_DEPLOYMENT` starts them immediately (approvalMode `auto-group`).
+- Auto-approve: CreateDeployment with `autoApprove: true` in a gated group starts at once (approvalMode
+  `auto-deployment`, approvedBy = caller). With OpenIAM the caller also needs `codedeploy:ContinueDeployment` on
+  the group ARN, else `AccessDenied` (no fallback to `Ready`).
 - Rollback: `autoRollbackConfiguration {enabled: true, events: [DEPLOYMENT_FAILURE | DEPLOYMENT_STOP_ON_REQUEST]}`
   (deployment, else group) starts a deployment of the last successful revision (`creator: codeDeployRollback`,
   no approval); `rollbackInfo.rollbackDeploymentId` / `rollbackTriggeringDeploymentId` link them. Rollbacks never

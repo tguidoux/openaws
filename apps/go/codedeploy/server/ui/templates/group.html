@@ -6,6 +6,13 @@
     <button type="submit" class="btn btn-danger">Delete deployment group</button>
 </form>
 
+<div class="card">
+    <form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group.DeploymentGroupName}}/approval">
+        {{template "approvalFields" (readyOption .V.Group)}}
+        <button type="submit" class="btn btn-secondary">Save approval setting</button>
+    </form>
+</div>
+
 <h2>Deployments</h2>
 {{if .V.Deployments}}
 <table class="table">
@@ -14,7 +21,7 @@
     {{range .V.Deployments}}
     <tr>
         <td data-label="Deployment" class="mono"><a href="/apps/{{pathEscape $.V.App}}/groups/{{pathEscape $.V.Group.DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a></td>
-        <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
+        <td data-label="Status">{{template "deploymentStatus" (decision . $.V.Return)}}</td>
         <td data-label="Created">{{fmtTime .CreateTime}}</td>
         <td data-label="Completed">{{fmtTime .CompleteTime}}</td>
     </tr>
@@ -32,6 +39,9 @@
             <label for="bundle">AppSpec content (deployed as an inline revision)</label>
             <textarea id="bundle" name="bundle" rows="6" placeholder="version: 0.0&#10;files:&#10;  - source: /&#10;    destination: /var/www/app"></textarea>
         </div>
+        {{with readyOption .V.Group}}{{if eq .ActionOnTimeout "STOP_DEPLOYMENT"}}
+        <label class="checkbox-row"><input type="checkbox" name="autoApprove" value="true"> Auto-approve this deployment (skips the approval wait; requires the approval permission, codedeploy:ContinueDeployment)</label>
+        {{end}}{{end}}
         <button type="submit" class="btn btn-primary">Start deployment</button>
     </form>
 </div>

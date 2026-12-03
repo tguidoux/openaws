@@ -343,7 +343,35 @@ type Deployment struct {
 	AutoRollbackConfiguration     *AutoRollbackConfiguration `json:"autoRollbackConfiguration,omitempty"`
 	UpdateOutdatedInstancesOnly   bool                       `json:"updateOutdatedInstancesOnly,omitempty"`
 	DeploymentStatusMessages      []string                   `json:"deploymentStatusMessages,omitempty"`
+
+	// openaws extensions (ignored by AWS SDKs).
+
+	// CreatedBy is the principal that created the deployment (IAM ARN, or
+	// access key of the local credential store); empty when unknown.
+	CreatedBy string `json:"createdBy,omitempty"`
+	// ReadyUntil is when a Ready deployment not approved by then stops (nil:
+	// no limit, or not waiting for approval).
+	ReadyUntil *Time `json:"readyUntil,omitempty"`
+	// ApprovalMode records how the deployment was approved: ApprovalManual,
+	// ApprovalAutoDeployment or ApprovalAutoGroup (empty: the group has no
+	// approval setting, a rollback, or still waiting).
+	ApprovalMode string `json:"approvalMode,omitempty"`
+	// ApprovedBy is the principal that approved the deployment (manual
+	// approval or auto-approve on CreateDeployment).
+	ApprovedBy string `json:"approvedBy,omitempty"`
 }
+
+// Approval modes (Deployment.ApprovalMode).
+const (
+	// ApprovalManual: approved with ContinueDeployment (or the console).
+	ApprovalManual = "manual"
+	// ApprovalAutoDeployment: CreateDeployment asked for autoApprove and the
+	// caller was allowed codedeploy:ContinueDeployment.
+	ApprovalAutoDeployment = "auto-deployment"
+	// ApprovalAutoGroup: the group's deploymentReadyOption is
+	// CONTINUE_DEPLOYMENT (auto-approve).
+	ApprovalAutoGroup = "auto-group"
+)
 
 // ErrorInformation is the error of a failed deployment.
 type ErrorInformation struct {

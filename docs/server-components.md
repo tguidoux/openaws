@@ -207,6 +207,12 @@ With OpenIAM enforced, `iamauth.UIAuth` sets `ui.Auth.IAMManaged`. The gate stor
 (`CredentialsPage.IAMManaged`) explains that the service's own keys are not used, lists them as unused, and refuses
 `POST /credentials`. Services built on `NewCredentialHandler` and the shared templates need no change.
 
+OpenIAM sign-ins keep the principal's identity (`ui.PrincipalFromContext(ctx).Identity`). A page that acts for the
+user on one resource, where the action deserves a finer check than the sign-in's `<svc>:*` (OpenCodeDeploy's
+**Approve** / **Reject**), calls `iam.AuthorizeUI(r, region, signingService, action, resources)`: it resolves the
+identity again (so policy changes apply) and evaluates the action like the API would. It allows everything when
+OpenIAM is off, for root principals and for the console token.
+
 ## LLM documentation (`/llm.txt`)
 
 Every server embeds `apps/go/<svc>/server/llm.txt` (`llmdoc.go`: `//go:embed llm.txt`), a plain-text guide to its

@@ -393,10 +393,10 @@ func TestApprovalGate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, codedeploy.InstancePending, instances[0].Status)
 
-	_, err = e.ContinueDeployment(d.DeploymentId, "TERMINATION_WAIT")
+	_, err = e.ContinueDeployment(d.DeploymentId, "TERMINATION_WAIT", "")
 	assert.Equal(t, codedeploy.CodeBadRequest, codedeploy.AsError(err).Code)
 
-	started, err := e.ContinueDeployment(d.DeploymentId, "")
+	started, err := e.ContinueDeployment(d.DeploymentId, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, codedeploy.DeploymentInProgress, started.Status)
 	assert.NotNil(t, started.StartTime)
@@ -409,7 +409,7 @@ func TestApprovalGate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, codedeploy.DeploymentStopped, got.Status)
 	assert.Contains(t, got.StatusReason, "timed out")
-	_, err = e.ContinueDeployment(d2.DeploymentId, "")
+	_, err = e.ContinueDeployment(d2.DeploymentId, "", "")
 	assert.Equal(t, codedeploy.CodeNotReady, codedeploy.AsError(err).Code)
 
 	// A third one is rejected (stopped before approval).
@@ -425,12 +425,12 @@ func TestAutoRollbackOnFailure(t *testing.T) {
 	newGatedGroup(t, e, true)
 
 	good := deployString(t, e, "v1")
-	_, err := e.ContinueDeployment(good.DeploymentId, "")
+	_, err := e.ContinueDeployment(good.DeploymentId, "", "")
 	require.NoError(t, err)
 	succeedAll(t, e, good.DeploymentId)
 
 	bad := deployString(t, e, "v2")
-	_, err = e.ContinueDeployment(bad.DeploymentId, "")
+	_, err = e.ContinueDeployment(bad.DeploymentId, "", "")
 	require.NoError(t, err)
 	instances, err := e.ListDeploymentInstances(bad.DeploymentId)
 	require.NoError(t, err)
@@ -616,4 +616,130 @@ func TestTickResumesAfterRestart(t *testing.T) {
 	got, err := restarted.GetDeployment(d.DeploymentId)
 	require.NoError(t, err)
 	assert.Equal(t, codedeploy.DeploymentSucceeded, got.Status)
+}
+
+func TestApprovalAuditTrail(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, true)
+	alice := "arn:aws:iam::123456789012:user/alice"
+
+	// Manual approval records the approver.
+	d, err := e.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod", Caller: "arn:aws:iam::123456789012:role/ci",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: "v1"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentReady, d.Status)
+	assert.Equal(t, "arn:aws:iam::123456789012:role/ci", d.CreatedBy)
+	require.NotNil(t, d.ReadyUntil)
+	assert.Equal(t, clock.Add(10*time.Minute), d.ReadyUntil.Time)
+	assert.Empty(t, d.ApprovalMode)
+
+	started, err := e.ContinueDeployment(d.DeploymentId, "", alice)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.ApprovalManual, started.ApprovalMode)
+	assert.Equal(t, alice, started.ApprovedBy)
+	assert.Nil(t, started.ReadyUntil)
+}
+
+func TestAutoApproveDeploymentInGatedGroup(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, true)
+	d, err := e.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod", AutoApprove: true, Caller: "deployer",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: "v1"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, d.Status, "auto-approved deployments skip Ready")
+	assert.NotNil(t, d.StartTime)
+	assert.Nil(t, d.ReadyUntil)
+	assert.Equal(t, codedeploy.ApprovalAutoDeployment, d.ApprovalMode)
+	assert.Equal(t, "deployer", d.ApprovedBy)
+
+	waiting, err := e.ListDeploymentsAwaitingApproval()
+	require.NoError(t, err)
+	assert.Empty(t, waiting)
+}
+
+func TestAutoApproveGroup(t *testing.T) {
+	e, _ := newEngine(t)
+	_, err := e.CreateApplication(codedeploy.ApplicationInput{ApplicationName: "shop"})
+	require.NoError(t, err)
+	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod",
+		BlueGreenDeploymentConfiguration: &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: codedeploy.ReadyActionContinue},
+		},
+	})
+	require.NoError(t, err)
+	d := deployString(t, e, "v1")
+	assert.Equal(t, codedeploy.DeploymentInProgress, d.Status)
+	assert.Equal(t, codedeploy.ApprovalAutoGroup, d.ApprovalMode)
+	assert.Empty(t, d.ApprovedBy)
+
+	// Switching the group to "require approval" gates the next deployment.
+	_, err = e.UpdateDeploymentGroup("shop", "prod", &codedeploy.GroupInput{
+		BlueGreenDeploymentConfiguration: &codedeploy.BlueGreenDeploymentConfiguration{
+			DeploymentReadyOption: &codedeploy.DeploymentReadyOption{ActionOnTimeout: codedeploy.ReadyActionStop},
+		},
+	})
+	require.NoError(t, err)
+	d2 := deployString(t, e, "v2")
+	assert.Equal(t, codedeploy.DeploymentReady, d2.Status)
+	assert.Nil(t, d2.ReadyUntil, "a wait of 0 has no limit")
+}
+
+func TestRollbackUnaffectedByApproval(t *testing.T) {
+	e, _ := newEngine(t)
+	newGatedGroup(t, e, true)
+	good := deployString(t, e, "v1")
+	_, err := e.ContinueDeployment(good.DeploymentId, "", "approver")
+	require.NoError(t, err)
+	succeedAll(t, e, good.DeploymentId)
+
+	bad, err := e.CreateDeployment(codedeploy.DeploymentInput{
+		ApplicationName: "shop", DeploymentGroupName: "prod", AutoApprove: true, Caller: "deployer",
+		Revision: &codedeploy.Revision{RevisionType: "String", String: &codedeploy.StringLocation{Content: "v2"}},
+	})
+	require.NoError(t, err)
+	instances, err := e.ListDeploymentInstances(bad.DeploymentId)
+	require.NoError(t, err)
+	_, err = e.PutLifecycleEventHookExecution(bad.DeploymentId,
+		codedeploy.HookExecutionID(instances[0].InstanceId, codedeploy.EventApplicationStop), codedeploy.EventFailed, "boom")
+	require.NoError(t, err)
+	failed, err := e.GetDeployment(bad.DeploymentId)
+	require.NoError(t, err)
+	require.NotEmpty(t, failed.RollbackInfo.RollbackDeploymentId)
+
+	rb, err := e.GetDeployment(failed.RollbackInfo.RollbackDeploymentId)
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.DeploymentInProgress, rb.Status, "rollbacks skip the approval gate")
+	assert.Equal(t, codedeploy.CreatorRollback, rb.Creator)
+	assert.Empty(t, rb.ApprovalMode)
+	assert.Empty(t, rb.ApprovedBy)
+	assert.Empty(t, rb.CreatedBy)
+}
+
+func TestListDeploymentsAwaitingApproval(t *testing.T) {
+	e, clock := newEngine(t)
+	newGatedGroup(t, e, true)
+	first := deployString(t, e, "v1")
+	*clock = clock.Add(time.Minute)
+	second := deployString(t, e, "v2")
+	running := deployString(t, e, "v3")
+	_, err := e.ContinueDeployment(running.DeploymentId, "", "")
+	require.NoError(t, err)
+
+	waiting, err := e.ListDeploymentsAwaitingApproval()
+	require.NoError(t, err)
+	require.Len(t, waiting, 2)
+	assert.Equal(t, first.DeploymentId, waiting[0].DeploymentId, "the one stopping soonest comes first")
+	assert.Equal(t, second.DeploymentId, waiting[1].DeploymentId)
+
+	_, err = e.StopDeployment(first.DeploymentId)
+	require.NoError(t, err)
+	waiting, err = e.ListDeploymentsAwaitingApproval()
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	assert.Equal(t, second.DeploymentId, waiting[0].DeploymentId)
 }

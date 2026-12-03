@@ -41,9 +41,6 @@ type deploymentRecord struct {
 	ExternalHooks bool `json:"externalHooks,omitempty"`
 	// HookTimeoutSeconds fails an external event still running after it.
 	HookTimeoutSeconds int `json:"hookTimeoutSeconds,omitempty"`
-	// ReadyUntil stops a Ready deployment not continued by then (nil: wait
-	// forever).
-	ReadyUntil *Time `json:"readyUntil,omitempty"`
 }
 
 // UnmarshalJSON reads deployment records, including those stored before
@@ -129,6 +126,14 @@ type DeploymentInput struct {
 	AutoRollbackConfiguration     *AutoRollbackConfiguration
 	UpdateOutdatedInstancesOnly   bool
 	TargetInstances               *TargetInstances
+	// AutoApprove (openaws extension "autoApprove") starts a deployment of a
+	// gated group immediately instead of waiting in Ready. The server only
+	// accepts it from callers allowed codedeploy:ContinueDeployment on the
+	// group.
+	AutoApprove bool
+	// Caller is the principal creating the deployment (CreatedBy and, with
+	// AutoApprove, ApprovedBy). It is never read from the request body.
+	Caller string `json:"-"`
 }
 
 // lifecycleEvents is the ordered list of lifecycle events of an in-place
@@ -190,6 +195,9 @@ func (e *Engine) newDeploymentRecord(tx kv.Tx, group *DeploymentGroup, in Deploy
 	d.DeploymentGroupName = group.DeploymentGroupName
 	d.DeploymentConfigName = configName
 	d.Creator = creator
+	if creator == CreatorUser {
+		d.CreatedBy = in.Caller
+	}
 	d.DeploymentType = "IN_PLACE"
 	d.Revision = in.Revision
 	d.CreateTime = NewTime(now)
@@ -228,13 +236,21 @@ func (e *Engine) newDeploymentRecord(tx kv.Tx, group *DeploymentGroup, in Deploy
 	if group.BlueGreenDeploymentConfiguration != nil {
 		ready = group.BlueGreenDeploymentConfiguration.DeploymentReadyOption
 	}
-	if creator == CreatorUser && ready.gated() {
+	switch {
+	case creator != CreatorUser:
+		// Rollbacks skip the approval gate.
+	case ready.gated() && in.AutoApprove:
+		d.ApprovalMode = ApprovalAutoDeployment
+		d.ApprovedBy = in.Caller
+	case ready.gated():
 		d.Status = DeploymentReady
 		d.StatusReason = "Waiting for approval (ContinueDeployment)"
 		if ready.WaitTimeInMinutes > 0 {
-			rec.ReadyUntil = NewTime(now.Add(time.Duration(ready.WaitTimeInMinutes) * time.Minute))
+			d.ReadyUntil = NewTime(now.Add(time.Duration(ready.WaitTimeInMinutes) * time.Minute))
 		}
 		return rec, nil
+	case ready != nil && ready.ActionOnTimeout == ReadyActionContinue:
+		d.ApprovalMode = ApprovalAutoGroup
 	}
 	d.Status = DeploymentInProgress
 	d.StartTime = NewTime(now)
@@ -244,7 +260,8 @@ func (e *Engine) newDeploymentRecord(tx kv.Tx, group *DeploymentGroup, in Deploy
 
 // ContinueDeployment approves a deployment waiting in Ready
 // (deploymentWaitType READY_WAIT, the default): it starts its first batch.
-func (e *Engine) ContinueDeployment(deploymentID, waitType string) (*Deployment, error) {
+// approvedBy is the approving principal, recorded with ApprovalManual.
+func (e *Engine) ContinueDeployment(deploymentID, waitType, approvedBy string) (*Deployment, error) {
 	if waitType != "" && waitType != "READY_WAIT" {
 		return nil, badRequest("Unsupported deploymentWaitType %s: OpenCodeDeploy only waits with READY_WAIT", waitType)
 	}
@@ -268,6 +285,8 @@ func (e *Engine) ContinueDeployment(deploymentID, waitType string) (*Deployment,
 		rec.StatusReason = ""
 		rec.StartTime = NewTime(now)
 		rec.ReadyUntil = nil
+		rec.ApprovalMode = ApprovalManual
+		rec.ApprovedBy = approvedBy
 		e.startBatches(tx, &rec, cfg, now)
 		out = &rec.Deployment
 		return putDeployment(tx, &rec)
@@ -329,6 +348,51 @@ func startEvent(inst *InstanceSummary, now time.Time) {
 			return
 		}
 	}
+}
+
+// ListDeploymentsAwaitingApproval returns every deployment waiting for
+// approval (Ready), across all applications, from the index of active
+// deployments (no scan of the deployment history). The deployments that stop
+// soonest come first, then the oldest.
+func (e *Engine) ListDeploymentsAwaitingApproval() ([]Deployment, error) {
+	var out []Deployment
+	err := e.store.View(func(r kv.Reader) error {
+		entries, err := r.List(bucketActive, "")
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			var rec deploymentRecord
+			if err := kv.GetJSON(r, bucketDeployments, entry.Key, &rec); err != nil {
+				if err == kv.ErrNotFound {
+					continue // stale index entry, dropped by the next Tick
+				}
+				return err
+			}
+			if rec.Status == DeploymentReady {
+				out = append(out, rec.Deployment)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ui, uj := out[i].ReadyUntil, out[j].ReadyUntil
+		switch {
+		case ui != nil && uj != nil && !ui.Equal(uj.Time):
+			return ui.Before(uj.Time)
+		case (ui == nil) != (uj == nil):
+			return ui != nil
+		}
+		ti, tj := out[i].CreateTime, out[j].CreateTime
+		if ti != nil && tj != nil && !ti.Equal(tj.Time) {
+			return ti.Before(tj.Time)
+		}
+		return out[i].DeploymentId < out[j].DeploymentId
+	})
+	return out, nil
 }
 
 // GetDeployment returns a deployment.

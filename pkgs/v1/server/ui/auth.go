@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 )
 
@@ -38,6 +39,10 @@ type Principal struct {
 	// Root is true for the account root user and the openaws console token:
 	// principals allowed to manage root access keys.
 	Root bool
+	// Identity is the OpenIAM identity of principals signed in with OpenIAM
+	// access keys (nil otherwise), so pages can authorize single actions
+	// (iamauth.Enforcement.AuthorizeUI).
+	Identity *iampolicy.Identity
 }
 
 // Authenticator checks the access key and secret entered on the UI sign-in

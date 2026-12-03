@@ -253,11 +253,16 @@ func (h *Handler) listDeploymentConfigs(_ context.Context, _ json.RawMessage) (a
 // Deployments
 // ---------------------------------------------------------------------------
 
-func (h *Handler) createDeployment(_ context.Context, body json.RawMessage) (any, *APIError) {
+// createDeployment creates a deployment. With OpenIAM, a request asking for
+// autoApprove (member or AutoApproveHeader) was also authorized for
+// codedeploy:ContinueDeployment on the group (see iam_authorizer.go).
+func (h *Handler) createDeployment(ctx context.Context, body json.RawMessage) (any, *APIError) {
 	var in codedeploy.DeploymentInput
 	if apiErr := decode(body, &in); apiErr != nil {
 		return nil, apiErr
 	}
+	in.AutoApprove = in.AutoApprove || autoApproveFromContext(ctx)
+	in.Caller = Caller(ctx)
 	d, err := h.engine.CreateDeployment(in)
 	if err != nil {
 		return nil, toAPIError(err)
@@ -378,7 +383,7 @@ func (h *Handler) listDeploymentInstances(_ context.Context, body json.RawMessag
 	return map[string]any{"instancesList": ids}, nil
 }
 
-func (h *Handler) continueDeployment(_ context.Context, body json.RawMessage) (any, *APIError) {
+func (h *Handler) continueDeployment(ctx context.Context, body json.RawMessage) (any, *APIError) {
 	var in struct {
 		DeploymentId       string
 		DeploymentWaitType string
@@ -386,7 +391,7 @@ func (h *Handler) continueDeployment(_ context.Context, body json.RawMessage) (a
 	if apiErr := decode(body, &in); apiErr != nil {
 		return nil, apiErr
 	}
-	if _, err := h.engine.ContinueDeployment(in.DeploymentId, in.DeploymentWaitType); err != nil {
+	if _, err := h.engine.ContinueDeployment(in.DeploymentId, in.DeploymentWaitType, Caller(ctx)); err != nil {
 		return nil, toAPIError(err)
 	}
 	return nil, nil

@@ -73,7 +73,13 @@ examples/codedeploy/         # Compose, Kubernetes and quick-start examples
   terminal. Groups tagged `openaws:lifecycle=external` are never simulated: events advance only
   through `PutLifecycleEvent` and `Tick` fails those running past `openaws:hook-timeout-seconds`.
   A group `deploymentReadyOption` of `STOP_DEPLOYMENT` creates deployments in `Ready` until
-  `ContinueDeployment`; `Tick` stops them after `waitTimeInMinutes`. `failDeployment` starts the
+  `ContinueDeployment`; `Tick` stops them after `waitTimeInMinutes` (`ReadyUntil`).
+  `DeploymentInput.AutoApprove` skips `Ready` (the server's `iam_authorizer.go` also requires
+  `codedeploy:ContinueDeployment` for it); deployments record `CreatedBy`, `ApprovalMode`
+  (`manual` | `auto-deployment` | `auto-group`) and `ApprovedBy`.
+  `ListDeploymentsAwaitingApproval` reads the active-deployment index (UI "Waiting for approval").
+  UI actions taken for the signed-in principal (approve, reject, auto-approve) are authorized with
+  `iamauth.Enforcement.AuthorizeUI`. `failDeployment` starts the
   auto-rollback deployment (last successful revision) when `autoRollbackConfiguration` asks for it.
 - **Instance** (`codedeploy.instances`): registered instances matched by group tag filters; a
   group with no match deploys to a single simulated instance.

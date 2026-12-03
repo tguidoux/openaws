@@ -6,3 +6,54 @@
     <button type="button" class="btn btn-secondary btn-copy" data-copy="cli-env-vars">Copy</button>
 </details>
 {{end}}
+{{define "decisionButtons"}}
+{{/* Inline Approve / Reject of a deployment waiting for approval. Expects a decisionView. */}}
+<form method="POST" action="/apps/{{pathEscape .D.ApplicationName}}/groups/{{pathEscape .D.DeploymentGroupName}}/deployments/{{pathEscape .D.DeploymentId}}/approve" class="inline">
+    <input type="hidden" name="return" value="{{.Return}}">
+    <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+</form>
+<form method="POST" action="/apps/{{pathEscape .D.ApplicationName}}/groups/{{pathEscape .D.DeploymentGroupName}}/deployments/{{pathEscape .D.DeploymentId}}/stop" class="inline" data-confirm="Reject deployment {{.D.DeploymentId}}? It will be stopped and never start.">
+    <input type="hidden" name="return" value="{{.Return}}">
+    <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+</form>
+{{end}}
+{{define "approvals"}}
+{{if .Deployments}}
+<section id="waiting-for-approval">
+    <h2>Waiting for approval <span class="badge badge-warning">{{len .Deployments}}</span></h2>
+    <p class="muted">These deployments start only once approved; they stop when the time left runs out.</p>
+    <div class="table-wrap">
+    <table class="table">
+        <thead><tr><th>{{if .ShowApp}}Application / group{{else}}Group{{end}}</th><th>Deployment / revision</th><th>Creator</th><th class="action-cell">Time left / decision</th></tr></thead>
+        <tbody>
+        {{$ret := .Return}}{{$showApp := .ShowApp}}
+        {{range .Deployments}}
+        <tr>
+            <td data-label="{{if $showApp}}Application / group{{else}}Group{{end}}">{{if $showApp}}<a href="/apps/{{pathEscape .ApplicationName}}">{{.ApplicationName}}</a> / {{end}}<a href="/apps/{{pathEscape .ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}">{{.DeploymentGroupName}}</a></td>
+            <td data-label="Deployment / revision"><a class="mono" href="/apps/{{pathEscape .ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a><br><span class="mono">{{revision .Revision}}</span>{{if .Description}}<br><span class="muted">{{.Description}}</span>{{end}}</td>
+            <td data-label="Creator" class="small">{{if .CreatedBy}}{{.CreatedBy}}{{else}}{{.Creator}}{{end}}<br><span class="muted">{{fmtTime .CreateTime}}</span></td>
+            <td data-label="Time left / decision" class="action-cell" style="white-space:normal"><span class="badge badge-warning"{{if .ReadyUntil}} title="Stops at {{fmtTime .ReadyUntil}}"{{end}}>{{if .ReadyUntil}}{{timeLeft .ReadyUntil}} left{{else}}no time limit{{end}}</span><br>{{template "decisionButtons" (decision . $ret)}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    </div>
+</section>
+{{end}}
+{{end}}
+{{define "deploymentStatus"}}
+{{/* Status badge of a deployment row, with inline decision buttons when it waits for approval. Expects a decisionView. */}}
+{{if eq .D.Status "Ready"}}<span class="badge badge-warning">Waiting for approval</span> <span class="muted">{{if .D.ReadyUntil}}{{timeLeft .D.ReadyUntil}} left{{else}}no time limit{{end}}</span>
+<div class="inline-form">{{template "decisionButtons" .}}</div>
+{{else}}<span class="badge {{stateClass .D.Status}}">{{.D.Status}}</span>{{end}}
+{{end}}
+{{define "approvalFields"}}
+{{/* Approval setting of the group forms. Expects the group's *DeploymentReadyOption (nil: none yet). */}}
+<fieldset class="form-group">
+    <legend>Approval</legend>
+    <label class="checkbox-row"><input type="radio" name="approval" value="auto"{{if not (requiresApproval .)}} checked{{end}}> Auto-approve: deployments start immediately (CONTINUE_DEPLOYMENT)</label>
+    <label class="checkbox-row"><input type="radio" name="approval" value="require"{{if requiresApproval .}} checked{{end}}> Require approval: deployments wait until approved (STOP_DEPLOYMENT)</label>
+    <label for="wait-minutes">Stop a deployment not approved after (minutes, 0 = no limit, max 2880)</label>
+    <input type="number" id="wait-minutes" name="waitMinutes" min="0" max="2880" value="{{if .}}{{.WaitTimeInMinutes}}{{else}}60{{end}}">
+</fieldset>
+{{end}}
