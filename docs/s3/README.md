@@ -14,7 +14,7 @@ range and `partNumber` reads, copy), versioning with delete markers, multipart u
 `UploadPartCopy`), `DeleteObjects`, `ListObjects`/`ListObjectsV2`/`ListObjectVersions` with delimiters and
 pagination, flexible checksums (CRC32, CRC32C, CRC64NVME, SHA1, SHA256 — header or aws-chunked trailer),
 Content-MD5, SigV4 header auth with streamed and aws-chunked signed payloads, presigned URLs, OpenIAM
-enforcement with bucket policies, and a web UI to browse, upload and download objects.
+enforcement with bucket policies, anonymous reads of public buckets (bucket policies granting `*`), and a web UI to browse, upload and download objects.
 
 ## Quick Start
 
@@ -35,6 +35,10 @@ aws s3 cp ./file.bin s3://my-bucket/path/file.bin   # multipart above 8 MiB
 aws s3 ls s3://my-bucket --recursive
 aws s3 presign s3://my-bucket/path/file.bin --expires-in 3600
 ```
+
+Public buckets work like on AWS: with a bucket policy granting `s3:GetObject` to `"Principal": "*"`, unsigned
+requests (`curl http://localhost:9410/my-bucket/index.html`, `aws s3 cp --no-sign-request`, an nginx
+`proxy_pass`) are served. See [anonymous access](configuration.md#auth-auth) (`s3.anonymousAccess`).
 
 SDKs work with path-style addressing (`UsePathStyle: true` / `forcePathStyle: true`), or with
 virtual-hosted-style when `s3.baseDomains` and a wildcard DNS entry are configured.

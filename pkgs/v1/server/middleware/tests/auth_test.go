@@ -825,3 +825,55 @@ func TestAuthAnonymousActions(t *testing.T) {
 		assert.Contains(t, rr.Body.String(), "SignatureDoesNotMatch")
 	})
 }
+
+func TestAuthAnonymousHook(t *testing.T) {
+	store := newFakeCredStore(testCredential)
+	opts := sqsAuthOpts(store)
+	opts.AllowLegacyQueryAuth = false
+	opts.Service = testService
+	opts.AllowPresignedURLs = true
+	var calls int
+	opts.Anonymous = func(r *http.Request) (*http.Request, error) {
+		calls++
+		if r.URL.Path == "/denied" {
+			return nil, &middleware.AuthError{Code: "AccessDenied", Message: "no public grant"}
+		}
+		return r, nil
+	}
+	wrapped := middleware.Auth(opts)(testHandler())
+	serve := func(req *http.Request) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		wrapped.ServeHTTP(rr, req)
+		return rr
+	}
+
+	t.Run("unsigned request is authorized by the hook", func(t *testing.T) {
+		calls = 0
+		assert.Equal(t, http.StatusOK, serve(httptest.NewRequest("GET", "/public", nil)).Code)
+		assert.Equal(t, 1, calls)
+	})
+	t.Run("hook denial is written as access denied", func(t *testing.T) {
+		rr := serve(httptest.NewRequest("GET", "/denied", nil))
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "AccessDenied")
+	})
+	t.Run("requests with credentials never reach the hook", func(t *testing.T) {
+		calls = 0
+		withToken := httptest.NewRequest("GET", "/public", nil)
+		withToken.Header.Set("X-Amz-Security-Token", "tok")
+		assert.Equal(t, http.StatusForbidden, serve(withToken).Code)
+		for _, q := range []string{"X-Amz-Algorithm=AWS4-HMAC-SHA256", "X-Amz-Credential=x", "X-Amz-Signature=x", "AWSAccessKeyId=x", "Signature=x"} {
+			assert.NotEqual(t, http.StatusOK, serve(httptest.NewRequest("GET", "/public?"+q, nil)).Code, q)
+		}
+		badSig := buildSignedRequest(testService, "GET", "/public", url.Values{}, nil, "wrongsecret")
+		rr := serve(badSig)
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "SignatureDoesNotMatch")
+		assert.Equal(t, 0, calls)
+	})
+	t.Run("signed requests are verified as before", func(t *testing.T) {
+		calls = 0
+		assert.Equal(t, http.StatusOK, serve(buildSignedRequest(testService, "GET", "/denied", url.Values{}, nil, testCredential.SecretAccessKey)).Code)
+		assert.Equal(t, 0, calls)
+	})
+}

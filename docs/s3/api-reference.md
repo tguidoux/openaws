@@ -172,6 +172,17 @@ evaluated with the source bucket's policy. Condition keys: `s3:prefix`, `s3:deli
 `s3:x-amz-storage-class`, `s3:x-amz-content-sha256`, `s3:authType`, `s3:signatureversion`. OpenIAM ships the
 `AmazonS3FullAccess` and `AmazonS3ReadOnlyAccess` managed policies.
 
+## Anonymous requests
+
+With `s3.anonymousAccess` (default on), unsigned requests use the same action and resource mapping as the
+anonymous principal, with or without OpenIAM: only bucket policy statements granting `"Principal": "*"` (or
+`{"AWS": "*"}`) allow them, an explicit `Deny` wins and identity-based policies never apply. Bucket
+administration (`CreateBucket`, `DeleteBucket`, `ListBuckets`, `GetBucketLocation`, `Get/Put/DeleteBucketPolicy`, bucket and object
+ACLs, `PutBucketVersioning`, bucket tagging, CORS writes, ownership/encryption/public-access-block reads, S3
+Control tagging) is always denied. Missing buckets and denied requests return `403 AccessDenied`;
+`GetObject`/`HeadObject` of a missing key returns `403 AccessDenied` unless `s3:ListBucket` is granted to `*`
+(then `404 NoSuchKey`), like AWS.
+
 ## Not implemented
 
 Lifecycle, replication, static website hosting, server access logging, event notifications, Object Lock

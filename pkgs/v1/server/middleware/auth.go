@@ -73,6 +73,17 @@ type AuthOptions struct {
 	// by other means (the role trust policy).
 	AnonymousActions []string
 
+	// Anonymous, when non-nil, serves unsigned requests (no Authorization
+	// header, no presigned or legacy query credentials and no security
+	// token) as the anonymous principal instead of rejecting them with
+	// MissingAuthenticationToken. It authorizes the request and returns the
+	// request to serve (its context may be decorated) or an error, written
+	// like Authorize denials (*AuthError codes as is, other errors as
+	// AccessDeniedCode). S3 authorizes them with bucket policies that grant
+	// Principal "*". Ignored with AllowLegacyQueryAuth (form-body
+	// credentials are not inspected).
+	Anonymous func(r *http.Request) (*http.Request, error)
+
 	// WriteError renders an authentication failure in the service's wire
 	// format: SSM writes AWS JSON 1.1 errors (HTTP 400), SQS writes Query
 	// Protocol XML errors (HTTP 403). It must not return.
@@ -228,6 +239,11 @@ func Auth(opts AuthOptions) Middleware {
 				return
 			}
 
+			if opts.Anonymous != nil && !opts.AllowLegacyQueryAuth && IsUnsigned(r) {
+				opts.serveAnonymous(w, r, next)
+				return
+			}
+
 			authHeader := r.Header.Get("Authorization")
 			if opts.AllowPresignedURLs && authHeader == "" && r.URL.Query().Get("X-Amz-Algorithm") != "" {
 				opts.verifyPresigned(w, r, next)
@@ -248,6 +264,32 @@ func Auth(opts AuthOptions) Middleware {
 			opts.Log.Warningf("missing SigV4 Authorization header for request %s %s", r.Method, r.URL.Path)
 		})
 	}
+}
+
+// IsUnsigned reports whether r carries no credentials at all: no
+// Authorization header, no security token and no presigned (SigV4 or SigV2)
+// or legacy query credentials.
+func IsUnsigned(r *http.Request) bool {
+	if r.Header.Get("Authorization") != "" || r.Header.Get("X-Amz-Security-Token") != "" {
+		return false
+	}
+	query := r.URL.Query()
+	for _, k := range []string{"X-Amz-Algorithm", "X-Amz-Credential", "X-Amz-Signature", "X-Amz-Security-Token", "AWSAccessKeyId", "Signature"} {
+		if query.Has(k) {
+			return false
+		}
+	}
+	return true
+}
+
+// serveAnonymous authorizes an unsigned request with opts.Anonymous.
+func (o AuthOptions) serveAnonymous(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	served, err := o.Anonymous(r)
+	if err != nil {
+		o.writeAccessDenied(w, r, err)
+		return
+	}
+	next.ServeHTTP(w, served)
 }
 
 // isAnonymousAction reports whether r is an unsigned call of one of the

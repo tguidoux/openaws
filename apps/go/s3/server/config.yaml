@@ -34,6 +34,10 @@ s3:
   # Buckets created at startup when missing.
   initialBuckets:
     - name: "local-bucket"
+  # Serve unsigned requests as the anonymous principal, authorized only by
+  # bucket policies granting Principal "*" (like AWS public buckets). Without
+  # such a policy unsigned requests get 403 AccessDenied.
+  anonymousAccess: true
 
 log:
   level: "info"

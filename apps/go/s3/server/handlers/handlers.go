@@ -76,6 +76,22 @@ func Target(r *http.Request, baseDomains []string) (bucket, key string) {
 	return bucket, key
 }
 
+type hideMissingKeysKey struct{}
+
+// WithHiddenMissingKeys marks a request whose caller may not list the
+// bucket: like AWS, a missing key is then reported as 403 AccessDenied
+// instead of 404 NoSuchKey, so callers cannot probe which keys exist. The
+// anonymous authorizer sets it when the bucket policy does not grant
+// s3:ListBucket to everyone.
+func WithHiddenMissingKeys(ctx context.Context) context.Context {
+	return context.WithValue(ctx, hideMissingKeysKey{}, true)
+}
+
+func missingKeysHidden(ctx context.Context) bool {
+	hidden, _ := ctx.Value(hideMissingKeysKey{}).(bool)
+	return hidden
+}
+
 // ServeHTTP implements http.Handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	reqID := w.Header().Get("x-amz-request-id")
@@ -292,6 +308,9 @@ func WriteError(w http.ResponseWriter, status int, code, message, requestID stri
 
 func (h *Handler) writeError(req *request, err error) {
 	se := mapError(err)
+	if se.Code == s3.CodeNoSuchKey && missingKeysHidden(req.r.Context()) {
+		se = &s3.Error{Code: "AccessDenied", Status: http.StatusForbidden, Message: "Access Denied"}
+	}
 	if se.Status == http.StatusInternalServerError {
 		h.log.Errorf("%s %s: %v", req.r.Method, req.r.URL.Path, err)
 	}

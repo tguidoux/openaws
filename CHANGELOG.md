@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **docs**: a **Terraform** section in every service README (provider setup, example resources, supported
   resources, caveats) and a runnable `examples/<svc>/terraform/main.tf` per service, tested with provider v5 and v6.
 - **sqs**: the `RedriveAllowPolicy` queue attribute (`aws_sqs_queue_redrive_allow_policy`).
+- **s3**: anonymous (unsigned) requests authorized by public bucket policies, like AWS. With `s3.anonymousAccess`
+  (default `true`, env `S3__ANONYMOUSACCESS`), a request without credentials is evaluated as the anonymous
+  principal: only bucket policy statements granting `"Principal": "*"` (or `{"AWS": "*"}`) allow it, an explicit
+  `Deny` wins, identity policies never apply and bucket administration (policy, ACLs, deletion, ...) is always
+  denied. `GetObject`/`HeadObject` of a missing key returns 403 unless `s3:ListBucket` is also public (then 404),
+  so nginx `proxy_pass` to a public bucket works. Without a public policy unsigned requests still get 403;
+  signed requests are unchanged. The shared SigV4 middleware gains the `AuthOptions.Anonymous` hook and
+  `iamauth.Authorizer.CheckAnonymous`.
 
 ### Fixed
 - **s3**: S3 Control requests (`ListTagsForResource`, `TagResource`, `UntagResource`) from the AWS SDK and

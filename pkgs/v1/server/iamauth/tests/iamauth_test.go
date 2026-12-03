@@ -187,6 +187,39 @@ func TestAuthorizerPerResourceAction(t *testing.T) {
 	assert.NoError(t, a.Authorize(r, nil, identity(t, f)))
 }
 
+func TestAuthorizerCheckAnonymous(t *testing.T) {
+	a := &iamauth.Authorizer{Service: "s3", Account: account}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	doc := func(stmts string) string { return `{"Version":"2012-10-17","Statement":[` + stmts + `]}` }
+	for _, tc := range []struct {
+		name, policy string
+		allowed      bool
+	}{
+		{"Principal * allows", doc(`{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::b/*"}`), true},
+		{"Principal AWS:* allows", doc(`{"Effect":"Allow","Principal":{"AWS":"*"},"Action":"s3:Get*","Resource":"*"}`), true},
+		{"no policy denies", "", false},
+		{"invalid policy denies", "{", false},
+		{"other action denies", doc(`{"Effect":"Allow","Principal":"*","Action":"s3:PutObject","Resource":"*"}`), false},
+		{"other resource denies", doc(`{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::other/*"}`), false},
+		{"account principal denies", doc(`{"Effect":"Allow","Principal":{"AWS":"` + account + `"},"Action":"s3:GetObject","Resource":"*"}`), false},
+		{"user principal denies", doc(`{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::` + account + `:user/alice"},"Action":"s3:GetObject","Resource":"*"}`), false},
+		{"explicit deny wins", doc(`{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"*"},
+			{"Effect":"Deny","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::b/k"}`), false},
+		{"conditions apply", doc(`{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"*",
+			"Condition":{"IpAddress":{"aws:SourceIp":"10.0.0.0/8"}}}`), false},
+	} {
+		err := a.CheckAnonymous(r, "GetObject", []iamauth.Resource{{ARN: "arn:aws:s3:::b/k", Policy: tc.policy}}, nil)
+		if tc.allowed {
+			assert.NoError(t, err, tc.name)
+			continue
+		}
+		var ae *middleware.AuthError
+		require.True(t, errors.As(err, &ae), tc.name)
+		assert.Equal(t, "AccessDenied", ae.Code, tc.name)
+		assert.Contains(t, ae.Message, "User: anonymous is not authorized to perform: s3:GetObject on resource: arn:aws:s3:::b/k", tc.name)
+	}
+}
+
 func TestEnforcementResolveIdentity(t *testing.T) {
 	f := newFixture(t)
 	enf := iamauth.Setup(iamauth.Options{Token: token, Config: iamauth.Config{URL: f.server.URL, CacheSeconds: -1}, Service: "ecr", Account: account,

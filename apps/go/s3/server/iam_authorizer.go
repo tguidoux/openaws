@@ -8,6 +8,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/s3"
 	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
+	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
 )
 
 // iamActions maps S3 operations to the IAM actions AWS authorizes them as
@@ -115,6 +116,72 @@ func resourceMapper(engine *s3.Engine, baseDomains []string) iamauth.Mapper {
 			t.Context.Set("s3:signatureversion", "AWS4-HMAC-SHA256")
 		}
 		return t, nil
+	}
+}
+
+// anonymousDenied are the actions never served to anonymous callers, even
+// when a bucket policy grants them to "*": bucket administration (policy,
+// ACLs, deletion, ...) and account-level actions.
+var anonymousDenied = map[string]bool{
+	"CreateBucket": true, "DeleteBucket": true, "ListAllMyBuckets": true, "GetBucketLocation": true,
+	"GetBucketPolicy": true, "PutBucketPolicy": true, "DeleteBucketPolicy": true,
+	"GetBucketAcl": true, "PutBucketAcl": true, "GetObjectAcl": true, "PutObjectAcl": true, "GetObjectVersionAcl": true,
+	"PutBucketVersioning": true, "PutBucketTagging": true, "PutBucketCORS": true,
+	"GetBucketOwnershipControls": true, "GetEncryptionConfiguration": true, "GetBucketPublicAccessBlock": true,
+	"GetBucketEncryption": true, "GetPublicAccessBlock": true,
+	"ListTagsForResource": true, "TagResource": true, "UntagResource": true,
+}
+
+// anonymousAuthorizer authorizes unsigned requests (no credentials at all)
+// as the anonymous principal, like AWS: only bucket policy statements that
+// grant Principal "*" (or {"AWS": "*"}) allow them, an explicit Deny wins,
+// identity-based policies never apply and bucket administration is always
+// denied (anonymousDenied). Requests the mapper does not describe, S3
+// Control requests and requests without a bucket are denied.
+//
+// GetObject/HeadObject callers that may not s3:ListBucket the bucket get
+// 403 AccessDenied instead of 404 NoSuchKey for missing keys
+// (handlers.WithHiddenMissingKeys), like AWS.
+func anonymousAuthorizer(engine *s3.Engine, region, account string, baseDomains []string) func(r *http.Request) (*http.Request, error) {
+	authz := &iamauth.Authorizer{Service: "s3", Account: account}
+	mapper := resourceMapper(engine, baseDomains)
+	deny := func(r *http.Request, action string) error {
+		res := "*"
+		if bucket, key := handlers.Target(r, baseDomains); key != "" {
+			res = s3.ObjectArn(bucket, key)
+		} else if bucket != "" {
+			res = s3.BucketArn(bucket)
+		}
+		return &middleware.AuthError{Code: "AccessDenied", Message: iampolicy.DenyMessage(
+			iamauth.AnonymousPrincipal, "s3:"+action, res, iampolicy.DecisionImplicitDeny)}
+	}
+	return func(r *http.Request) (*http.Request, error) {
+		if handlers.IsControlRequest(r) {
+			return nil, deny(r, "*")
+		}
+		t, err := mapper(r, nil)
+		if err != nil {
+			return nil, err
+		}
+		if t == nil || t.Action == "" {
+			// Not an API call: the handler answers it (unknown operation).
+			return r, nil
+		}
+		if anonymousDenied[t.Action] || len(t.Resources) == 0 {
+			return nil, deny(r, t.Action)
+		}
+		t.Context.Set("aws:RequestedRegion", region)
+		if err := authz.CheckAnonymous(r, t.Action, t.Resources, t.Context); err != nil {
+			return nil, err
+		}
+		if t.Action == "GetObject" || t.Action == "GetObjectVersion" {
+			bucket, _ := handlers.Target(r, baseDomains)
+			list := []iamauth.Resource{{ARN: s3.BucketArn(bucket), Policy: t.Resources[0].Policy}}
+			if authz.CheckAnonymous(r, "ListBucket", list, iampolicy.Context{}) != nil {
+				r = r.WithContext(handlers.WithHiddenMissingKeys(r.Context()))
+			}
+		}
+		return r, nil
 	}
 }
 

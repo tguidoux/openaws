@@ -81,6 +81,30 @@ func TestBucketBrowserFlow(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, get(h, "/buckets/missing-bucket").Code)
 }
 
+// TestPublicBucketPolicyDoesNotOpenUI checks that anonymous access (public
+// bucket policies) only concerns the S3 API: UI pages and downloads of a
+// public bucket still require a sign-in.
+func TestPublicBucketPolicyDoesNotOpenUI(t *testing.T) {
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	e := s3.New(memory.New(), s3.Options{Region: "us-east-1", AccountID: "123456789012"})
+	_, err := e.CreateBucket(context.Background(), "public", "")
+	require.NoError(t, err)
+	require.NoError(t, e.PutBucketPolicy(context.Background(), "public", `{"Version":"2012-10-17","Statement":[
+		{"Effect":"Allow","Principal":"*","Action":["s3:GetObject","s3:ListBucket"],"Resource":["arn:aws:s3:::public","arn:aws:s3:::public/*"]}]}`))
+	_, err = e.PutObject(context.Background(), &s3.PutObjectInput{Bucket: "public", Key: "index.html", Body: strings.NewReader("hi")})
+	require.NoError(t, err)
+	creds := credentials.NewMemoryCredentialStore()
+	srv := ui.NewServer(0, e, creds, "http://localhost:9410", "us-east-1", "123456789012", true, log)
+	srv.SetAuth(sharedui.Auth{Service: "s3", Title: "OpenS3", Authenticate: sharedui.CredentialStoreAuthenticator(creds)})
+	h := srv.Handler()
+
+	for _, path := range []string{"/", "/buckets/public", "/buckets/public/download?key=index.html"} {
+		rec := get(h, path)
+		assert.Equal(t, http.StatusSeeOther, rec.Code, path)
+		assert.Contains(t, rec.Header().Get("Location"), "/login", path)
+	}
+}
+
 // openUI serves the UI without sign-in (auth.enabled: false) so tests can
 // exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
 func openUI[T interface {

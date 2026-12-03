@@ -235,6 +235,9 @@ config:
     multipartUploadTtlHours: 168  # stale multipart uploads are aborted
     gcIntervalSeconds: 3600       # unreferenced object body sweep
     initialBuckets: []            # [{name: my-bucket, versioning: Enabled}]
+    # Unsigned requests are authorized by bucket policies granting Principal "*"
+    # (no such policy: 403, like AWS). false rejects every unsigned request.
+    anonymousAccess: true
   log:
     level: "info"
   health:

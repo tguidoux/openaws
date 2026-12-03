@@ -128,3 +128,11 @@ embedded in the binary and served without sign-in at `/llm.txt` (alias `/llms.tx
 **Update it in the same change whenever the API changes** (new or removed actions, parameters, endpoints, auth or
 protocol details): `bazel run //tools/services:check` fails when an action of
 [api-reference.md](api-reference.md) is not named in it.
+
+## Anonymous access
+
+`s3.anonymousAccess` (default on) plugs `anonymousAuthorizer` (`apps/go/s3/server/iam_authorizer.go`) into
+`AuthOptions.Anonymous`. Unsigned requests reuse `resourceMapper` and `iamauth.Authorizer.CheckAnonymous`: only
+`Principal: "*"` bucket policy grants allow them and the `anonymousDenied` admin actions never are. Missing keys
+become 403 without a public `s3:ListBucket` (`handlers.WithHiddenMissingKeys`). Keep the tests in
+`anonymous_access_test.go` in sync when changing the mapping.
