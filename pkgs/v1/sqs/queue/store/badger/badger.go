@@ -910,3 +910,11 @@ func (s *BadgerStore) redriveIfNeededLocked(ctx context.Context) {
 		s.redriveFunc(rc.msg)
 	}
 }
+
+// SetRedrive implements store.RedriveConfigurer.
+func (s *BadgerStore) SetRedrive(maxReceiveCount int, fn store.RedriveFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.maxReceiveCount = maxReceiveCount
+	s.redriveFunc = fn
+}

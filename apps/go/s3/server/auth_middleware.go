@@ -44,9 +44,9 @@ func authErrorStatus(code string) int {
 // iam_authorizer.go).
 //
 // S3 Control requests (/v20180820/, see handlers.IsControlRequest) are
-// verified with the same credentials and "s3" scope, but the SDKs sign their
-// path URI-encoded twice (the ARN in the path) and they get S3 Control
-// error documents.
+// verified with the same credentials and "s3" scope (the SDKs sign their
+// escaped path once, like S3: the s3control endpoint rules disable double
+// encoding) and they get S3 Control error documents.
 func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
 	opts := middleware.AuthOptions{
 		CredStore:          credStore,
@@ -59,7 +59,6 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam
 	}
 	iam.Apply(&opts)
 	controlOpts := opts
-	controlOpts.EscapedPathSigning = true
 	controlOpts.AllowPresignedURLs = false
 	controlOpts.WriteError = writeControlAuthError
 	auth, controlAuth := middleware.Auth(opts), middleware.Auth(controlOpts)

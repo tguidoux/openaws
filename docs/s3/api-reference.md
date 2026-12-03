@@ -101,7 +101,7 @@ Object, access point, job and other ARNs get `400 InvalidRequest`; other S3 Cont
 
 The Terraform AWS provider v6 manages `aws_s3_bucket` tags with the S3 Control `ListTagsForResource`,
 `TagResource` and `UntagResource` operations (it falls back to Get/PutBucketTagging only on `AccessDenied` or
-`MethodNotAllowed`, and only uses bucket tagging when it does not know the account ID), and creates tagged
+`MethodNotAllowed`), and creates tagged
 buckets with `CreateBucketConfiguration` `Tags`. Point both the `s3` and `s3control` endpoints at OpenS3:
 
 ```hcl
@@ -123,10 +123,9 @@ provider "aws" {
 
 The SDK prepends the account ID to the S3 Control host (`123456789012.s3.localhost:9410`), so that name must
 resolve to OpenS3: `*.localhost` resolves to the loopback address on most systems; otherwise use a wildcard DNS
-record (or `/etc/hosts` entry) for the OpenS3 host. `s3_use_path_style` does not affect this prefix. With
-`skip_requesting_account_id = true` and no `allowed_account_ids`/assumed role, the provider has no account ID
-and uses Get/PutBucketTagging directly, so S3 Control is not needed; it uses S3 Control as soon as it knows the
-account ID (for example when it calls STS, such as an OpenIAM STS endpoint). With OpenIAM, grant
+record (or `/etc/hosts` entry) for the OpenS3 host. `s3_use_path_style` does not affect this prefix, and
+`skip_requesting_account_id = true` does not avoid S3 Control: the `s3control` endpoint is always needed with
+provider v6. With OpenIAM, grant
 `s3:ListTagsForResource`, `s3:TagResource` and `s3:UntagResource` on the bucket ARN.
 
 ## Checksums

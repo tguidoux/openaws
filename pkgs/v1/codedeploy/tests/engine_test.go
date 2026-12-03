@@ -66,6 +66,18 @@ func TestDeploymentGroupCRUD(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, codedeploy.ConfigOneAtATime, group.DeploymentConfigName)
+	assert.Equal(t, codedeploy.OutdatedInstancesUpdate, group.OutdatedInstancesStrategy)
+
+	enabled := true
+	group, err = e.UpdateDeploymentGroup("shop", "prod", &codedeploy.GroupInput{
+		OutdatedInstancesStrategy: codedeploy.OutdatedInstancesIgnore, TerminationHookEnabled: &enabled,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, codedeploy.OutdatedInstancesIgnore, group.OutdatedInstancesStrategy)
+	assert.True(t, group.TerminationHookEnabled)
+
+	_, err = e.UpdateDeploymentGroup("shop", "prod", &codedeploy.GroupInput{OutdatedInstancesStrategy: "SOMETIMES"})
+	assert.Error(t, err)
 
 	// Unknown config is rejected.
 	_, err = e.CreateDeploymentGroup(codedeploy.GroupInput{

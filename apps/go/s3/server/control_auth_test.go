@@ -48,7 +48,8 @@ func TestControlTaggingSigV4(t *testing.T) {
 	send := func(method, arn, query, body, secret string) *http.Response {
 		t.Helper()
 		// The s3control serializer escapes the greedy {ResourceArn+} label
-		// (":" -> %3A, "/" kept) and its signer escapes that path once more.
+		// (":" -> %3A, "/" kept) and, like the SDK (its endpoint rules
+		// disable double encoding), the signer uses that path as is.
 		target := srv.URL + "/v20180820/tags/" + httpbinding.EscapePath(arn, false)
 		if query != "" {
 			target += "?" + query
@@ -64,7 +65,7 @@ func TestControlTaggingSigV4(t *testing.T) {
 		hash := hex.EncodeToString(sum[:])
 		req.Header.Set("X-Amz-Content-Sha256", hash)
 		cred := aws.Credentials{AccessKeyID: "AKIAOPENS3TEST", SecretAccessKey: secret}
-		require.NoError(t, v4.NewSigner().SignHTTP(context.Background(), cred, req, hash, "s3", "us-east-1", time.Now()))
+		require.NoError(t, v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = true }).SignHTTP(context.Background(), cred, req, hash, "s3", "us-east-1", time.Now()))
 		resp, err := srv.Client().Do(req)
 		require.NoError(t, err)
 		t.Cleanup(func() { resp.Body.Close() })

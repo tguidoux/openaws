@@ -29,7 +29,27 @@ type GroupInput struct {
 	// BlueGreenDeploymentConfiguration.DeploymentReadyOption gates deployments
 	// behind ContinueDeployment (approval).
 	BlueGreenDeploymentConfiguration *BlueGreenDeploymentConfiguration
-	Tags                             Tags
+	// OutdatedInstancesStrategy is UPDATE (default) or IGNORE.
+	OutdatedInstancesStrategy string
+	TerminationHookEnabled    *bool
+	Tags                      Tags
+}
+
+// validateOutdatedStrategy checks OutdatedInstancesStrategy ("" is allowed).
+func validateOutdatedStrategy(s string) error {
+	switch s {
+	case "", OutdatedInstancesUpdate, OutdatedInstancesIgnore:
+		return nil
+	}
+	return badRequest("Invalid outdatedInstancesStrategy %s: must be UPDATE or IGNORE", s)
+}
+
+// withDefaults fills the fields AWS always returns.
+func (g *DeploymentGroup) withDefaults() *DeploymentGroup {
+	if g.OutdatedInstancesStrategy == "" {
+		g.OutdatedInstancesStrategy = OutdatedInstancesUpdate
+	}
+	return g
 }
 
 // CreateDeploymentGroup creates a deployment group in an application.
@@ -55,8 +75,14 @@ func (e *Engine) CreateDeploymentGroup(in GroupInput) (*DeploymentGroup, error) 
 
 		AutoRollbackConfiguration:        in.AutoRollbackConfiguration,
 		BlueGreenDeploymentConfiguration: in.BlueGreenDeploymentConfiguration,
+		OutdatedInstancesStrategy:        in.OutdatedInstancesStrategy,
+		TerminationHookEnabled:           in.TerminationHookEnabled != nil && *in.TerminationHookEnabled,
 	}
+	group.withDefaults()
 	if err := validateReadyOption(in.BlueGreenDeploymentConfiguration); err != nil {
+		return nil, err
+	}
+	if err := validateOutdatedStrategy(in.OutdatedInstancesStrategy); err != nil {
 		return nil, err
 	}
 	err := e.store.Update(func(tx kv.Tx) error {
@@ -133,6 +159,15 @@ func (e *Engine) UpdateDeploymentGroup(appName, groupName string, in *GroupInput
 			if in.AutoRollbackConfiguration != nil {
 				g.AutoRollbackConfiguration = in.AutoRollbackConfiguration
 			}
+			if in.OutdatedInstancesStrategy != "" {
+				if err := validateOutdatedStrategy(in.OutdatedInstancesStrategy); err != nil {
+					return err
+				}
+				g.OutdatedInstancesStrategy = in.OutdatedInstancesStrategy
+			}
+			if in.TerminationHookEnabled != nil {
+				g.TerminationHookEnabled = *in.TerminationHookEnabled
+			}
 			if in.BlueGreenDeploymentConfiguration != nil {
 				if err := validateReadyOption(in.BlueGreenDeploymentConfiguration); err != nil {
 					return err
@@ -188,7 +223,7 @@ func (e *Engine) ListDeploymentGroups(appName string) ([]DeploymentGroup, error)
 		}
 		for _, g := range all {
 			if g.ApplicationName == appName {
-				groups = append(groups, g)
+				groups = append(groups, *g.withDefaults())
 			}
 		}
 		return nil
@@ -230,7 +265,7 @@ func (e *Engine) resolveGroup(r kv.Reader, appName, groupName string) (*Deployme
 	}
 	for i := range groups {
 		if groups[i].ApplicationName == appName && groups[i].DeploymentGroupName == groupName {
-			return &groups[i], nil
+			return groups[i].withDefaults(), nil
 		}
 	}
 	return nil, notFound(CodeGroupNotFound, "Deployment group not found: %s", groupName)

@@ -178,6 +178,11 @@ func (h *Handler) handleSetQueueAttributes(ctx context.Context, req Request) (*R
 	if err := q.Attributes().SetAttributes(settable); err != nil {
 		return nil, queue.NewInvalidAttributeName(err.Error())
 	}
+	if _, ok := settable[types.AttributeRedrivePolicy]; ok {
+		if err := h.manager.ApplyRedrivePolicy(q); err != nil {
+			return nil, queue.NewInvalidAttributeValue(err.Error())
+		}
+	}
 
 	return &Response{
 		Action:    types.ActionSetQueueAttributes,

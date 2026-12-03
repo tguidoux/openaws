@@ -138,6 +138,12 @@ func TestAWSSDKApprovalAndHooks(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, tags.Tags, 1)
 
+	prodGroup, err := cd.GetDeploymentGroup(ctx, &awscd.GetDeploymentGroupInput{
+		ApplicationName: aws.String("shop"), DeploymentGroupName: aws.String("prod"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, types.OutdatedInstancesStrategyUpdate, prodGroup.DeploymentGroupInfo.OutdatedInstancesStrategy)
+
 	cfg, err := cd.GetDeploymentConfig(ctx, &awscd.GetDeploymentConfigInput{
 		DeploymentConfigName: aws.String("CodeDeployDefault.HalfAtATime"),
 	})

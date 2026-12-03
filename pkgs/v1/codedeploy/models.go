@@ -130,7 +130,17 @@ type DeploymentGroup struct {
 	// BlueGreenDeploymentConfiguration carries the deploymentReadyOption that
 	// OpenCodeDeploy also honors for in-place deployments as an approval gate.
 	BlueGreenDeploymentConfiguration *BlueGreenDeploymentConfiguration `json:"blueGreenDeploymentConfiguration,omitempty"`
+	// OutdatedInstancesStrategy is UPDATE (the AWS default) or IGNORE; groups
+	// stored before it existed read as UPDATE.
+	OutdatedInstancesStrategy string `json:"outdatedInstancesStrategy"`
+	TerminationHookEnabled    bool   `json:"terminationHookEnabled"`
 }
+
+// Outdated instances strategies (DeploymentGroup.OutdatedInstancesStrategy).
+const (
+	OutdatedInstancesUpdate = "UPDATE"
+	OutdatedInstancesIgnore = "IGNORE"
+)
 
 // BlueGreenDeploymentConfiguration is the blue/green settings of a deployment
 // group. OpenCodeDeploy only uses DeploymentReadyOption.

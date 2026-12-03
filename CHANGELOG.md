@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **s3**: S3 Control requests (`ListTagsForResource`, `TagResource`, `UntagResource`) from the AWS SDK and
+  Terraform provider v6 no longer fail with `SignatureDoesNotMatch`: like the SDK (its s3control endpoint rules
+  disable double encoding), OpenS3 verifies the escaped path encoded once. The docs no longer claim that
+  `skip_requesting_account_id` avoids S3 Control.
+- **sqs**: `SetQueueAttributes` with an empty `RedrivePolicy` removes the dead-letter queue instead of failing
+  (Terraform deletes `aws_sqs_queue_redrive_policy` this way), and a `RedrivePolicy` set, changed or removed
+  after creation now takes effect immediately (the stores kept the redrive settings of `CreateQueue`).
+- **codedeploy**: deployment groups store and return `outdatedInstancesStrategy` (default `UPDATE`, like AWS) and
+  `terminationHookEnabled`, so Terraform `aws_codedeploy_deployment_group` shows no drift.
+
 ### Added
 - **terraform**: the official Terraform `hashicorp/aws` provider (v5 and v6) works against openaws with custom
   endpoints; see the new [docs/terraform.md](docs/terraform.md) (supported resources, provider block, S3 state

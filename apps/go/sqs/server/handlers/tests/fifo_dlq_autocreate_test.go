@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -437,4 +438,59 @@ func TestMarshalResponse_XML_SendMessageBatch_FIFO(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "<SendMessageBatchResponse>")
 	assert.Contains(t, string(data), "<SequenceNumber>")
+}
+
+func TestDLQ_SetQueueAttributes_RedrivePolicyChangeAndClear(t *testing.T) {
+	h := newTestHandler()
+	ctx := context.Background()
+	const base = "http://localhost:9324/123456789012/"
+
+	for _, name := range []string{"set-dlq", "set-main"} {
+		_, err := h.HandleRequest(ctx, &mockRequest{action: "CreateQueue", queueName: name}, handlers.JSONProtocol)
+		require.NoError(t, err)
+	}
+	count := func(name string) string {
+		resp, err := h.HandleRequest(ctx, &mockRequest{
+			action: "GetQueueAttributes", queueURL: base + name, attributeNames: []string{"ApproximateNumberOfMessages"},
+		}, handlers.JSONProtocol)
+		require.NoError(t, err)
+		return resp.Attributes["ApproximateNumberOfMessages"]
+	}
+	// receiveOnce receives the message with a 1 s visibility timeout; when it
+	// expires, maxReceiveCount 1 is reached and the message is redriven.
+	receiveOnce := func() {
+		resp, err := h.HandleRequest(ctx, &mockRequest{
+			action: "ReceiveMessage", queueURL: base + "set-main", maxNumberOfMessages: 1, visibilityTimeout: 1,
+		}, handlers.JSONProtocol)
+		require.NoError(t, err)
+		require.Len(t, resp.Messages, 1)
+		time.Sleep(1300 * time.Millisecond)
+	}
+
+	redrive := `{"deadLetterTargetArn":"arn:aws:sqs:us-east-1:123456789012:set-dlq","maxReceiveCount":"1"}`
+	_, err := h.HandleRequest(ctx, &mockRequest{
+		action: "SetQueueAttributes", queueURL: base + "set-main", attributes: map[string]string{"RedrivePolicy": redrive},
+	}, handlers.JSONProtocol)
+	require.NoError(t, err)
+
+	_, err = h.HandleRequest(ctx, &mockRequest{action: "SendMessage", queueURL: base + "set-main", messageBody: "a"}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	receiveOnce()
+	assert.Equal(t, "1", count("set-dlq"), "redrive configured by SetQueueAttributes applies")
+
+	// Terraform deletes aws_sqs_queue_redrive_policy by setting it to "".
+	_, err = h.HandleRequest(ctx, &mockRequest{
+		action: "SetQueueAttributes", queueURL: base + "set-main", attributes: map[string]string{"RedrivePolicy": ""},
+	}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	resp, err := h.HandleRequest(ctx, &mockRequest{
+		action: "GetQueueAttributes", queueURL: base + "set-main", attributeNames: []string{"All"},
+	}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	assert.NotContains(t, resp.Attributes, "RedrivePolicy")
+
+	_, err = h.HandleRequest(ctx, &mockRequest{action: "SendMessage", queueURL: base + "set-main", messageBody: "b"}, handlers.JSONProtocol)
+	require.NoError(t, err)
+	receiveOnce()
+	assert.Equal(t, "1", count("set-dlq"), "a cleared redrive policy no longer redrives")
 }

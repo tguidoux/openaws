@@ -141,6 +141,11 @@ func (a *QueueAttributes) SetAttribute(name, value string) error {
 	case types.AttributePolicy:
 		a.Policy = value
 	case types.AttributeRedrivePolicy:
+		// Like AWS, an empty RedrivePolicy removes the dead-letter queue.
+		if value == "" {
+			a.RedrivePolicy = ""
+			return nil
+		}
 		// Validate that the RedrivePolicy is valid JSON with required fields
 		rp, err := dlq.ParseRedrivePolicy(value)
 		if err != nil {
@@ -366,6 +371,11 @@ func (a *QueueAttributes) validateAndSet(name, value string) error {
 	case types.AttributePolicy:
 		a.Policy = value
 	case types.AttributeRedrivePolicy:
+		// Like AWS, an empty RedrivePolicy removes the dead-letter queue.
+		if value == "" {
+			a.RedrivePolicy = ""
+			return nil
+		}
 		rp, err := dlq.ParseRedrivePolicy(value)
 		if err != nil {
 			return fmt.Errorf("invalid RedrivePolicy: %w", err)

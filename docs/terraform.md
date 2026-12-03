@@ -48,8 +48,8 @@ provider "aws" {
 
 - **S3 with provider v6**: v6 reads bucket tags through the S3 Control API, which the AWS SDK sends to
   `<account-id>.<s3control endpoint host>`. Point `s3control` at OpenS3 with a host whose subdomains resolve to
-  it (`*.localhost` does on most systems; otherwise use a wildcard DNS record). With
-  `skip_requesting_account_id = true` the provider uses bucket tagging instead and S3 Control is not needed. See
+  it (`*.localhost` does on most systems; otherwise use a wildcard DNS record). `skip_requesting_account_id`
+  does not avoid S3 Control, so the `s3control` endpoint is required with v6. See
   [s3 API reference](s3/api-reference.md).
 - **Importing SQS queues with provider v6**: v6 only imports queue URLs of the form
   `https://sqs.<region>.<domain>/<account>/<name>`. Set `sqs.nodeAddress` to such an `https://` URL (behind a TLS
