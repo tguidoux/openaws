@@ -1,0 +1,212 @@
+# OpenFlags (openaws flags-server)
+
+> Self-hosted feature flag service compatible with AWS AppConfig and AppConfigData (restJson1), with GrowthBook-style
+> targeting, rollouts and experiments on top. The AWS CLI, AWS SDKs, the AppConfig agent and Terraform
+> (`hashicorp/aws`) work unchanged by pointing the endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9370) and the web UI
+(default port 9371). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/flags
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9370 (`flags.nodeAddress: localhost:9370`).
+  One port serves AppConfig, AppConfigData, the `/openflags/v1` extension API and the SDK endpoints.
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`.
+- AWS CLI/SDKs: `AWS_ENDPOINT_URL=http://localhost:9370` (or the per-service `AWS_ENDPOINT_URL_APPCONFIG` and
+  `AWS_ENDPOINT_URL_APPCONFIGDATA`), `AWS_DEFAULT_REGION=us-east-1`.
+- Terraform: `endpoints { appconfig = "http://localhost:9370" }` in the `aws` provider.
+- Other ports: metrics http://localhost:9372/metrics, health http://localhost:8001/health (non-local environments).
+- Local config seeds application `demo` with environments `dev`, `prod` and a deployed feature flag profile
+  `flags` (`new_checkout` off, `dark_mode` on).
+
+## Authentication
+- SigV4 with signing name `appconfig` for AppConfig, AppConfigData and `/openflags/v1` (what the AWS SDKs use for
+  both services). Region must equal `flags.region` (default `us-east-1`).
+- Access keys come from the web UI `/credentials`, the `openaws` CLI, `auth.initialCredentials` (local config
+  seeds access key `AKIAIOSFODNN7EXAMPLE`) or OpenIAM. Never hard-code secrets.
+- `auth.enabled: true` by default; with `auth.enabled: false` requests are not verified (and the UI is open).
+- Exempt from SigV4: the SDK endpoints `/openflags/v1/sdk/{sdkKey}...` and `/api/features/{sdkKey}`, which
+  authenticate with an SDK key (`sdk-...`, read access to the deployed flags of one profile in one environment;
+  stored as a SHA-256 hash, shown once). Unknown/revoked keys: `401 UnauthorizedException`.
+- Auth failures return 403 with `MissingAuthenticationTokenException`, `InvalidClientTokenId`,
+  `SignatureDoesNotMatch` or `InvalidSignatureException`.
+- OpenIAM (`openaws.iam.url`): keys authenticated by OpenIAM (temporary credentials send `X-Amz-Security-Token`);
+  AppConfig/AppConfigData operations are authorized as `appconfig:<Action>` on AppConfig ARNs
+  `arn:aws:appconfig:<region>:<account>:application/<app>` (also environment, configurationprofile,
+  hostedconfigurationversion, deploymentstrategy, deployment, and
+  `application/<a>/environment/<e>/configuration/<p>` for configuration retrieval), with resource tags as
+  `aws:ResourceTag/<key>`. Extension operations are `appconfig:<Operation>` (appconfig:PutFlag,
+  appconfig:Publish, appconfig:Evaluate, ...).
+
+## Protocol
+- restJson1: operation selected by HTTP method + path; JSON bodies; path/query parameters as in the AWS
+  AppConfig API reference. List operations take `max_results` (max 50) and `next_token` query parameters.
+- IDs are 7-character lowercase alphanumeric strings. ARNs: `arn:aws:appconfig:{region}:{account}:...`.
+- CreateHostedConfigurationVersion: raw content as the body with headers `Content-Type`, `Description`,
+  `VersionLabel`, `Latest-Version-Number` (optimistic locking); the response echoes the content with
+  `Version-Number` and related headers. Content max 2 MB.
+- Errors: code in the `X-Amzn-ErrorType` header, body `{"Message": "..."}`:
+  - BadRequestException 400 (with `Reason: InvalidConfiguration` for invalid content)
+  - ResourceNotFoundException 404 (with `ResourceName`), ConflictException 409
+  - PayloadTooLargeException 413, InternalServerException 500, UnauthorizedException 401 (SDK keys)
+- `/openflags/v1`: JSON in and out (camelCase members), same error format. `{app}`, `{env}`, `{profile}` accept
+  IDs or names. Every write returns `{applicationId, configurationProfileId, versionNumber, description,
+  deployment?}`.
+
+## Actions
+
+### AppConfig: applications and environments
+- CreateApplication: `POST /applications` {Name, Description?, Tags?}
+- ListApplications: `GET /applications`
+- GetApplication / UpdateApplication / DeleteApplication: `GET` / `PATCH` / `DELETE
+  /applications/{ApplicationId}`; delete requires deleting its environments and profiles first
+- CreateEnvironment / ListEnvironments: `POST` / `GET /applications/{ApplicationId}/environments`
+- GetEnvironment / UpdateEnvironment / DeleteEnvironment: `GET` / `PATCH` / `DELETE
+  /applications/{ApplicationId}/environments/{EnvironmentId}`
+
+### AppConfig: configuration profiles and versions
+- CreateConfigurationProfile / ListConfigurationProfiles: `POST` / `GET
+  /applications/{ApplicationId}/configurationprofiles`; types `AWS.AppConfig.FeatureFlags`, `AWS.Freeform`;
+  only `LocationUri: hosted`
+- GetConfigurationProfile / UpdateConfigurationProfile / DeleteConfigurationProfile: `GET` / `PATCH` / `DELETE
+  /applications/{ApplicationId}/configurationprofiles/{ConfigurationProfileId}`; delete requires deleting its
+  versions first
+- ValidateConfiguration: `POST .../configurationprofiles/{ConfigurationProfileId}/validators?configuration_version=`
+  (feature flag schema + `JSON_SCHEMA` validators)
+- CreateHostedConfigurationVersion / ListHostedConfigurationVersions: `POST` / `GET
+  .../configurationprofiles/{id}/hostedconfigurationversions`
+- GetHostedConfigurationVersion / DeleteHostedConfigurationVersion: `GET` / `DELETE
+  .../hostedconfigurationversions/{VersionNumber}`; a deployed version can be deleted, environments keep
+  serving it until the next deployment
+
+### AppConfig: deployment strategies and deployments
+- CreateDeploymentStrategy / ListDeploymentStrategies: `POST` / `GET /deploymentstrategies`
+- GetDeploymentStrategy / UpdateDeploymentStrategy: `GET` / `PATCH /deploymentstrategies/{DeploymentStrategyId}`
+- DeleteDeploymentStrategy: `DELETE /deployementstrategies/{DeploymentStrategyId}` (AWS spelling;
+  `/deploymentstrategies/` also accepted)
+- StartDeployment / ListDeployments: `POST` / `GET
+  /applications/{ApplicationId}/environments/{EnvironmentId}/deployments`; one deployment per environment at a time
+- GetDeployment / StopDeployment: `GET` / `DELETE .../deployments/{DeploymentNumber}`; StopDeployment rolls back;
+  header `Allow-Revert: true` reverts a completed deployment
+- Predefined strategies: `AppConfig.AllAtOnce`, `AppConfig.Linear50PercentEvery30Seconds`,
+  `AppConfig.Linear20PercentEvery6Minutes`, `AppConfig.Canary10Percent20Minutes`, `OpenFlags.Instant` (100% now,
+  no bake). Growth LINEAR or EXPONENTIAL, then `FinalBakeTimeInMinutes`.
+- GetConfiguration (deprecated): `GET
+  /applications/{Application}/environments/{Environment}/configurations/{Configuration}?client_id=`
+
+### AppConfig: tags
+- TagResource / UntagResource / ListTagsForResource: `POST` / `DELETE` / `GET /tags/{ResourceArn}`
+
+### AppConfigData (data plane)
+- StartConfigurationSession: `POST /configurationsessions` {ApplicationIdentifier, EnvironmentIdentifier,
+  ConfigurationProfileIdentifier (IDs or names), RequiredMinimumPollIntervalInSeconds? (15-86400)}
+  -> InitialConfigurationToken
+- GetLatestConfiguration: `GET /configuration?configuration_token=` -> body + headers
+  `Next-Poll-Configuration-Token`, `Next-Poll-Interval-In-Seconds` (default `flags.pollIntervalSeconds` 60),
+  `Content-Type`, `Version-Label`; empty body when the client already has the deployed version.
+- Tokens are stateless, signed with `flags.serverSecret`, expire after 24 h of inactivity. During a gradual
+  deployment sessions are split between versions by a stable hash of the client ID.
+- Feature flag profiles return flag values for the environment: `{"flag": {"enabled": true, ...attributes}}`;
+  disabled flags are `{"enabled": false}`; targeting rules are not applied.
+
+### OpenFlags extension API (`/openflags/v1`, SigV4)
+- GetFlags: `GET /openflags/v1/applications/{app}/profiles/{profile}/flags` -> {versionNumber, document}
+- PutFlags: `PUT /openflags/v1/applications/{app}/profiles/{profile}/flags` {document, description} -> new version
+- PutFlag: `PUT .../flags/{flag}` {definition, value} -> new version
+- DeleteFlag: `DELETE .../flags/{flag}` -> new version
+- ToggleFlag: `POST .../flags/{flag}/toggle` {enabled, environment?, deploy?, deploymentStrategyId?}; with
+  `deploy: true` deploys to that environment immediately (`OpenFlags.Instant`)
+- Publish: `POST /openflags/v1/applications/{app}/environments/{env}/profiles/{profile}/publish`
+  {versionNumber?, deploymentStrategyId?, description?} (defaults: latest version, `OpenFlags.Instant`)
+- DiffVersions: `GET /openflags/v1/applications/{app}/profiles/{profile}/diff?from=&to=` (`from=0`: empty)
+- Evaluate: `POST /openflags/v1/evaluate` {application, environment, profile, attributes, flags?, useLatest?,
+  forcedVariations?} -> {configurationVersion, flags: {key: {key, enabled, value, source, ruleId?, experiment?}}};
+  source = defaultValue | force | experiment | unknownFeature
+- GetPayload: `GET /openflags/v1/payload/{app}/{env}/{profile}` (compiled SDK payload, SigV4 instead of SDK key)
+- ListSDKKeys / CreateSDKKey: `GET` / `POST /openflags/v1/applications/{app}/sdkkeys` {environment, profile,
+  description}; the key is returned once
+- DeleteSDKKey: `DELETE /openflags/v1/applications/{app}/sdkkeys/{id}` (revoke)
+- ListAudit: `GET /openflags/v1/audit?application=&resource=&limit=` (newest first; actor = access key ID, `ui`
+  or `startup`; `flags.auditRetention` default 10000)
+
+### SDK endpoints (SDK key, no SigV4, CORS via `flags.corsAllowedOrigins`, default any origin)
+- `GET /openflags/v1/sdk/{sdkKey}`: compiled flags of the key's environment (`?format=appconfig` for value objects
+  instead of GrowthBook truthy values); `ETag` / `If-None-Match` -> 304
+- `GET /api/features/{sdkKey}`: same payload on the GrowthBook SDK path (use apiHost http://localhost:9370)
+- `POST /openflags/v1/sdk/{sdkKey}/evaluate`: remote evaluation {attributes, flags?}
+- Go SDK: `pkgs/v1/flags/client` (`client.New(ctx, client.Options{Endpoint, SDKKey})`, `IsOn`, `String`,
+  `Evaluate`; refresh 30 s with ETags).
+
+### Flag document (feature flag profiles)
+- `{"version": "1", "flags": {<key>: {name, description?, attributes?, _deprecation?, _openflags?}},
+  "values": {<key>: {"enabled": bool, ...attributes}}}`. Keys: letters, digits, `_`, `-` (max 64), starting with a
+  letter or `_`. Attribute constraints: type (string, number, boolean, string[], number[]), enum, pattern,
+  minimum, maximum, required, elements. Invalid documents -> BadRequestException (Reason InvalidConfiguration).
+- `_openflags.defaults`: per-environment values (env name or ID) merged over `values`.
+- `_openflags.rules` (first match wins): id, type (force | rollout | experiment), condition, environments,
+  disabled, value (force/rollout), coverage (0-1, required for rollout), hashAttribute (default `id`), seed, key
+  (experiment), variations (>= 2 `{key, name, weight, value}`, weights sum to 1). GrowthBook v2 hashing.
+- Conditions: GrowthBook/MongoDB syntax on attributes, dotted paths: equality, $eq, $ne, $in, $nin, $ini, $nini,
+  $gt, $gte, $lt, $lte, $regex, $regexi (RE2), $exists, $vgt, $vgte, $vlt, $vlte, $veq, $vne (semver),
+  $elemMatch, $all, $size, $type, $and, $or, $nor, $not.
+
+## Examples
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:9370 AWS_DEFAULT_REGION=us-east-1  # plus your access key pair
+aws appconfig list-applications
+TOKEN=$(aws appconfigdata start-configuration-session --application-identifier demo \
+  --environment-identifier prod --configuration-profile-identifier flags \
+  --query InitialConfigurationToken --output text)
+aws appconfigdata get-latest-configuration --configuration-token "$TOKEN" flags.json && cat flags.json
+# {"dark_mode":{"enabled":true},"new_checkout":{"enabled":false}}
+```
+
+```bash
+aws appconfig create-application --name shop
+aws appconfig start-deployment --application-id <app id> --environment-id <env id> \
+  --configuration-profile-id <profile id> --configuration-version 2 --deployment-strategy-id OpenFlags.Instant
+```
+
+Toggle a flag in prod and deploy it (raw SigV4 request):
+
+```bash
+curl -s -X POST http://localhost:9370/openflags/v1/applications/demo/profiles/flags/flags/new_checkout/toggle \
+  --aws-sigv4 "aws:amz:us-east-1:appconfig" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/json' -d '{"enabled":true,"environment":"prod","deploy":true}'
+```
+
+Server-side evaluation:
+
+```bash
+curl -s -X POST http://localhost:9370/openflags/v1/evaluate \
+  --aws-sigv4 "aws:amz:us-east-1:appconfig" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"application":"demo","environment":"prod","profile":"flags","attributes":{"id":"user-42","country":"FR"}}'
+```
+
+SDK payload (no SigV4): `curl -s http://localhost:9370/openflags/v1/sdk/sdk-XXXX?format=appconfig`
+
+## Limits and differences from AWS
+- Not implemented: GetAccountSettings, UpdateAccountSettings, AppConfig extensions and extension associations,
+  S3/SSM/Secrets Manager-sourced profiles (only hosted), KMS encryption, `LAMBDA` validators, CloudWatch alarm
+  rollbacks, experiment statistics.
+- GrowthBook SDKs: no streaming (SSE), encrypted payloads, sticky bucketing or visual editor experiments.
+- Hosted content max 2 MB; list `max_results` max 50; RequiredMinimumPollIntervalInSeconds 15-86400.
+- AppConfigData tokens expire after 24 h of inactivity; changing `flags.serverSecret` invalidates all tokens.
+- Gradual deployments advance every `flags.deploymentTickSeconds` (default 5).
+- Storage `flags.storageType`: memory (default, lost on restart) | sqlite | badger | postgres (several replicas).
+- `rateLimit` off by default (1000 req/s, burst 100).
+- Terraform resources supported: aws_appconfig_application, aws_appconfig_environment,
+  aws_appconfig_configuration_profile, aws_appconfig_hosted_configuration_version,
+  aws_appconfig_deployment_strategy, aws_appconfig_deployment (tags and import included).
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/concepts.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/targeting.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/sdk.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/flags/AGENTS.md
+- AWS AppConfig API reference: https://docs.aws.amazon.com/appconfig/2019-10-09/APIReference/Welcome.html
+- AppConfigData: https://docs.aws.amazon.com/appconfig/2019-10-09/APIReference/API_Operations_AWS_AppConfig_Data.html

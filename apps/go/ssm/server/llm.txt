@@ -1,0 +1,223 @@
+# OpenSSM (openaws ssm-server)
+
+> Self-hosted AWS Systems Manager (SSM) API: Parameter Store (with a local KMS for SecureString), Documents,
+> managed instances, Run Command and Session Manager. The AWS CLI, AWS SDKs, Terraform (hashicorp/aws) and the
+> official session-manager-plugin work unchanged by pointing the SSM endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9330) and the web UI
+(default port 9331). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/ssm
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9330 (`ssm.nodeAddress`, default localhost:9330).
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`.
+- AWS CLI/SDKs: `export AWS_ENDPOINT_URL_SSM=http://localhost:9330` (or `AWS_ENDPOINT_URL`), plus
+  `AWS_DEFAULT_REGION=us-east-1`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. Or pass `--endpoint-url`.
+- Paths on the API port:
+  - `POST /` - SSM API, AWS JSON 1.1 (SigV4, service `ssm`).
+  - `POST /agent/v1/*` - agent API (JSON, Bearer instance token), used by `ssm-agent`.
+  - `GET /agent/v1/sessions/{id}` - agent session WebSocket (`ssmmessages` framing, Bearer instance token).
+  - `GET /v1/data-channel/{id}` - Session Manager data channel WebSocket for session-manager-plugin.
+- Other ports: 9331 web UI, 9332 Prometheus `/metrics`, 8001 `/health` (non-local environments).
+- Terraform: set `endpoints { ssm = "http://localhost:9330"  kms = "http://localhost:9330" }`.
+
+## Authentication
+- SigV4 with signing name `ssm`; the credential scope region must equal `ssm.region` (default `us-east-1`).
+  Strict checks: clock skew, scope date, signed host/date/target; `X-Amz-Content-Sha256`, if present, must
+  match the body.
+- Access keys: create them in the web UI (http://localhost:9331/credentials), with the `openaws` CLI, seed them
+  with `auth.initialCredentials` (accessKeyId, secretAccessKey, label, region, accountId), or use OpenIAM.
+  The credential label becomes the caller name (`LastModifiedUser`, session owner).
+- `auth.enabled: false` (env `AUTH__ENABLED=false`): no signature required, the API (and UI) are open.
+- Exempt from SigV4: `/agent/` (Bearer instance token `<instanceId>.<secret>` from registration) and
+  `/v1/data-channel/` (authenticated by the `TokenValue` returned by StartSession).
+- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header.
+- OpenIAM (`openaws.iam.url`, env `OPENAWS__IAM__URL`): keys are authenticated by OpenIAM and each request is
+  authorized as `ssm:<Action>` on `arn:aws:ssm:<region>:<account>:parameter/<name-without-leading-slash>`,
+  `document/<name>`, `managed-instance/<id>`, `command/<id>`, `session/<id>`. GetParameters/DeleteParameters
+  check each name; SendCommand checks the document and each instance; resource tags are exposed as
+  `aws:ResourceTag/<key>`, request tags (PutParameter, CreateDocument, AddTagsToResource) as `aws:RequestTag/<key>`.
+
+## Protocol
+- AWS JSON 1.1: `POST /`, `Content-Type: application/x-amz-json-1.1`, `X-Amz-Target: AmazonSSM.<Action>`,
+  JSON body (empty body = `{}`). Success: HTTP 200, same content type, `X-Amzn-RequestId` header.
+- Timestamps are epoch seconds (with milliseconds). Paginated operations return an opaque `NextToken`;
+  pass it back with `NextToken` (and optional `MaxResults`).
+- Errors: JSON body `{"__type": "<Code>", "message": "..."}` plus `X-Amzn-ErrorType` header.
+
+| Situation | `__type` | HTTP |
+|-----------|----------|------|
+| Unknown action | `InvalidAction` | 400 |
+| Missing/invalid `X-Amz-Target` | `UnknownOperationException` | 400 |
+| Malformed JSON | `SerializationException` | 400 |
+| Missing signature | `MissingAuthenticationTokenException` | 400 |
+| Unknown access key | `InvalidClientTokenId` | 400 |
+| Bad signature / wrong service or region | `SignatureDoesNotMatch` / `InvalidSignatureException` | 400 |
+| Rate limited (`rateLimit.enabled`) | (empty body) | 429 |
+| Unexpected failure | `InternalServerError` | 500 |
+
+- Domain errors match AWS names: `ParameterNotFound`, `ParameterAlreadyExists`,
+  `ParameterMaxVersionLimitExceeded`, `InvalidKeyId`, `InvalidDocument`, `InvalidInstanceId`,
+  `InvocationDoesNotExist`, `DoesNotExistException`, `InvalidResourceType`, ...
+
+## Actions
+
+### Parameter Store
+- PutParameter: Name, Value, Type (`String`|`StringList`|`SecureString`); Overwrite, Description,
+  AllowedPattern, KeyId, Tier (`Standard`|`Advanced`|`Intelligent-Tiering`), Policies, DataType (`text`,
+  `aws:ec2:image`, `aws:ssm:integration`), Tags (create only).
+- GetParameter: Name (name, ARN, `name:version`, `name:label`); WithDecryption.
+- GetParameters: Names (up to 10); WithDecryption; unknown names returned in `InvalidParameters`.
+- GetParametersByPath: Path; Recursive, ParameterFilters (`Type`, `KeyId`, `Label`, `tag:*`), WithDecryption;
+  max 10 per page.
+- DescribeParameters: ParameterFilters (`Name` Equals/BeginsWith/Contains, `Path` OneLevel/Recursive, `Type`,
+  `KeyId`, `Tier`, `DataType`, `Label`, `tag:<key>`) or legacy `Filters`; max 50 per page.
+- GetParameterHistory: Name; WithDecryption; all retained versions with labels and policies; max 50 per page.
+- DeleteParameter: Name; deletes all versions and tags.
+- DeleteParameters: Names; returns deleted and invalid names.
+- LabelParameterVersion: Name, Labels (up to 10); ParameterVersion; a label moves from any other version;
+  invalid labels in `InvalidLabels`.
+- UnlabelParameterVersion: Name, ParameterVersion, Labels; returns `RemovedLabels` and `InvalidLabels`.
+
+### Local KMS (SecureString)
+- SecureString values are encrypted with AES-256-GCM using a local KMS (key material wrapped by `kms.masterKey`,
+  default `ssm.serverSecret`). `KeyId` accepts a key ID, key ARN (`arn:aws:kms:<region>:<account>:key/<id>`),
+  alias name or alias ARN. Default key `alias/aws/ssm` (created on first start).
+- Other keys must exist (config `kms.keys[]` with `alias`, `description`, or the web UI) unless
+  `kms.autoCreateKeys: true`; otherwise `InvalidKeyId`. The KMS API itself (KMS actions) is not exposed.
+
+### Tags
+- AddTagsToResource: ResourceType (`Parameter`|`Document`|`ManagedInstance`), ResourceId, Tags (max 50,
+  `aws:` prefix reserved).
+- RemoveTagsFromResource: ResourceType, ResourceId, TagKeys.
+- ListTagsForResource: ResourceType, ResourceId. Other resource types -> `InvalidResourceType`.
+
+### Documents
+- CreateDocument: Name, Content; DocumentType (`Command` schema 1.2/2.0/2.2, `Session` 1.0, `Automation` stored
+  only), DocumentFormat (`JSON`|`YAML`), VersionName, DisplayName, TargetType, Tags.
+- UpdateDocument: Name, Content; DocumentVersion, VersionName; new version from `$LATEST`; duplicate content
+  and version names rejected.
+- GetDocument: Name; DocumentVersion (number, `$LATEST`), VersionName, DocumentFormat (converts JSON/YAML).
+- DescribeDocument: Name; DocumentVersion, VersionName; parameters, platform types, `Sha256` hash,
+  default/latest version, tags.
+- ListDocuments: Filters (`Owner` Self/Amazon/All, `Name`, `SearchKeyword`, `DocumentType`, `PlatformTypes`,
+  `TargetType`, `tag:*`) or legacy `DocumentFilterList`.
+- ListDocumentVersions: Name; newest first.
+- UpdateDocumentDefaultVersion: Name, DocumentVersion (number or `$LATEST`).
+- DeleteDocument: Name; DocumentVersion/VersionName to delete one non-default version.
+- Built-in read-only (`Owner: Amazon`): `AWS-RunShellScript`, `AWS-RunPowerShellScript`,
+  `SSM-SessionManagerRunShell`, `AWS-StartInteractiveCommand`, `AWS-StartNonInteractiveCommand`.
+
+### Managed instances
+- CreateActivation: IamRole (required, informational); RegistrationLimit (1-1000), ExpirationDate (<= 30 days,
+  default 24 h), DefaultInstanceName, Tags; returns ActivationId + ActivationCode.
+- DescribeActivations: Filters (`ActivationIds`, `DefaultInstanceName`, `IamRole`).
+- DeleteActivation: ActivationId; registered instances are kept.
+- DescribeInstanceInformation: Filters/InstanceInformationFilterList (`InstanceIds`, `PingStatus`,
+  `PlatformTypes`, `AgentVersion`, `ActivationIds`, `IamRole`, `ResourceType`, `tag:*`, `tag-key`);
+  MaxResults 5-50. `PingStatus` is `Online` until no heartbeat/poll for `agents.pingTimeoutSeconds` (120),
+  then `ConnectionLost`.
+- DeregisterManagedInstance: InstanceId (`mi-...`); revokes the agent token and deletes the instance's tags.
+
+### Run Command
+- SendCommand: DocumentName, InstanceIds (<= 50) or Targets (`InstanceIds`, `tag:<key>`, `tag-key`; ANDed);
+  DocumentVersion, DocumentHash, Parameters, TimeoutSeconds (delivery, 30-2592000), Comment,
+  MaxConcurrency/MaxErrors (validated only). Plugins: `aws:runShellScript`, `aws:runPowerShellScript`.
+- ListCommands: CommandId or InstanceId; Filters `Status`, `DocumentName`, `InvokedAfter`, `InvokedBefore`,
+  `ExecutionStage`.
+- ListCommandInvocations: CommandId, InstanceId; Details=true adds per-plugin status/output (first 2500 chars).
+- GetCommandInvocation: CommandId, InstanceId; PluginName (required for multi-step documents); stdout/stderr
+  (first 24000 chars), response code, times.
+- CancelCommand: CommandId; InstanceIds; undelivered invocations are cancelled immediately.
+- Statuses: `Pending` -> `InProgress` -> `Success`|`Failed`|`TimedOut`|`Cancelled` (`Cancelling` in flight);
+  `DeliveryTimedOut` / `ExecutionTimedOut` in `StatusDetails`.
+
+### Session Manager
+- StartSession: Target (Online managed instance); DocumentName (`SSM-SessionManagerRunShell` default,
+  `AWS-StartInteractiveCommand`, `AWS-StartNonInteractiveCommand`, or own Session documents), Parameters;
+  returns `SessionId`, `TokenValue`, `StreamUrl` (`ws(s)://<sessions.streamUrlBase>/v1/data-channel/<id>`).
+- ResumeSession: SessionId; rotates `TokenValue` (client may reconnect within 60 s).
+- TerminateSession: SessionId; closes both sides; idempotent.
+- DescribeSessions: State (`Active`|`History`); Filters `Target`, `Owner`, `Status`, `SessionId`,
+  `InvokedAfter`, `InvokedBefore`.
+- Data channel: client opens `StreamUrl`, sends one text frame
+  `{"MessageSchemaVersion":"1.0","RequestId":"<uuid>","TokenValue":"<from StartSession>","ClientId":"<uuid>",
+  "ClientVersion":"1.3.0.0"}`, then binary `ClientMessage` frames (big-endian, 116-byte header,
+  session-manager-plugin compatible; acknowledge/retransmit; handshake driven by the agent).
+- session-manager-plugin only accepts StreamUrl hosts like `ssmmessages.<region>.<domain>`; default
+  `sessions.streamUrlBase` is `ws://ssmmessages.us-east-1.localhost:9330`, or set
+  `AWS_SSM_PLUGIN_ADDITIONAL_STREAM_HOSTS=<host>` on clients.
+
+### Agent API (ssm-agent only, not SigV4)
+Non-2xx responses: `{"code": "...", "message": "..."}`.
+- `POST /agent/v1/register`: `{activationId, activationCode, computerName, ipAddress, platformType,
+  platformName, platformVersion, agentVersion}` -> `{instanceId, token}` (token `<instanceId>.<secret>`).
+- `POST /agent/v1/heartbeat`: host info -> 204.
+- `POST /agent/v1/poll`: `{waitSeconds}` (<= 30) -> `{commands: [...], cancellations: [...], sessions: [...]}`.
+- `POST /agent/v1/commands/{commandId}`: `{status, plugins: [{name, status, responseCode, stdout, stderr,
+  startTime, endTime}]}` -> 204.
+- `GET /agent/v1/sessions/{id}`: WebSocket, agent side of a session.
+
+## Examples
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:9330 AWS_DEFAULT_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # from http://localhost:9331/credentials
+
+aws ssm put-parameter --name /app/prod/db-password --value 's3cr3t' --type SecureString
+aws ssm get-parameter --name /app/prod/db-password --with-decryption
+aws ssm get-parameters-by-path --path /app --recursive
+aws ssm label-parameter-version --name /app/prod/db-password --parameter-version 1 --labels stable
+aws ssm get-parameter --name /app/prod/db-password:stable --with-decryption
+```
+
+```bash
+aws ssm create-activation --iam-role demo
+ssm-agent -server http://localhost:9330 -activation-id <ActivationId> -activation-code <ActivationCode>
+aws ssm describe-instance-information
+aws ssm send-command --document-name AWS-RunShellScript --instance-ids mi-... \
+  --parameters 'commands=["uname -a"]'
+aws ssm get-command-invocation --command-id <id> --instance-id mi-...
+aws ssm start-session --target mi-...        # requires session-manager-plugin
+```
+
+Raw HTTP (AWS JSON 1.1):
+
+```bash
+curl -s http://localhost:9330/ \
+  --aws-sigv4 "aws:amz:us-east-1:ssm" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.1' \
+  -H 'X-Amz-Target: AmazonSSM.GetParameter' \
+  -d '{"Name": "/app/prod/db-password", "WithDecryption": true}'
+```
+
+## Limits and differences from AWS
+- Parameters: name syntax, reserved `aws`/`ssm` prefixes, hierarchy depth 15, value 4 KB (Standard) / 8 KB
+  (Advanced), no Advanced -> Standard downgrade, 100 versions (oldest unlabeled dropped), `AllowedPattern`
+  full match, `parameters.maxStandardParameters` 10000 / `maxAdvancedParameters` 100000 (0 = unlimited),
+  `parameters.defaultTier` Standard.
+- Policies: `Expiration` enforced; `ExpirationNotification`/`NoChangeNotification` stored, no events (no
+  EventBridge).
+- Changing `kms.masterKey` makes existing SecureString values unreadable. No KMS API.
+- Documents: names starting with `AWS-`, `Amazon`, `Amzn` reserved; content <= 64 KB; Automation documents are
+  stored but not executed.
+- Run Command: only `aws:runShellScript` and `aws:runPowerShellScript` (with `runCommand`, `workingDirectory`,
+  `timeoutSeconds`, `precondition StringEquals [platformType, ...]`); other plugins fail. MaxConcurrency/MaxErrors
+  do not rate-limit (all targets run immediately). No S3/CloudWatch output, no SNS notifications.
+- Instances are registered by OpenSSM `ssm-agent`, not the real `amazon-ssm-agent`.
+- Sessions: no port forwarding, no KMS session encryption, no session logging to S3/CloudWatch, no Windows
+  interactive sessions. Honoured session inputs: `idleSessionTimeout`, `maxSessionDuration`,
+  `shellProfile.linux`, `runAsEnabled`/`runAsDefaultUser`.
+- Out of scope: Automation runbooks, State Manager, Inventory, Patch Manager, Maintenance Windows, OpsCenter.
+- Storage `ssm.storageType`: memory | sqlite (default config) | badger | postgres.
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/protocol.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/architecture.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/agent.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/session-manager.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/shared-packages.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ssm/AGENTS.md
+- AWS SSM API reference: https://docs.aws.amazon.com/systems-manager/latest/APIReference/

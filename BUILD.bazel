@@ -20,6 +20,7 @@ filegroup(
         "docs/*/README.md",
         "docs/*/configuration.md",
         "docs/*/AGENTS.md",
+        "docs/*/api-reference.md",
         "examples/*/README.md",
         "examples/openaws/docker-compose.yml",
     ]) + [

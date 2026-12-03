@@ -195,6 +195,8 @@ func main() {
 		Credentials:   credStore,
 	}, apiHandler, log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
@@ -235,7 +237,7 @@ func main() {
 			MetricsEnabled: cfg.Metrics.Enabled,
 			Intakes:        intakeInfo(cfg),
 			Log:            log,
-		}).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "cloudwatch", Title: "OpenCloudWatch", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
+		}).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "cloudwatch", Title: "OpenCloudWatch", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

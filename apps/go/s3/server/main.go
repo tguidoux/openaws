@@ -157,6 +157,9 @@ func main() {
 		Credentials:   credStore,
 	}, middleware.Chain(middlewares...)(mux), log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public; signed requests keep the
+	// path for the S3 API ("llm.txt" is a valid bucket name).
+	apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler, isSigned)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
@@ -176,7 +179,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.S3.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.S3.Region,
-			cfg.S3.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "s3", Title: "OpenS3", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
+			cfg.S3.AccountID, cfg.Metrics.Enabled, log).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "s3", Title: "OpenS3", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

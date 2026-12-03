@@ -26,6 +26,10 @@ rules and Helm-based deployment.
 
 All servers expose a health endpoint on port `8001` in non-local environments.
 
+**Docs for LLMs and agents:** every service (and the console) serves a plain-text guide to its API at `/llm.txt`
+(alias `/llms.txt`) on its API and UI ports, without sign-in: endpoint, SigV4, protocol, every action with its key
+parameters, examples and doc links. Give an agent `http://localhost:9324/llm.txt` and it can use OpenSQS.
+
 ### Optional: console, onboarding and credentials management
 
 | Component | What it is |
@@ -61,6 +65,7 @@ aws --endpoint-url http://localhost:9330 ssm put-parameter --name /demo --value 
 ```
 
 Credentials, auth and storage backends are configured per service (see each service's `configuration.md`).
+`curl http://localhost:9324/llm.txt` prints the API guide of a service for an LLM or agent.
 
 ## Deploy
 

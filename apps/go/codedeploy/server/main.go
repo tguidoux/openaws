@@ -156,6 +156,8 @@ func main() {
 		Credentials:   credStore,
 	}, middleware.Chain(middlewares...)(mux), log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
@@ -174,7 +176,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Codedeploy.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Codedeploy.Region,
-			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "codedeploy", Title: "OpenCodeDeploy", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
+			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, log).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "codedeploy", Title: "OpenCodeDeploy", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

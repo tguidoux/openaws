@@ -77,6 +77,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 - Each service UI has a **Terraform** tab (`sharedui.TerraformRoutes`): the `hashicorp/aws` provider block pointed
   at the server's URL and the service's `examples/<svc>/terraform/main.tf`, embedded so the tab cannot drift. Update
   the example (and so the tab) whenever the service's Terraform resources change; `tools/services:check` enforces it.
+- Each server serves its `llm.txt` (LLM-oriented API docs) at `/llm.txt` and `/llms.txt`, on the API and UI ports,
+  without authentication: `serverbase.WithLLMDoc(llmDoc, apiHandler)` after `console.Setup` and
+  `SetLLMDoc(llmDoc)` on the UI server. Update it in the same change as any API change. The console serves its own.
 - UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
   `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
@@ -88,7 +91,8 @@ pattern — and use the newest services (`tickets`, `flags`) as the reference fo
 
 | Piece | Pattern |
 |-------|---------|
-| Server | `apps/go/<svc>/server/`: `main.go` (config → storage → credentials seeding → engine → middleware chain → `console.Setup` → `serverbase` API server + health/UI/metrics servers → graceful shutdown), `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM mapper; not in iam itself), `storage.go`, `handlers/`, `ui/`, optional `startup_*.go` seeding |
+| Server | `apps/go/<svc>/server/`: `main.go` (config → storage → credentials seeding → engine → middleware chain → `console.Setup` → `serverbase.WithLLMDoc` → `serverbase` API server + health/UI/metrics servers → graceful shutdown), `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM mapper; not in iam itself), `storage.go`, `llm.txt` + `llmdoc.go`, `handlers/`, `ui/`, optional `startup_*.go` seeding |
+| LLM docs | `apps/go/<svc>/server/llm.txt`: plain-text API guide for LLMs/agents (endpoint, SigV4, protocol, every action with key parameters, examples, doc links), embedded by `llmdoc.go`, served without sign-in at `/llm.txt` and `/llms.txt` on the API (`serverbase.WithLLMDoc`) and UI (`SetLLMDoc`). The check fails when an action of `docs/<svc>/api-reference.md` is missing from it: update it with every API change |
 | Config sections | `server`, `<svc>`, `log`, `health`, `ui`, `metrics`, `environment`, `requestLogging` (default on), `rateLimit` (default off), `auth` (default on, `initialCredentials`), `openaws` (`token`, `console`, `iam`) |
 | Storage | `<svc>.storageType`: `memory` \| `sqlite` \| `badger` \| `postgres` through `pkgs/v1/common/kv` + `pkgs/v1/common/credentials`, opened in `storage.go` (`openStorage`); the domain engine takes a `kv.Store` |
 | Domain | `pkgs/v1/<svc>`: `New(store kv.Store, opts Options) *Engine`; no HTTP or wire-format code |
@@ -131,5 +135,6 @@ See [docs/adding-a-service.md](docs/adding-a-service.md) for the full walkthroug
 | `tools/scaffold/templates`, `tools/services/check.go` | The service pattern changes (keep new services identical to existing ones) |
 | `docs/<svc>/AGENTS.md` | Service layout, patterns, common tasks change |
 | `docs/<svc>/*` | Service API, configuration, architecture, protocol change |
+| `apps/go/<svc>/server/llm.txt` | Service API, auth, protocol or endpoints change (served at `/llm.txt`) |
 | `README.md` | Services, features, quickstart change |
 | `CHANGELOG.md` | Any user-facing change |

@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `skip_*` flags, plus the service's runnable `examples/<svc>/terraform/main.tf` (embedded, so the tab cannot drift)
   with copy buttons. OpenTickets explains it has no `hashicorp/aws` resources. The tab and the example are part of
   the service pattern: the scaffold generates the tab and `tools/services:check` enforces it.
+- **all services**: LLM-oriented API documentation at `/llm.txt` (alias `/llms.txt`) on the API and UI ports of
+  every service and the console, served without sign-in: endpoint, SigV4, protocol, every action with its key
+  parameters, examples and doc links (`apps/go/<svc>/server/llm.txt`, shared `serverbase.WithLLMDoc`). The file is
+  part of the service pattern: the scaffold generates it and `tools/services:check` fails when it is missing or does
+  not name every action of `docs/<svc>/api-reference.md`.
 - **docs**: a **Terraform** section in every service README (provider setup, example resources, supported
   resources, caveats) and a runnable `examples/<svc>/terraform/main.tf` per service, tested with provider v5 and v6.
 - **sqs**: the `RedriveAllowPolicy` queue attribute (`aws_sqs_queue_redrive_allow_policy`).

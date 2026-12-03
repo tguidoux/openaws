@@ -1,0 +1,206 @@
+# OpenCodeDeploy (openaws codedeploy-server)
+
+> Self-hosted server compatible with AWS CodeDeploy: applications, deployment groups, deployment configurations,
+> revisions and deployments with per-instance lifecycle events. AWS SDKs, the AWS CLI (`aws deploy`) and
+> Terraform work unchanged by pointing the endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9390) and the web UI
+(default port 9391). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/codedeploy
+
+## Endpoint
+
+- Base URL = origin serving this file; default http://localhost:9390.
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`, `codedeploy.nodeAddress`
+  `localhost:9390`, `codedeploy.deploymentTickSeconds` 5.
+- AWS CLI/SDKs: `export AWS_ENDPOINT_URL_CODEDEPLOY=http://localhost:9390` (or `AWS_ENDPOINT_URL`, or
+  `--endpoint-url`), `AWS_DEFAULT_REGION=us-east-1`.
+- Other ports: metrics 9392 (`/metrics`), health 8001 (`/health`, non-local environments only).
+
+## Authentication
+
+- AWS Signature Version 4, signing name `codedeploy`, region must equal `codedeploy.region` (default `us-east-1`).
+- Access keys come from the web UI `/credentials`, the `openaws` CLI, `auth.initialCredentials` in config.yaml
+  (the local config seeds a dev key `AKIAIOSFODNN7EXAMPLE`) or OpenIAM.
+- `auth.enabled: false` disables signature checks (default is enabled).
+- Temporary credentials (OpenIAM STS) are accepted with `X-Amz-Security-Token`.
+- Auth failures return HTTP 400 with `InvalidClientTokenId`, `SignatureDoesNotMatch` or
+  `MissingAuthenticationTokenException` (in the protocol of the request).
+
+### OpenIAM (openaws.iam.url)
+- Every request is authorized as `codedeploy:<Action>` on the ARN the request names, with its tags as
+  `aws:ResourceTag/<key>`:
+  - application: `arn:aws:codedeploy:<region>:<account>:application:<name>`
+  - deployment group (also for actions taking a `deploymentId`, resolved to its group):
+    `arn:aws:codedeploy:<region>:<account>:application:<app>:deploymentgroup:<group>`
+  - deployment config: `arn:aws:codedeploy:<region>:<account>:deploymentconfig:<name>`
+  - TagResource / UntagResource / ListTagsForResource: the `resourceArn`
+- Requests without a resource (ListApplications, CreateDeploymentConfig, ...) are authorized on `*`.
+- Request tags (`tags`) are available as `aws:RequestTag/<key>`.
+
+## Protocol
+
+Two protocols on the same port, same actions and shapes:
+
+### AWS JSON 1.1
+- `POST /`, `Content-Type: application/x-amz-json-1.1`,
+  `X-Amz-Target: CodeDeploy_20141006.<Action>` (AWS prefix) or `X-Amz-Target: OpenCodeDeploy.<Action>`.
+- JSON body with the AWS member names (camelCase, e.g. `applicationName`, `deploymentGroupName`); members are
+  matched case-insensitively and duplicate members (differing only by case) are rejected.
+
+### Smithy RPCv2 CBOR (current AWS SDKs)
+- `POST /service/CodeDeploy_20141006/operation/<Action>`, `Content-Type: application/cbor`,
+  `Smithy-Protocol: rpc-v2-cbor`; CBOR request and response bodies.
+
+### Shapes
+- Responses follow the AWS shapes: `application`, `deploymentInfo`, `deploymentGroupInfo`, `deploymentConfigInfo`,
+  name/ID lists for `List*` operations; tags are `[{"Key":"...","Value":"..."}]`.
+- Timestamps are epoch seconds. IDs are prefixed hex strings: `app-...`, `dg-...`, `dc-...`, `d-...`.
+- `List*` operations return the full list (no pagination).
+
+### Errors
+- JSON 1.1: `{"__type":"<Code>","message":"..."}`; RPCv2 CBOR: CBOR map
+  `{"__type":"com.amazonaws.codedeploy#<Code>","message":"..."}`. Both set header `X-Amzn-ErrorType: <Code>`.
+- 400: ApplicationDoesNotExistException, DeploymentGroupDoesNotExistException,
+  DeploymentConfigDoesNotExistException, DeploymentDoesNotExistException, RevisionDoesNotExistException,
+  InstanceIdNotRegisteredException, NameConflictException, InvalidNameException, InvalidOperationException,
+  DeploymentLimitExceededException, DeploymentIsNotInReadyStateException, DeploymentAlreadyCompletedException,
+  InvalidLifecycleEventHookExecutionIdException, UnknownOperationException (unknown action)
+- 500: InternalErrorException
+
+## Actions
+
+### Applications
+- CreateApplication: applicationName; description, tags; returns applicationId
+- GetApplication: applicationName; returns `application` (applicationId, applicationName, createTime,
+  linkedToGitHub, computePlatform `Server`)
+- UpdateApplication: applicationName; newDescription
+- DeleteApplication: applicationName; also deletes its deployment groups and deployments
+- ListApplications: no parameters; returns `applications` (names)
+
+### Deployment groups
+- CreateDeploymentGroup: applicationName, deploymentGroupName; deploymentConfigName (default
+  `CodeDeployDefault.AllAtOnce`), serviceRoleArn (informational), description, ec2TagFilters,
+  onPremisesInstanceTagFilters, autoScalingGroups, alarmConfiguration, triggerConfiguration,
+  autoRollbackConfiguration, blueGreenDeploymentConfiguration, outdatedInstancesStrategy, terminationHookEnabled,
+  tags; returns deploymentGroupId
+- GetDeploymentGroup: applicationName, deploymentGroupName; returns `deploymentGroupInfo`
+- UpdateDeploymentGroup: applicationName, currentDeploymentGroupName (or deploymentGroupName); the create fields
+  to change (no rename)
+- DeleteDeploymentGroup: applicationName, deploymentGroupName; also deletes its deployments
+- ListDeploymentGroups: applicationName; returns applicationName and `deploymentGroups` (names)
+- Instances are selected by tag filters (every registered instance when the group has none); a group with no
+  matching instance deploys to a single simulated instance.
+
+### Deployment configurations
+- CreateDeploymentConfig: deploymentConfigName, minimumHealthyHosts {type HOST_COUNT | FLEET_PERCENT, value};
+  description, computePlatform (default `Server`); returns deploymentConfigId
+- GetDeploymentConfig: deploymentConfigName; returns `deploymentConfigInfo`
+- DeleteDeploymentConfig: deploymentConfigName; built-in `CodeDeployDefault.*` cannot be deleted
+- ListDeploymentConfigs: no parameters; returns `deploymentConfigsList`
+- Built-ins preinstalled: CodeDeployDefault.AllAtOnce, CodeDeployDefault.HalfAtATime,
+  CodeDeployDefault.OneAtATime, CodeDeployDefault.AllAtOnceTraffic, CodeDeployDefault.HalfAtATimeTraffic,
+  CodeDeployDefault.OneAtATimeTraffic
+
+### Deployments
+- CreateDeployment: applicationName, deploymentGroupName, revision; deploymentConfigName, description,
+  ignoreApplicationStopFailures, fileExistsBehavior, autoRollbackConfiguration, updateOutdatedInstancesOnly,
+  targetInstances; returns deploymentId. Starts immediately unless the group requires approval (see below).
+- GetDeployment: deploymentId; returns `deploymentInfo` (status, rollbackInfo, ...)
+- BatchGetDeployments: deploymentIds; returns `deploymentsInfo`
+- ListDeployments: applicationName, deploymentGroupName; includeOnlyStatuses; returns `deployments` (IDs)
+- StopDeployment: deploymentId; stops an in-progress or `Ready` deployment, pending instances fail; returns
+  `{status: Succeeded, statusMessage}`
+- ContinueDeployment: deploymentId; deploymentWaitType `READY_WAIT`; approves a deployment waiting in `Ready`
+- GetDeploymentTarget: deploymentId, targetId; returns `deploymentTarget` (deploymentTargetType `InstanceTarget`,
+  instanceTarget with status and lifecycleEvents)
+- ListDeploymentTargets: deploymentId; returns `targetIds`
+- ListDeploymentInstances: deploymentId; returns `instancesList`
+- PutLifecycleEventHookExecutionStatus: deploymentId, lifecycleEventHookExecutionId
+  (`<targetId>/<lifecycleEventName>`), status (`Succeeded` | `Failed`); the older `targetId` +
+  `lifecycleEventName` members are accepted; `Failed` fails the instance and the deployment
+
+### Revisions
+- RegisterApplicationRevision: applicationName, revision; description
+- GetApplicationRevision: applicationName, revision; returns applicationName, revision, revisionInfo
+  (description, registerTime, firstUsedTime)
+- ListApplicationRevisions: applicationName; returns `revisions`
+- revision = {revisionType: S3 | GitHub | String | AppSpecContent, s3Location | gitHubLocation | string |
+  appSpecContent {content}}
+
+### Tags
+- TagResource: resourceArn, tags (application, deployment group or deployment config ARN)
+- UntagResource: resourceArn, tagKeys
+- ListTagsForResource: resourceArn; returns `Tags`
+
+### Lifecycle, approval, rollback
+- Each instance runs the in-place event list: ApplicationStop, DownloadBundle, BeforeInstall, Install,
+  AfterInstall, ApplicationStart, ValidateService. The server ticker (every `codedeploy.deploymentTickSeconds`)
+  advances one event per instance and starts batches respecting the config's minimum healthy hosts.
+- External hooks: a group tagged `openaws:lifecycle=external` does not simulate events; each event stays
+  `InProgress` until PutLifecycleEventHookExecutionStatus reports it; an event running longer than
+  tag `openaws:hook-timeout-seconds` (default 3600) fails the deployment.
+- Approval: group `blueGreenDeploymentConfiguration.deploymentReadyOption = {actionOnTimeout: STOP_DEPLOYMENT,
+  waitTimeInMinutes: n}` creates deployments in `Ready` until ContinueDeployment; stopped after n minutes
+  (0: no limit). `CONTINUE_DEPLOYMENT` starts them immediately.
+- Rollback: `autoRollbackConfiguration {enabled: true, events: [DEPLOYMENT_FAILURE | DEPLOYMENT_STOP_ON_REQUEST]}`
+  (deployment, else group) starts a deployment of the last successful revision (`creator: codeDeployRollback`,
+  no approval); `rollbackInfo.rollbackDeploymentId` / `rollbackTriggeringDeploymentId` link them. Rollbacks never
+  roll back.
+- CI driver loop: CreateDeployment -> poll GetDeployment until `InProgress` -> ListDeploymentTargets ->
+  GetDeploymentTarget -> run the `InProgress` event -> PutLifecycleEventHookExecutionStatus -> repeat until
+  `Succeeded` or `Failed` (then follow rollbackInfo.rollbackDeploymentId).
+
+## Examples
+
+AWS CLI:
+
+```bash
+export AWS_ENDPOINT_URL_CODEDEPLOY=http://localhost:9390 AWS_DEFAULT_REGION=us-east-1
+aws deploy create-application --application-name shop
+aws deploy create-deployment-group --application-name shop --deployment-group-name prod \
+    --deployment-config-name CodeDeployDefault.OneAtATime --service-role-arn arn:aws:iam::123456789012:role/deploy
+aws deploy create-deployment --application-name shop --deployment-group-name prod \
+    --revision '{"revisionType":"AppSpecContent","appSpecContent":{"content":"version: 0.0"}}'
+aws deploy list-deployments --application-name shop --deployment-group-name prod
+```
+
+External hooks group and reporting an event:
+
+```bash
+aws deploy create-deployment-group --application-name shop --deployment-group-name ci \
+    --service-role-arn arn:aws:iam::123456789012:role/deploy --tags Key=openaws:lifecycle,Value=external
+aws deploy put-lifecycle-event-hook-execution-status --deployment-id d-XXXXXXXX \
+    --lifecycle-event-hook-execution-id "<targetId>/ApplicationStop" --status Succeeded
+```
+
+Raw AWS JSON 1.1 request:
+
+```bash
+curl -s http://localhost:9390/ \
+  --aws-sigv4 "aws:amz:us-east-1:codedeploy" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.1' \
+  -H 'X-Amz-Target: CodeDeploy_20141006.GetDeploymentGroup' \
+  -d '{"applicationName":"shop","deploymentGroupName":"prod"}'
+```
+
+## Limits and differences from AWS
+
+- No CodeDeploy agent: lifecycle events are simulated by the ticker, or reported by an external driver for groups
+  tagged `openaws:lifecycle=external`.
+- Compute platform is `Server` (in-place). Not implemented: GitHub/EC2/ECS/Lambda integrations, on-premises
+  onboarding calls (RegisterOnPremisesInstance, ...), CreateCloudFormationDeployment, GetOnPremisesInstance,
+  blue/green deployments and ContinueDeployment with `TERMINATION_WAIT`. Other actions return
+  UnknownOperationException.
+- serviceRoleArn is informational. `List*` operations are not paginated.
+- Storage: `codedeploy.storageType` memory | sqlite | badger | postgres. Rate limiting (`rateLimit`) is off by
+  default.
+- Terraform `hashicorp/aws` (`endpoints { codedeploy = "http://localhost:9390" }`): aws_codedeploy_app,
+  aws_codedeploy_deployment_group, aws_codedeploy_deployment_config; deployments are started by CI.
+
+## Documentation
+
+- https://github.com/tguidoux/openaws/blob/main/docs/codedeploy/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/codedeploy/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/codedeploy/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/codedeploy/AGENTS.md
+- AWS CodeDeploy API reference: https://docs.aws.amazon.com/codedeploy/latest/APIReference/Welcome.html

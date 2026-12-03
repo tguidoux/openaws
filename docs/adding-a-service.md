@@ -28,7 +28,7 @@ bazel run //tools/release -- --service <name>
 
 | Path | Content |
 |------|---------|
-| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM resource mapper), `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
+| `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM resource mapper), `llm.txt` + `llmdoc.go` (LLM-oriented API docs served at `/llm.txt`), `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
 | `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch, with a valid `UnknownOperationException` error for unknown actions, plus tests |
 | `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared Credentials, Metrics and Terraform tabs, with tests |
 | `pkgs/v1/<name>/` | Domain package stub (`New(store kv.Store, opts Options) *Engine`) with a test |
@@ -63,6 +63,10 @@ Every service has the same shape, and `bazel run //tools/services:check` fails w
 - **Terraform tab**: the UI serves `sharedui.TerraformRoutes`. With an `examples/<name>/terraform/main.tf`, the
   example has an `example.go` that embeds it and the tab shows it (`Example: terraform.MainTF`); without one, the
   tab sets `Unsupported:` to explain why.
+- **LLM documentation**: `apps/go/<name>/server/llm.txt`, embedded by `llmdoc.go` and served without sign-in at
+  `/llm.txt` (alias `/llms.txt`) on the API (`serverbase.WithLLMDoc`) and the UI (`SetLLMDoc`). It explains the
+  endpoint, SigV4, the protocol, every action with its key parameters, examples and doc links. The check fails when
+  an action of `docs/<name>/api-reference.md` is not named in it, so update it whenever the API changes.
 - **Stacks**: the service runs in both compose stacks and the umbrella chart.
 - Ports and image names match `services.yaml`.
 
@@ -154,7 +158,8 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
    `pkgs/v1/server` (see [docs/server-components.md](server-components.md)).
 5. **Add tests** in the `tests/` subfolder of the package (testify, happy path + errors).
 6. **Document the actions** in `docs/<name>/README.md` (or an `api-reference.md` like
-   [docs/sqs/api-reference.md](sqs/api-reference.md)) and update `docs/<name>/AGENTS.md`.
+   [docs/sqs/api-reference.md](sqs/api-reference.md)) and update `docs/<name>/AGENTS.md`. Name every action with
+   its key parameters in `apps/go/<name>/server/llm.txt` (served at `/llm.txt`; the check enforces it).
 7. **Regenerate BUILD files** with `bazel run //:gazelle` after adding Go files, and run
    `bazel run //:bazel.clean` to format the Bazel files.
 8. **Add UI pages** in `apps/go/<name>/server/ui`: add a template, a route and a `NavLink`.

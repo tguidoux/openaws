@@ -1,0 +1,90 @@
+# openaws console
+
+> The optional openaws console: one web UI for every registered openaws service, an onboarding wizard and
+> access keys that work on every service. It is not an AWS API; the AWS-compatible APIs are served by each
+> service, and each service documents its own API in its own /llm.txt.
+
+This file is served at /llm.txt (alias /llms.txt) by the console (default port 9320).
+Full docs: https://github.com/tguidoux/openaws/blob/main/docs/console.md
+
+## Endpoint
+
+- Base URL = origin serving this file; default http://localhost:9320.
+- The console reverse-proxies each service UI under /services/<name>/ (browser use, behind the console login).
+- AWS API calls never go through the console: call each service's API endpoint directly (see "Services").
+
+## Authentication
+
+- Machine endpoints (/api/v1/*) require `Authorization: Bearer <openaws.token>` (the shared token, env
+  OPENAWS__TOKEN, also set on every service). Missing or wrong token: 401 `{"error": "..."}`.
+- Browser pages use the console password chosen during onboarding (session cookie). `console.login: false`
+  disables it.
+- /llm.txt, /llms.txt, /static/ and the onboarding page are public.
+
+## Protocol
+
+- JSON over HTTP (`Content-Type: application/json`). Errors: `{"error": "<message>"}` with 400, 401 or 409.
+
+## Actions
+
+### Machine API (bearer token)
+
+- POST /api/v1/register: service heartbeat (sent by services every 15s when openaws.console.url is set).
+  Body: `name`, `apiUrl` (required, http(s)), `title`, `description`, `uiUrl`, `publicUrl`, `region`,
+  `accountId`, `adminApi`, `iamManaged`, `version`. Services that miss heartbeats for console.serviceTtlSeconds
+  (default 45) disappear.
+- GET /api/v1/services: registered services: `[{name, title, description, endpoint, hasUi, adminApi,
+  iamManaged, region, lastSeen, static}]`. `endpoint` is the AWS endpoint users configure.
+- POST /api/v1/onboarding: one-time setup. Body: `password` (12+ characters, required when login is on),
+  `displayName`, `region`, `accountId`, `createKey` (create one access key on every registered service),
+  `keyLabel`. Returns `{credential?, services: [{service, ok, message}]}`; the secret is returned only once.
+  409 when already onboarded.
+
+### Admin API on every service (bearer token, served by the service, not the console)
+
+- GET /openaws/admin/v1/info: service name, region, account, whether SigV4 auth is on.
+- GET /openaws/admin/v1/credentials: list access keys (secrets are never returned).
+- POST /openaws/admin/v1/credentials: `{"label"}` generates a key; add `accessKeyId` and `secretAccessKey`
+  to import one (409 if it exists); optional `region`, `accountId`. The secret is returned only here.
+- DELETE /openaws/admin/v1/credentials/{id}: delete a key.
+
+## Examples
+
+```bash
+export OPENAWS_TOKEN=...   # the shared openaws.token
+curl -H "Authorization: Bearer $OPENAWS_TOKEN" http://localhost:9320/api/v1/services
+curl -H "Authorization: Bearer $OPENAWS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"<12+ chars>","createKey":true,"keyLabel":"onboarding"}' \
+  http://localhost:9320/api/v1/onboarding
+# The same with the openaws CLI:
+openaws onboard --console http://localhost:9320 --password '<12+ chars>' --display-name "Acme Cloud"
+openaws credentials create --endpoint http://localhost:9324 --endpoint http://localhost:9330 --label ci
+# The API documentation of a service:
+curl http://localhost:9324/llm.txt
+```
+
+## Services
+
+Every service serves its own LLM documentation at <service endpoint>/llm.txt (also on its UI port):
+
+- ssm (OpenSSM, Systems Manager): http://localhost:9330/llm.txt
+- sqs (OpenSQS, Simple Queue Service): http://localhost:9324/llm.txt
+- cloudwatch (OpenCloudWatch, CloudWatch Metrics): http://localhost:9340/llm.txt
+- tickets (OpenTickets, Linear-style issue tracking): http://localhost:9350/llm.txt
+- flags (OpenFlags, AppConfig): http://localhost:9370/llm.txt
+- iam (OpenIAM, IAM + STS): http://localhost:9380/llm.txt
+- codedeploy (OpenCodeDeploy, CodeDeploy): http://localhost:9390/llm.txt
+- ecr (OpenECR, container registry): http://localhost:9400/llm.txt
+- s3 (OpenS3, Simple Storage Service): http://localhost:9410/llm.txt
+
+Use GET /api/v1/services for the endpoints of the services registered right now.
+
+## Limits
+
+- Sessions are kept in memory: run a single console replica.
+- The console never stores secrets; onboarding state (password hash, settings) is saved to console.statePath.
+
+## Documentation
+
+- https://github.com/tguidoux/openaws/blob/main/docs/console.md
+- https://github.com/tguidoux/openaws/blob/main/README.md

@@ -147,6 +147,8 @@ func main() {
 		Credentials:   credStore,
 	}, internal.Wrap(middleware.Chain(middlewares...)(mux)), log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
@@ -165,7 +167,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Iam.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Iam.Region,
-			cfg.Iam.AccountID, cfg.Metrics.Enabled, log).SetAuth(uiAuth(cfg, engine, log))
+			cfg.Iam.AccountID, cfg.Metrics.Enabled, log).SetLLMDoc(llmDoc).SetAuth(uiAuth(cfg, engine, log))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

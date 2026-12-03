@@ -1,0 +1,46 @@
+# {{.Title}} (openaws {{.Name}}-server)
+
+> {{.Title}} is a self-hostable server compatible with {{.AWS}}. AWS SDKs and the AWS CLI work unchanged by
+> pointing their endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port {{.Ports.API}}) and the web UI
+(default port {{.Ports.UI}}). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/{{.Name}}
+
+## Endpoint
+
+- Base URL = origin serving this file; default http://localhost:{{.Ports.API}}.
+- Defaults: region us-east-1, account 123456789012 ({{.Section}}.region, {{.Section}}.accountId).
+
+## Authentication
+
+- Every request is signed with AWS Signature Version 4, signing name `{{.Name}}`, region = {{.Section}}.region.
+- Access keys: web UI /credentials, the `openaws` CLI, auth.initialCredentials, or OpenIAM.
+- auth.enabled=false accepts unsigned requests.
+- With OpenIAM (openaws.iam.url) requests are authorized as `{{.Name}}:<Action>`.
+
+## Protocol
+
+- AWS JSON 1.1: `POST /`, header `X-Amz-Target: {{.TargetPrefix}}<Action>`,
+  `Content-Type: application/x-amz-json-1.1`, JSON body.
+- Errors: `{"__type": "<Code>", "message": "..."}`; unknown actions return 400 `UnknownOperationException`.
+
+## Actions
+
+No actions are implemented yet.
+
+## Examples
+
+```bash
+curl --aws-sigv4 "aws:amz:us-east-1:{{.Name}}" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'X-Amz-Target: {{.TargetPrefix}}<Action>' -H 'Content-Type: application/x-amz-json-1.1' \
+  -d '{}' http://localhost:{{.Ports.API}}/
+```
+
+## Limits and differences from AWS
+
+- Only the actions listed above are implemented.
+
+## Documentation
+
+- https://github.com/tguidoux/openaws/blob/main/docs/{{.Name}}/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/{{.Name}}/configuration.md

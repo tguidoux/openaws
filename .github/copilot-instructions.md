@@ -79,6 +79,9 @@ Every service follows the same pattern (see "The service pattern" in `AGENTS.md`
 - UI tabs: shared Credentials, Metrics and Terraform pages. The Terraform tab (`sharedui.TerraformRoutes`) shows
   `examples/<svc>/terraform/main.tf`, embedded by `examples/<svc>/terraform/example.go` (`Example: terraform.MainTF`),
   or `Unsupported:` when the service has no `hashicorp/aws` resources. Update the example when resources change.
+- LLM docs: `apps/go/<svc>/server/llm.txt` (embedded by `llmdoc.go`), served without sign-in at `/llm.txt` and
+  `/llms.txt` by the API (`serverbase.WithLLMDoc` after `console.Setup`) and the UI (`SetLLMDoc`). It names every
+  action of `docs/<svc>/api-reference.md` (enforced by `tools/services:check`): update it with every API change.
 - The service runs in `apps/docker_compose/openaws` and `examples/openaws/docker-compose.yml`.
 When the pattern changes, update every service, the scaffold templates, `tools/services/check.go` and these
 instructions in the same change.

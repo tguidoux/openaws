@@ -511,3 +511,13 @@ func TestCLISetupPageRendersAndValidatesInput(t *testing.T) {
 	assert.NotContains(t, body, "bad\nname")
 	assert.NotContains(t, body, "not-a-key")
 }
+
+func TestLLMDocIsPublicBeforeOnboarding(t *testing.T) {
+	h := newHarness(t, nil)
+	for _, path := range []string{"/llm.txt", "/llms.txt"} {
+		resp, body := h.get(t, path)
+		assert.Equal(t, http.StatusOK, resp.StatusCode, path)
+		assert.Equal(t, "text/plain; charset=utf-8", resp.Header.Get("Content-Type"))
+		assert.Contains(t, body, "/api/v1/services")
+	}
+}
