@@ -29,6 +29,7 @@ apps/go/{{.Name}}/
     ├── config.go           # ServerConfig struct (config.ConfigI[T])
     ├── config.yaml         # Local dev configuration
     ├── auth_middleware.go  # Shared SigV4 middleware wired with AWS JSON 1.1 errors
+    ├── llm.txt             # LLM-oriented API docs served at /llm.txt (embedded by llmdoc.go)
     ├── storage.go          # Shared kv + credential stores (memory/sqlite/badger/postgres) + initialCredentials seeding
     ├── startup_*.go        # (optional) resources seeded from config at startup
     ├── handlers/           # AWS JSON 1.1 action dispatch
@@ -60,7 +61,9 @@ examples/{{.Name}}/         # Compose, Kubernetes and quick-start examples
 3. Match the AWS API reference: action names, member names and error codes must be identical.
 4. Add a test in `handlers/tests` for each action (happy path, error cases, edge conditions).
 5. Document the action in `docs/{{.Name}}/api-reference.md` and extend `examples/{{.Name}}/commands/quick-start.sh`.
-6. Add the change to `CHANGELOG.md`.
+6. Update `apps/go/{{.Name}}/server/llm.txt` (served at `/llm.txt`): every action of the API reference must be named
+   there with its key parameters (`bazel run //tools/services:check` fails otherwise).
+7. Add the change to `CHANGELOG.md`.
 
 ## Terraform
 

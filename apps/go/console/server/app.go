@@ -20,6 +20,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/admin"
 	"github.com/tguidoux/openaws/pkgs/v1/server/console"
+	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
@@ -110,6 +111,10 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /settings", a.page(a.handleSaveSettings))
 	mux.Handle(servicePrefix, a.page(a.handleService))
 	mux.Handle("GET /static/", sharedui.StaticHandler())
+	llm := serverbase.LLMDocHandler(llmDoc)
+	for _, p := range serverbase.LLMDocPaths {
+		mux.Handle("GET "+p, llm)
+	}
 
 	return sharedui.WithSecurityHeaders(withCSRF(mux))
 }

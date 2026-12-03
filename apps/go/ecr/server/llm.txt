@@ -1,0 +1,238 @@
+# OpenECR (openaws ecr-server)
+
+> Self-hosted Docker/OCI image registry compatible with Amazon ECR (Elastic Container Registry). It serves the
+> ECR API (AWS JSON 1.1) and the OCI Distribution API (/v2/) on the same port, so `aws ecr`, AWS SDKs, Terraform
+> and `docker login / push / pull` work unchanged by pointing the endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9400) and the web UI
+(default port 9401). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/ecr
+
+## Endpoint
+
+- Base URL = origin serving this file; default http://localhost:9400 (ECR API and registry share the port).
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`, `ecr.nodeAddress` `localhost:9400`.
+- `ecr.nodeAddress` (host:port) builds `repositoryUri` = `<nodeAddress>/<repo>` (the equivalent of
+  `<account>.dkr.ecr.<region>.amazonaws.com/<repo>`) and the `proxyEndpoint` of GetAuthorizationToken.
+- AWS CLI/SDKs: `export AWS_ENDPOINT_URL_ECR=http://localhost:9400` (or `AWS_ENDPOINT_URL`, or
+  `--endpoint-url`), `AWS_REGION=us-east-1`.
+- Docker image references: `localhost:9400/<repo>:<tag>`. Repository names may contain slashes (`team/app`).
+- Docker requires HTTPS for non-localhost registries: enable `server.tls`, use a TLS reverse proxy, or add the
+  registry to Docker's `insecure-registries`.
+- Other ports: metrics 9402 (`/metrics`), health 8001 (`/health`, non-local environments only).
+
+## Authentication
+
+### ECR API (SigV4)
+- AWS Signature Version 4, signing name `ecr`, region must equal `ecr.region` (default `us-east-1`).
+- Access keys come from the web UI `/credentials`, the `openaws` CLI, `auth.initialCredentials` in config.yaml
+  (the local config seeds a dev key `AKIAIOSFODNN7EXAMPLE`) or OpenIAM.
+- `auth.enabled: false` disables signature checks (default is enabled).
+- Temporary credentials (OpenIAM STS) are accepted with `X-Amz-Security-Token`.
+- Auth failures return AWS JSON 1.1 errors (HTTP 400), e.g. `MissingAuthenticationTokenException`,
+  `InvalidClientTokenId`, `InvalidSignatureException`, `IncompleteSignature`.
+
+### Registry (/v2/)
+- `/v2/` is exempt from SigV4. It is authenticated by the ECR authorization token returned by
+  GetAuthorizationToken (what `aws ecr get-login-password` prints):
+  - HTTP Basic `AWS:<token>` (the `docker login --username AWS` flow), or
+  - `Authorization: Bearer <token>` obtained from `GET /v2/token`.
+- The token is HMAC-signed with `ecr.serverSecret`, bound to the access key (and STS session token) that called
+  GetAuthorizationToken, and expires after `ecr.authTokenTtlHours` (default 12) or with the temporary
+  credentials, whichever comes first. Deleting the access key revokes its tokens.
+- With `ecr.registryBasicAuth: true` (default false), HTTP Basic `<AccessKeyId>:<secret>` is also accepted
+  (static docker login for CI, k3s registries.yaml, Kubernetes pull secrets).
+- Unauthenticated: `401` with `WWW-Authenticate: Basic realm="ecr"` and an OCI `UNAUTHORIZED` error.
+
+### OpenIAM (openaws.iam.url)
+- Every action is authorized as `ecr:<Action>` on `arn:aws:ecr:<region>:<account>:repository/<name>`
+  (registry-level actions on `*`); repository policy = resource-based policy; repository tags =
+  `aws:ResourceTag/<key>`.
+- Each /v2/ request is authorized for the token's caller:
+  - `GET /v2/`: none (valid token is enough)
+  - `GET /v2/_catalog`: ecr:DescribeRepositories (only allowed repositories are listed)
+  - `GET /v2/<name>/tags/list`: ecr:ListImages
+  - `GET`/`HEAD /v2/<name>/manifests/<ref>`: ecr:BatchGetImage; `PUT`: ecr:PutImage
+  - `DELETE` manifests or blobs: ecr:BatchDeleteImage
+  - `GET /v2/<name>/blobs/<digest>`: ecr:GetDownloadUrlForLayer; `HEAD`: ecr:BatchCheckLayerAvailability
+  - `POST /v2/<name>/blobs/uploads/`: ecr:InitiateLayerUpload (+ ecr:UploadLayerPart, ecr:CompleteLayerUpload
+    with `?digest=`; + ecr:BatchGetImage, ecr:GetDownloadUrlForLayer on the `from` repo for `?mount=`)
+  - `PATCH .../uploads/<id>`: ecr:UploadLayerPart; `PUT .../uploads/<id>?digest=`: ecr:CompleteLayerUpload
+    (+ ecr:UploadLayerPart with a body); `DELETE .../uploads/<id>`: ecr:InitiateLayerUpload
+- Denied registry requests return `403` with OCI code `DENIED`.
+- `ecr.createOnPush: true` creates a missing repository on first push, authorized as `ecr:CreateRepository`.
+
+## Protocol
+
+### ECR API: AWS JSON 1.1
+- `POST /`, `Content-Type: application/x-amz-json-1.1`,
+  `X-Amz-Target: AmazonEC2ContainerRegistry_V20150921.<Action>`, JSON body (max 4 MiB).
+- Member names are the AWS camelCase names (`repositoryName`, `imageIds`, `nextToken`, ...).
+- Timestamps are epoch seconds (numbers); tags are `[{"Key":"...","Value":"..."}]` lists.
+- Pagination: `maxResults` (default 100, values <= 0 or > 1000 fall back to 100) and `nextToken`.
+- Errors: HTTP status + JSON `{"__type":"<Code>","message":"..."}` and header `X-Amz-ErrorType: <Code>`.
+  - 404: RepositoryNotFoundException, ImageNotFoundException, RepositoryPolicyNotFoundException,
+    LifecyclePolicyNotFoundException, LifecyclePolicyPreviewNotFoundException, ScanNotFoundException,
+    UploadNotFoundException, PullThroughCacheRuleNotFoundException, RegistryPolicyNotFoundException,
+    ReplicationNotFoundException
+  - 400: RepositoryAlreadyExistsException, ImageTagAlreadyExistsException, ImageDigestAlreadyExistsException,
+    LayerAlreadyExistsException, LayerPartTooSmallException, InvalidParameterException,
+    InvalidParameterCombinationException, ValidationException, LimitExceededException,
+    PullThroughCacheRuleAlreadyExistsException, EmptyUploadException, UnsupportedCommandException,
+    UnknownOperationException (missing/unknown X-Amz-Target), AccessDeniedException (OpenIAM denial)
+  - 500: ServerException, InternalError
+
+### Registry: OCI Distribution (/v2/)
+- Docker Registry HTTP API v2 / OCI Distribution spec; `GET /v2/` answers with
+  `Docker-Distribution-API-Version: registry/2.0`.
+- Manifests: Docker schema2, Docker manifest lists, OCI image manifest and OCI image index; by tag or digest.
+- Errors: `{"errors":[{"code":"...","message":"..."}]}` with registry codes `UNAUTHORIZED`, `DENIED`,
+  `NAME_UNKNOWN`, `MANIFEST_UNKNOWN`, `BLOB_UNKNOWN`, `DIGEST_INVALID`, `MANIFEST_INVALID`, `UNSUPPORTED`, ...
+
+## Actions
+
+### Repositories
+- CreateRepository: repositoryName; imageTagMutability, imageScanningConfiguration, encryptionConfiguration, tags
+- DescribeRepositories: repositoryNames, maxResults, nextToken; returns repositoryUri `<nodeAddress>/<name>`
+- DeleteRepository: repositoryName; force=true also deletes the images
+- PutImageTagMutability: repositoryName, imageTagMutability (`MUTABLE` | `IMMUTABLE`)
+- PutImageScanningConfiguration: repositoryName, imageScanningConfiguration.scanOnPush
+- TagResource: resourceArn (repository ARN), tags
+- UntagResource: resourceArn, tagKeys
+- ListTagsForResource: resourceArn
+
+### Images
+- PutImage: repositoryName, imageManifest; imageTag, imageDigest, imageManifestMediaType; immutable repositories
+  reject an existing tag with ImageTagAlreadyExistsException
+- ListImages: repositoryName; filter.tagStatus, maxResults, nextToken; returns imageIds (imageDigest, imageTag)
+- DescribeImages: repositoryName; imageIds, maxResults, nextToken; full details (tags, size, pushed at)
+- BatchGetImage: repositoryName, imageIds; acceptedMediaTypes; per-image `failures`
+- BatchDeleteImage: repositoryName, imageIds (imageDigest or imageTag); per-image `failures`
+- BatchCheckLayerAvailability: repositoryName, layerDigests
+- GetDownloadUrlForLayer: repositoryName, layerDigest; download URL of a layer
+- StartImageScan: repositoryName, imageId; no real scanner, state COMPLETE
+- DescribeImageScanFindings: repositoryName, imageId; COMPLETE with empty findings
+
+### Authorization
+- GetAuthorizationToken: registryIds (optional); returns `authorizationData[0]` with `authorizationToken`
+  (base64 of `AWS:<token>`), `proxyEndpoint` (`https://<nodeAddress>`) and `expiresAt` (ttl
+  `ecr.authTokenTtlHours`, default 12h)
+
+### Policies and registry settings
+- SetRepositoryPolicy: repositoryName, policyText; evaluated by OpenIAM as the resource policy
+- GetRepositoryPolicy: repositoryName
+- DeleteRepositoryPolicy: repositoryName
+- PutRegistryPolicy: policyText
+- GetRegistryPolicy / DeleteRegistryPolicy: no parameters
+- PutReplicationConfiguration: replicationConfiguration; stored only (no replication happens)
+- DescribeRegistry: registryId and replicationConfiguration
+- GetRegistryScanningConfiguration: registry scan type and rules
+- PutRegistryScanningConfiguration: scanType, rules
+
+### Lifecycle
+- PutLifecyclePolicy: repositoryName, lifecyclePolicyText; rules use selection.tagStatus (tagged/untagged/any),
+  tagPrefixList / tagPatternList, countType (`imageCountMoreThan` | `sinceImagePushed`), action `expire`
+- GetLifecyclePolicy: repositoryName
+- DeleteLifecyclePolicy: repositoryName
+- StartLifecyclePolicyPreview: repositoryName; lifecyclePolicyText; evaluates without deleting
+- GetLifecyclePolicyPreview: repositoryName; preview results
+- A background evaluator applies every policy each `ecr.lifecycleIntervalSeconds` (default 300; 0 disables).
+
+### Pull-through cache
+- CreatePullThroughCacheRule: ecrRepositoryPrefix, upstreamRegistryUrl; credentialArn
+- DescribePullThroughCacheRules: ecrRepositoryPrefixes (all when omitted)
+- UpdatePullThroughCacheRule: ecrRepositoryPrefix, credentialArn
+- DeletePullThroughCacheRule: ecrRepositoryPrefix
+- ValidatePullThroughCacheRule: ecrRepositoryPrefix; checks the upstream exposes the OCI Distribution API
+- Pulling `<prefix>/<upstream-repo>:<tag>` lazily creates the repository and fetches the manifest and blobs from
+  the upstream (Docker Hub, GHCR, Quay, ECR Public, any OCI registry). Upstream credentials:
+  `ecr.pullThrough.upstreams.<prefix>` (url, username, password); anonymous when missing.
+
+### Layer uploads (legacy ECR layer API)
+- InitiateLayerUpload: repositoryName; returns uploadId
+- UploadLayerPart: repositoryName, uploadId, partFirstByte, partLastByte, layerPartBlob (binary part)
+- CompleteLayerUpload: repositoryName, uploadId, layerDigests; verifies the digest
+- GetDownloadUrlForLayer (see Images)
+
+### OCI Distribution endpoint (non-AWS, token auth)
+- `GET /v2/`: version check
+- `GET /v2/token`: Bearer flow; returns `{"token","expires_in","issued_at"}`; never outlives the presented token
+- `GET /v2/_catalog`: repository list
+- `GET /v2/<name>/tags/list`: tags of a repository
+- `GET|HEAD|PUT|DELETE /v2/<name>/manifests/<ref>`: by tag or digest
+- `GET|HEAD|DELETE /v2/<name>/blobs/<digest>`: content-addressed blobs; DELETE returns `405 UNSUPPORTED` while
+  an image still references the blob (blobs are shared by every repository)
+- `POST /v2/<name>/blobs/uploads/`: monolithic (`?digest=`) or start a chunked session; `?mount=<digest>&from=<repo>`
+  cross-repository mount
+- `PATCH|PUT|DELETE /v2/<name>/blobs/uploads/<id>`: chunked upload; `PUT ?digest=` completes
+
+## Examples
+
+Create a repository, log docker in, push:
+
+```bash
+export AWS_ENDPOINT_URL_ECR=http://localhost:9400 AWS_REGION=us-east-1
+aws ecr create-repository --repository-name demo --image-tag-mutability IMMUTABLE
+aws ecr get-login-password | docker login --username AWS --password-stdin localhost:9400
+docker tag busybox localhost:9400/demo:latest && docker push localhost:9400/demo:latest
+```
+
+List and inspect images:
+
+```bash
+aws --endpoint-url http://localhost:9400 ecr list-images --repository-name demo
+aws --endpoint-url http://localhost:9400 ecr describe-images --repository-name demo --image-ids imageTag=latest
+```
+
+Raw AWS JSON 1.1 request:
+
+```bash
+curl -s http://localhost:9400/ \
+  --aws-sigv4 "aws:amz:us-east-1:ecr" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.1' \
+  -H 'X-Amz-Target: AmazonEC2ContainerRegistry_V20150921.DescribeRepositories' \
+  -d '{"repositoryNames":["demo"]}'
+```
+
+Raw registry request with the authorization token:
+
+```bash
+TOKEN=$(aws --endpoint-url http://localhost:9400 ecr get-login-password)
+curl -s -u "AWS:$TOKEN" http://localhost:9400/v2/demo/tags/list
+curl -s -u "AWS:$TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+  http://localhost:9400/v2/demo/manifests/latest
+```
+
+Lifecycle policy (keep the 10 newest images):
+
+```bash
+aws --endpoint-url http://localhost:9400 ecr put-lifecycle-policy --repository-name demo \
+  --lifecycle-policy-text '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any",
+  "countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
+```
+
+## Limits and differences from AWS
+
+- No real vulnerability scanner: StartImageScan / DescribeImageScanFindings return COMPLETE with empty findings.
+- Replication configuration is stored only; nothing is replicated.
+- Registry endpoint lives on the API port (no separate `*.dkr.ecr.*` host); `repositoryUri` uses `ecr.nodeAddress`.
+- Blobs are content-addressed and shared across repositories; a background mark-and-sweep GC (`ecr.gc`, every
+  3600s, grace 3600s) removes unreferenced blobs and expires idle upload sessions.
+- `ecr.maxUploadSizeBytes` bounds a single blob upload (0 = unlimited, default).
+- `ecr.registryBasicAuth` (static access-key docker login) and `ecr.createOnPush` are openaws extensions, off by
+  default.
+- Storage: metadata in `ecr.storageType` memory | sqlite | badger | postgres; blobs in `ecr.blobStorage.type`
+  memory | filesystem | s3 (memory by default with storageType memory, filesystem `/data/ecr-blobs` otherwise).
+- Rate limiting (`rateLimit`, token bucket) is off by default.
+- Terraform `hashicorp/aws`: aws_ecr_repository, aws_ecr_repository_policy, aws_ecr_lifecycle_policy,
+  aws_ecr_registry_policy, aws_ecr_pull_through_cache_rule, data sources aws_ecr_repository and
+  aws_ecr_authorization_token (set `endpoints { ecr = "http://localhost:9400" }`).
+
+## Documentation
+
+- https://github.com/tguidoux/openaws/blob/main/docs/ecr/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ecr/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ecr/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ecr/architecture.md
+- https://github.com/tguidoux/openaws/blob/main/docs/ecr/AGENTS.md
+- AWS ECR API reference: https://docs.aws.amazon.com/AmazonECR/latest/APIReference/Welcome.html
+- OCI Distribution spec: https://github.com/opencontainers/distribution-spec/blob/main/spec.md

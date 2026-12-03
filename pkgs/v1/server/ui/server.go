@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
@@ -55,7 +56,8 @@ func jsonEncode(w io.Writer, v any) error {
 // sign-in gate; services construct it with their own mux of pages.
 type Server struct {
 	*serverbase.Server
-	gate *loginGate
+	gate   *loginGate
+	llmDoc atomic.Pointer[http.Handler]
 }
 
 // NewServer creates a UI server on the given port with the service's route
@@ -68,13 +70,26 @@ type Server struct {
 func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
 	mux.Handle("/static/", StaticHandler())
 
-	gate := newLoginGate(WithNotFoundPage(mux))
-	securedMux := WithCSRFProtection(WithSecurityHeaders(gate))
+	s := &Server{gate: newLoginGate(WithNotFoundPage(mux))}
+	securedMux := WithCSRFProtection(WithSecurityHeaders(s.gate))
+	// The LLM documentation is public: it is served before the sign-in gate.
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if doc := s.llmDoc.Load(); doc != nil && serverbase.IsLLMDocPath(r.URL.Path) {
+			(*doc).ServeHTTP(w, r)
+			return
+		}
+		securedMux.ServeHTTP(w, r)
+	})
+	s.Server = serverbase.New(port, handler, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second)
+	return s
+}
 
-	return &Server{
-		Server: serverbase.New(port, securedMux, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second),
-		gate:   gate,
-	}
+// SetLLMDoc serves doc, the service's embedded llm.txt, at /llm.txt and
+// /llms.txt without sign-in. It returns the server for chaining.
+func (s *Server) SetLLMDoc(doc []byte) *Server {
+	h := serverbase.LLMDocHandler(doc)
+	s.llmDoc.Store(&h)
+	return s
 }
 
 // SetAuth configures the sign-in required by the UI (see Auth and

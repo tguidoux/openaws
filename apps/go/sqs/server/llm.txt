@@ -1,0 +1,205 @@
+# OpenSQS (openaws sqs-server)
+
+> Self-hosted Amazon SQS-compatible message queue server: Standard and FIFO queues, dead-letter queues, message
+> move tasks, long polling. The AWS CLI, AWS SDKs and Terraform (hashicorp/aws) work unchanged by pointing the
+> SQS endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9324) and the web UI
+(default port 9325). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/sqs
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9324 (`sqs.nodeAddress`, default localhost:9324).
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`.
+- AWS CLI/SDKs: `export AWS_ENDPOINT_URL_SQS=http://localhost:9324` (or `AWS_ENDPOINT_URL`), plus
+  `AWS_DEFAULT_REGION=us-east-1`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. Or pass `--endpoint-url`.
+- All actions are `POST /` (single endpoint); the action comes from the body/header, not the path.
+- Queue URL: `http://{nodeAddress}/{accountId}/{queueName}`, e.g. `http://localhost:9324/123456789012/my-queue`
+  (`https://` when `server.tls.enabled`; a full `https://host[:port]` nodeAddress is used as is).
+- Queue ARN: `arn:aws:sqs:<region>:<account>:<queueName>`.
+- Other ports: 9325 web UI, 9326 Prometheus `/metrics`, 8001 `/health` (non-local environments).
+- Terraform: `endpoints { sqs = "http://localhost:9324" }`.
+
+## Authentication
+- SigV4 with signing name `sqs`; the credential scope region must equal `sqs.region` (default `us-east-1`).
+- Legacy query auth is also accepted: `AWSAccessKeyId` / `AWSSecretAccessKey` parameters (awslocal, older SDKs).
+- Access keys: create them in the web UI (http://localhost:9325/credentials), with the `openaws` CLI, seed them
+  with `auth.initialCredentials` (label, accessKeyId, secretAccessKey, optional region, accountId), or use
+  OpenIAM. No endpoints are exempt.
+- `auth.enabled: false`: unauthenticated requests are allowed (API and UI open).
+- Auth failures: HTTP 403 in the protocol of the request (Query XML `<ErrorResponse>` or JSON
+  `{"__type":"com.amazonaws.sqs#<Code>"}` with `X-Amzn-Query-Error: <Code>;Sender`).
+- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header.
+- OpenIAM (`openaws.iam.url`, env `OPENAWS__IAM__URL`): requests authorized as `sqs:<Action>` on
+  `arn:aws:sqs:<region>:<account>:<queue>`; the queue `Policy` attribute is the resource-based policy; queue tags
+  as `aws:ResourceTag/*`; `aws:RequestTag/*` on CreateQueue/TagQueue. Batch actions are authorized as
+  SendMessage, DeleteMessage, ChangeMessageVisibility. ListQueues is on `*`.
+
+## Protocol
+Both protocols are served at once on `POST /`. Detection: `X-Amz-Target` header present -> JSON; else
+`Content-Type: application/x-amz-json-1.0` -> JSON; otherwise Query.
+
+### JSON protocol 1.0 (aws-sdk-go-v2, aws-sdk-js-v3, aws-sdk-java-v2)
+- `Content-Type: application/x-amz-json-1.0`, `X-Amz-Target: AmazonSQS.<Action>`, JSON body with AWS member
+  names (`QueueUrl`, `MessageBody`, `Attributes` map, `MessageAttributes`, `Tags` map, `TagKeys`, `Entries`).
+- Response: `application/x-amz-json-1.0` JSON.
+- Error: `{"__type": "com.amazonaws.sqs#<Code>", "message": "...", "RequestId": "..."}`.
+
+### Query protocol (AWS CLI, boto3 default, aws-sdk-go-v1)
+- `Content-Type: application/x-www-form-urlencoded`, body `Action=<Action>&...` (Version `2012-11-05`).
+- Lists: `Attribute.N.Name`/`Attribute.N.Value`, `AttributeName.N`, `MessageAttribute.N.Name`,
+  `MessageAttribute.N.Value.DataType`, `.Value.StringValue`, `.Value.BinaryValue`, `MessageSystemAttribute.N.*`,
+  `Tag.N.Key`/`Tag.N.Value`, `TagKey.N`, `<Action>RequestEntry.N.<Field>` for batches.
+- Response: `text/xml`, e.g. `<SendMessageResponse xmlns="http://queue.amazonaws.com/doc/2012-11-05/">
+  <SendMessageResult>...</SendMessageResult><ResponseMetadata><RequestId>..</RequestId></ResponseMetadata>`.
+- Error: `<ErrorResponse><Error><Type>Sender</Type><Code>..</Code><Message>..</Message></Error>
+  <RequestId>..</RequestId></ErrorResponse>`.
+
+### Error codes
+| Code | HTTP |
+|------|------|
+| `InvalidAction` (unknown or missing action) | 400 |
+| `MissingParameter` | 400 |
+| `InvalidParameterValue` (also bad FIFO name, missing `MessageGroupId`) | 400 |
+| `InvalidAttributeName` | 400 |
+| `InvalidQueryParameter` | 400 |
+| `QueueAlreadyExists` (same name, different attributes) | 400 |
+| `AWS.SimpleQueueService.NonExistentQueue` | 400 |
+| `InvalidMessageContents` | 400 |
+| `ReceiptHandleIsInvalid` | 400 |
+| `AWS.SimpleQueueService.TooManyEntriesInBatch` | 400 |
+| `AWS.SimpleQueueService.BatchEntryIdsNotDistinct` | 400 |
+| `UnsupportedOperation` | 400 |
+| `OverLimit` | 403 |
+| `InternalError` | 500 |
+| Rate limited (`rateLimit.enabled`): `Retry-After: 1` | 429 |
+
+## Actions
+
+### Queue management
+- CreateQueue: QueueName (`.fifo` suffix for FIFO); Attributes (`FifoQueue`, `ContentBasedDeduplication`,
+  `RedrivePolicy`, `VisibilityTimeout`, `DelaySeconds`, `ReceiveMessageWaitTimeSeconds`, ...), Tags (applied
+  only when the queue is created).
+  Idempotent if attributes match, else `QueueAlreadyExists`. Returns QueueUrl.
+- DeleteQueue: QueueUrl; deletes the queue and all its messages.
+- GetQueueUrl: QueueName; returns QueueUrl.
+- ListQueues: QueueNamePrefix; returns all matching queue URLs (no pagination).
+- PurgeQueue: QueueUrl; deletes all messages, keeps the queue.
+- GetQueueAttributes: QueueUrl; AttributeNames (`All` for all). Attributes: `ApproximateNumberOfMessages`,
+  `ApproximateNumberOfMessagesNotVisible`, `ApproximateNumberOfMessagesDelayed`, `VisibilityTimeout` (30),
+  `MaximumMessageSize` (262144), `MessageRetentionPeriod` (345600), `DelaySeconds` (0),
+  `ReceiveMessageWaitTimeSeconds` (0), `QueueArn`, `Policy`, `RedrivePolicy`, `FifoQueue`,
+  `ContentBasedDeduplication`, `KmsMasterKeyId`, `KmsDataKeyReusePeriodSeconds`, `DeduplicationScope`,
+  `FifoThroughputLimit`, `SqsManagedSseEnabled` (true).
+- SetQueueAttributes: QueueUrl, Attributes. Ranges: `VisibilityTimeout` 0-43200, `MaximumMessageSize`
+  1024-262144, `MessageRetentionPeriod` 60-1209600, `DelaySeconds` 0-900, `ReceiveMessageWaitTimeSeconds` 0-20,
+  `Policy` JSON, `RedrivePolicy` JSON (empty removes the DLQ), `FifoQueue`, `ContentBasedDeduplication`,
+  `KmsMasterKeyId`, `KmsDataKeyReusePeriodSeconds` 60-86400, `SqsManagedSseEnabled`. Unknown name ->
+  `InvalidAttributeName`.
+
+### Messages
+- SendMessage: QueueUrl, MessageBody (max 256 KB); DelaySeconds (0-900, not on FIFO), MessageAttributes
+  (`String`/`Number` via StringValue, `Binary` via base64 BinaryValue), MessageSystemAttributes
+  (`AWSTraceHeader`), MessageGroupId (required on FIFO), MessageDeduplicationId (required on FIFO without
+  content-based dedup). Returns MessageId, MD5OfMessageBody, MD5OfMessageAttributes,
+  MD5OfMessageSystemAttributes, SequenceNumber (FIFO).
+- ReceiveMessage: QueueUrl; MaxNumberOfMessages (1-10, default 1), VisibilityTimeout, WaitTimeSeconds (0-20,
+  long polling), AttributeNames, MessageAttributeNames. Returns MessageId, ReceiptHandle, MD5OfBody, Body,
+  attributes.
+- DeleteMessage: QueueUrl, ReceiptHandle.
+- ChangeMessageVisibility: QueueUrl, ReceiptHandle, VisibilityTimeout (0-43200; 0 = visible now).
+
+### Batch (1-10 entries, distinct Ids, partial success: `Successful` + `Failed` [Id, Code, Message, SenderFault])
+- SendMessageBatch: QueueUrl, Entries (Id, MessageBody; DelaySeconds, MessageAttributes,
+  MessageSystemAttributes, MessageDeduplicationId, MessageGroupId).
+- DeleteMessageBatch: QueueUrl, Entries (Id, ReceiptHandle).
+- ChangeMessageVisibilityBatch: QueueUrl, Entries (Id, ReceiptHandle, VisibilityTimeout).
+
+### Tags
+- TagQueue: QueueUrl, Tags (map / `Tag.N.Key`,`Tag.N.Value`); adds or overwrites.
+- UntagQueue: QueueUrl, TagKeys (`TagKey.N`).
+- ListQueueTags: QueueUrl; returns tag map.
+
+### Permissions (stubs: accepted, return success, no ACL enforced)
+- AddPermission: QueueUrl, Label, AWSAccountIds (`AWSAccountId.N`), Actions (`ActionName.N`).
+- RemovePermission: QueueUrl, Label.
+
+### Dead-letter queues and message move tasks
+- RedrivePolicy attribute: `{"deadLetterTargetArn":"arn:aws:sqs:...","maxReceiveCount":"3"}`; messages move to the
+  DLQ after maxReceiveCount receives.
+- ListDeadLetterSourceQueues: QueueUrl (the DLQ); returns all source queue URLs (no pagination).
+- StartMessageMoveTask: SourceArn (usually the DLQ); DestinationArn (auto-discovered from RedrivePolicy if
+  omitted), MaxNumberOfMessagesPerSecond (0 = unlimited). Returns TaskHandle,
+  ApproximateNumberOfMessagesMoved.
+- CancelMessageMoveTask: TaskHandle; returns ApproximateNumberOfMessagesMoved.
+- ListMessageMoveTasks: SourceArn; returns TaskHandle, SourceArn, DestinationArn, Status (`RUNNING`,
+  `COMPLETED`, `CANCELLING`, `CANCELLED`, `FAILED`), ApproximateNumberOfMessagesMoved,
+  MaxNumberOfMessagesPerSecond.
+
+## Examples
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:9324 AWS_DEFAULT_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # from http://localhost:9325/credentials
+Q=http://localhost:9324/123456789012/my-queue
+
+aws sqs create-queue --queue-name my-queue
+aws sqs send-message --queue-url $Q --message-body "Hello"
+aws sqs receive-message --queue-url $Q --wait-time-seconds 10 --max-number-of-messages 10
+aws sqs delete-message --queue-url $Q --receipt-handle <ReceiptHandle>
+```
+
+```bash
+aws sqs create-queue --queue-name orders.fifo \
+  --attributes FifoQueue=true,ContentBasedDeduplication=true
+aws sqs send-message --queue-url http://localhost:9324/123456789012/orders.fifo \
+  --message-body hello --message-group-id group-1
+aws sqs start-message-move-task --source-arn arn:aws:sqs:us-east-1:123456789012:my-dlq
+```
+
+Raw HTTP, JSON protocol:
+
+```bash
+curl -s http://localhost:9324/ \
+  --aws-sigv4 "aws:amz:us-east-1:sqs" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.0' \
+  -H 'X-Amz-Target: AmazonSQS.SendMessage' \
+  -d '{"QueueUrl":"http://localhost:9324/123456789012/my-queue","MessageBody":"hello",
+       "MessageAttributes":{"Priority":{"DataType":"Number","StringValue":"5"}}}'
+```
+
+Raw HTTP, Query protocol:
+
+```bash
+curl -s http://localhost:9324/ \
+  --aws-sigv4 "aws:amz:us-east-1:sqs" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'Action=CreateQueue' --data-urlencode 'QueueName=orders.fifo' \
+  --data-urlencode 'Attribute.1.Name=FifoQueue' --data-urlencode 'Attribute.1.Value=true'
+```
+
+## Limits and differences from AWS
+- Message body max 256 KB (262144 bytes); batches max 10 entries; ReceiveMessage max 10 messages, wait <= 20 s.
+- `sqs.strictLimits: true` (default) enforces SQS limits; `false` allows overrides.
+- AddPermission/RemovePermission are stubs (no ACL enforcement); the queue `Policy` is enforced only through
+  OpenIAM.
+- KMS attributes (`KmsMasterKeyId`, ...) are stored and returned; no real KMS encryption.
+- `queues.autoCreate: true` creates queues on first access (default false); `queues.startup` creates queues at
+  boot (config.yaml: `orders`, `notifications`, `dead-letter.fifo`).
+- Receipt handles are HMAC-SHA256 signed with `sqs.serverSecret` (forged handles -> `ReceiptHandleIsInvalid`).
+- Storage `sqs.storageType`: memory | sqlite (local config.yaml) | badger; memory has no persistence.
+- Terraform: `aws_sqs_queue`, `aws_sqs_queue_policy`, `aws_sqs_queue_redrive_policy`,
+  `aws_sqs_queue_redrive_allow_policy`; provider v6 imports only `https://sqs.<region>.<domain>/<account>/<name>`
+  queue URLs.
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/protocol.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/architecture.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/queue-library.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/shared-packages.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/benchmarks.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/rfc-001-opensqs-server.md
+- https://github.com/tguidoux/openaws/blob/main/docs/sqs/AGENTS.md
+- AWS SQS API reference: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/

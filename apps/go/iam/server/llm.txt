@@ -1,0 +1,227 @@
+# OpenIAM (openaws iam-server)
+
+> Self-hosted, AWS-compatible IAM + STS: users, groups, roles, instance profiles, managed/inline policies, permissions
+> boundaries, access keys, OIDC providers and temporary credentials. The AWS CLI, SDKs and Terraform work unchanged
+> by pointing the iam and sts endpoints at it; when enabled, every openaws service enforces its policies.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9380) and the web UI
+(default port 9381). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/iam
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9380 (`iam.nodeAddress: localhost:9380`).
+  One endpoint serves both IAM and STS.
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`.
+- AWS CLI/SDKs: `AWS_ENDPOINT_URL_IAM=http://localhost:9380` and `AWS_ENDPOINT_URL_STS=http://localhost:9380`
+  (or `AWS_ENDPOINT_URL`), `AWS_REGION=us-east-1`.
+- Terraform: `endpoints { iam = "http://localhost:9380"  sts = "http://localhost:9380" }`.
+- Other ports: metrics http://localhost:9382/metrics, health http://localhost:8001/health (outside LOCAL).
+
+## Authentication
+- SigV4 with signing name `iam` for IAM actions and `sts` for STS actions; region must equal `iam.region`
+  (default `us-east-1`).
+- Root access keys = the iam-server credential store: seeded in `auth.initialCredentials` (local config seeds
+  access key `AKIAIOSFODNN7EXAMPLE`), the UI *Root access keys* page (root sign-in only), the web UI
+  `/credentials`, console onboarding or the `openaws` CLI (admin API). Root is allowed everything in its account.
+  IAM user keys come from CreateAccessKey. Never hard-code secrets.
+- `auth.enabled: true` by default; with `auth.enabled: false` requests are not verified (and the UI is open).
+- Temporary credentials (`ASIA...`) from STS are sent with the `X-Amz-Security-Token` header (or query parameter);
+  session tokens are stored as SHA-256 hashes.
+- Unsigned: only `AssumeRoleWithWebIdentity` (the web identity token and the role trust policy are the checks).
+- Authorization: every IAM action is `iam:<Action>` on the entity ARN it targets
+  (`arn:aws:iam::<account>:user/<path><name>`, `group/...`, `role/...`, `policy/...`,
+  `instance-profile/...`, `oidc-provider/<issuer without https://>`) or `*` for listings
+  (ListInstanceProfilesForRole is on the role ARN). STS actions are `sts:<Action>`; GetCallerIdentity needs
+  no permission.
+- The web UI requires a root access key or a principal allowed `iam:*` (AdministratorAccess, IAMFullAccess).
+- Other services enforce OpenIAM with `openaws.iam.url` (e.g. OPENAWS__IAM__URL=http://localhost:9380) + the
+  shared `openaws.token`; they authorize requests as `<prefix>:<Action>`: sqs, ssm, cloudwatch, tickets,
+  appconfig (OpenFlags), ecr, iam/sts. Lookups cached `openaws.iam.cacheSeconds` (default 30); fail closed
+  with `ServiceUnavailable` when OpenIAM is unreachable.
+
+## Protocol
+- AWS Query protocol: `POST /`, `Content-Type: application/x-www-form-urlencoded`, body
+  `Action=<Action>&Version=<v>&...` (query-string parameters are merged too). IAM `Version=2010-05-08`
+  (namespace `https://iam.amazonaws.com/doc/2010-05-08/`); STS `Version=2011-06-15`
+  (namespace `https://sts.amazonaws.com/doc/2011-06-15/`).
+- Lists/maps use Query encoding (`Tags.member.1.Key=...&Tags.member.1.Value=...`, `PolicyArns.member.1.arn=...`).
+- Pagination: `Marker` + `MaxItems`; responses carry `IsTruncated` and `Marker`.
+- Responses: XML `<ActionResponse><ActionResult>...</ActionResult><ResponseMetadata><RequestId>...`.
+  Policy documents in responses are URL-encoded, as on AWS.
+- Errors: `<ErrorResponse><Error><Type>Sender</Type><Code>...</Code><Message>...</Message></Error>...`:
+  - NoSuchEntity 404; EntityAlreadyExists 409; DeleteConflict 409; LimitExceeded 409
+  - ValidationError 400; InvalidInput 400; MalformedPolicyDocument 400; MalformedQueryString 400;
+    InvalidAction 400 (unknown action)
+  - AccessDenied 403 (message names the policy type that denied); InvalidClientTokenId 403; ExpiredToken 403;
+    SignatureDoesNotMatch 403; ServiceFailure 500
+  - STS web identity: InvalidIdentityToken 400, ExpiredTokenException 400, IDPCommunicationError, Throttling
+
+## Actions
+
+### IAM: users
+- CreateUser, GetUser (no UserName = caller), UpdateUser, DeleteUser, ListUsers
+- TagUser, UntagUser, ListUserTags
+- PutUserPermissionsBoundary, DeleteUserPermissionsBoundary
+
+### IAM: groups
+- CreateGroup, GetGroup (with members), UpdateGroup, DeleteGroup, ListGroups, ListGroupsForUser
+- AddUserToGroup, RemoveUserFromGroup (max 10 groups per user)
+
+### IAM: roles
+- CreateRole (AssumeRolePolicyDocument = trust policy, MaxSessionDuration), GetRole, UpdateRole,
+  UpdateRoleDescription, UpdateAssumeRolePolicy, DeleteRole (DeleteConflict while in an instance profile),
+  ListRoles
+- TagRole, UntagRole, ListRoleTags
+- PutRolePermissionsBoundary, DeleteRolePermissionsBoundary
+
+### IAM: instance profiles
+- CreateInstanceProfile, GetInstanceProfile, DeleteInstanceProfile (DeleteConflict while it has a role),
+  ListInstanceProfiles, ListInstanceProfilesForRole
+- AddRoleToInstanceProfile (max 1 role, else LimitExceeded), RemoveRoleFromInstanceProfile
+- TagInstanceProfile, UntagInstanceProfile, ListInstanceProfileTags
+- ARN `arn:aws:iam::<account>:instance-profile/<path><name>`, IDs start with `AIPA`; results carry Path,
+  InstanceProfileName, InstanceProfileId, Arn, CreateDate, Tags, Roles.
+
+### IAM: access keys
+- CreateAccessKey (max 2 per user; secret returned once), UpdateAccessKey (Active/Inactive), DeleteAccessKey,
+  ListAccessKeys, GetAccessKeyLastUsed
+
+### IAM: managed policies
+- CreatePolicy, GetPolicy, DeletePolicy, ListPolicies
+- CreatePolicyVersion (max 5 versions), GetPolicyVersion, DeletePolicyVersion, ListPolicyVersions,
+  SetDefaultPolicyVersion
+- TagPolicy, UntagPolicy, ListPolicyTags, ListEntitiesForPolicy
+- AWS managed policies `arn:aws:iam::aws:policy/<name>`: AdministratorAccess, PowerUserAccess, ReadOnlyAccess,
+  IAMFullAccess, IAMReadOnlyAccess, IAMUserChangePassword, AmazonSQSFullAccess, AmazonSQSReadOnlyAccess,
+  AmazonSSMFullAccess, AmazonSSMReadOnlyAccess, CloudWatchFullAccess, CloudWatchReadOnlyAccess,
+  AWSAppConfigFullAccess, AWSAppConfigReadOnlyAccess, OpenTicketsFullAccess, OpenTicketsReadOnlyAccess.
+
+### IAM: attachments (max 20 managed policies per entity)
+- AttachUserPolicy, DetachUserPolicy, ListAttachedUserPolicies
+- AttachGroupPolicy, DetachGroupPolicy, ListAttachedGroupPolicies
+- AttachRolePolicy, DetachRolePolicy, ListAttachedRolePolicies
+
+### IAM: inline policies
+- PutUserPolicy, GetUserPolicy, DeleteUserPolicy, ListUserPolicies
+- PutGroupPolicy, GetGroupPolicy, DeleteGroupPolicy, ListGroupPolicies
+- PutRolePolicy, GetRolePolicy, DeleteRolePolicy, ListRolePolicies
+
+### IAM: OpenID Connect providers
+- CreateOpenIDConnectProvider: Url (must start with https://), ClientIDList (audiences, up to 100),
+  ThumbprintList (up to 5 SHA-1) -> ARN `arn:aws:iam::<account>:oidc-provider/<issuer without https://>`
+- GetOpenIDConnectProvider, ListOpenIDConnectProviders, DeleteOpenIDConnectProvider
+- AddClientIDToOpenIDConnectProvider, RemoveClientIDFromOpenIDConnectProvider,
+  UpdateOpenIDConnectProviderThumbprint
+- TagOpenIDConnectProvider, UntagOpenIDConnectProvider, ListOpenIDConnectProviderTags
+- PutOpenIDConnectProviderJWKS (openaws extension, `iam:PutOpenIDConnectProviderJWKS`): OpenIDConnectProviderArn,
+  JWKS (JSON Web Key Set, 1-10 keys with `kid`; RSA >= 2048 bits RS256 or P-256 EC ES256; `oct` refused with
+  InvalidInput). Uploaded keys replace fetching; empty JWKS removes them.
+- Keys are otherwise fetched from `{Url}/.well-known/openid-configuration` and its `jwks_uri` (HTTPS, 1 MiB, cached
+  15 min, refetched at most once a minute for an unknown `kid`); issuer cert must chain to system roots or
+  contain a provider thumbprint.
+
+### IAM: simulation and account
+- SimulatePrincipalPolicy, SimulateCustomPolicy
+- GetAccountSummary, ListAccountAliases
+
+### STS
+- GetCallerIdentity: no permission needed -> UserId, Account, Arn
+- AssumeRole: RoleArn, RoleSessionName, DurationSeconds? (900 s to the role MaxSessionDuration; 1 h when role
+  chaining), Policy?/PolicyArns? (session policies, up to 2048 chars), Tags? + TransitiveTagKeys?
+  (`sts:TagSession`), SourceIdentity? (`sts:SetSourceIdentity`), ExternalId? (`sts:ExternalId`). Needs an
+  `sts:AssumeRole` Allow in the trust policy -> Credentials (ASIA...), AssumedRoleUser
+  (`arn:aws:sts::<account>:assumed-role/<role>/<session>`)
+- AssumeRoleWithWebIdentity (unsigned): RoleArn, RoleSessionName, WebIdentityToken (OIDC ID token, max 16 KiB),
+  DurationSeconds?, Policy?/PolicyArns?; ProviderId refused. Token `iss` selects the provider; RS256/ES256 with
+  `kid` (`alg: none`/HS* refused), `aud` in ClientIDList, `exp` (60 s skew), `nbf`, `iat`, lifetime <= 24 h.
+  Trust policy must allow `sts:AssumeRoleWithWebIdentity` to `Principal.Federated` = provider ARN; condition keys
+  `<issuer>:sub`, `:aud`, `:oaud`, `:amr`, `:kubernetes.io/namespace`, `:kubernetes.io/serviceaccount/name`,
+  `aws:FederatedProvider`, `sts:RoleSessionName`. Returns Credentials, SubjectFromWebIdentityToken,
+  AssumedRoleUser, PackedPolicySize, Provider, Audience. 60 calls/min per provider and subject (Throttling).
+- GetSessionToken: temporary credentials with the permissions of the calling user (or root)
+- GetFederationToken: federated user `arn:aws:sts::<account>:federated-user/<name>`; permissions = user policies
+  intersected with session policies (none without a session policy)
+
+### Internal API (services -> OpenIAM, not AWS)
+- Used by pkgs/v1/server/iamauth; requires `Authorization: Bearer <openaws token>` (404 without a configured
+  `openaws.token`). JSON errors `{"code": "InvalidClientTokenId" | "SignatureDoesNotMatch" | "ExpiredToken" | ...,
+  "message"}` with HTTP 4xx.
+- `POST /openaws/iam/v1/signing-key` {accessKeyId, sessionToken, date, region, service} -> {signingKey (hex),
+  identity}; the secret access key never leaves OpenIAM.
+- `POST /openaws/iam/v1/authenticate` {accessKeyId, secretAccessKey, sessionToken} -> {identity}
+- identity = caller ARN, account, type, user ID, access key ID, identity-based policies, permissions boundary,
+  session policies, principal tags.
+
+## Policy language
+- Elements: Version, Id, Statement (object or array), Sid, Effect, Principal/NotPrincipal (AWS, Service, Federated,
+  "*"), Action/NotAction, Resource/NotResource, Condition.
+- Wildcards `*` and `?` in actions (case-insensitive) and resources (per ARN component). Variables
+  `${aws:username}`, `${aws:userid}`, `${aws:PrincipalTag/<key>}`, `${*}`, `${?}`, `${$}` and any condition key.
+- Operators: String{Equals,NotEquals,EqualsIgnoreCase,NotEqualsIgnoreCase,Like,NotLike},
+  Numeric{Equals,NotEquals,LessThan,LessThanEquals,GreaterThan,GreaterThanEquals}, Date{...}, Bool, BinaryEquals,
+  IpAddress, NotIpAddress, Arn{Equals,Like,NotEquals,NotLike}, Null; `...IfExists` suffix; `ForAnyValue:` /
+  `ForAllValues:` qualifiers.
+- Global keys: aws:PrincipalArn, aws:PrincipalAccount, aws:PrincipalType, aws:userid, aws:username,
+  aws:PrincipalTag/<key>, aws:PrincipalTagKeys, aws:SourceIdentity, aws:TokenIssueTime, aws:MultiFactorAuthPresent,
+  aws:SourceIp, aws:CurrentTime, aws:EpochTime, aws:SecureTransport, aws:UserAgent, aws:RequestedRegion,
+  aws:ResourceAccount, aws:ResourceTag/<key>, aws:RequestTag/<key>, aws:TagKeys.
+- Evaluation: (1) explicit Deny in any policy (identity, boundary, session, resource) wins; (2) account root is
+  allowed everything in its account (AssumeRole still needs the trust policy); (3) same account: an identity Allow
+  within the boundary and session policies allows, as does a resource policy statement naming the caller itself
+  (a statement naming only the account delegates to identity policies); (4) cross account: both sides must allow;
+  (5) otherwise implicit deny.
+
+## Examples
+
+```bash
+export AWS_ENDPOINT_URL_IAM=http://localhost:9380 AWS_ENDPOINT_URL_STS=http://localhost:9380 AWS_REGION=us-east-1
+aws sts get-caller-identity                                   # arn:aws:iam::123456789012:root
+aws iam create-user --user-name dev
+aws iam create-access-key --user-name dev
+aws iam put-user-policy --user-name dev --policy-name orders --policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage",
+    "Resource":"arn:aws:sqs:us-east-1:123456789012:orders"}]}'
+aws iam attach-user-policy --user-name dev --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
+```
+
+```bash
+aws iam create-role --role-name deployer --assume-role-policy-document file://trust.json --max-session-duration 14400
+aws sts assume-role --role-arn arn:aws:iam::123456789012:role/deployer --role-session-name ci
+```
+
+Raw Query request (IAM, signing name `iam`):
+
+```bash
+curl -s http://localhost:9380/ --aws-sigv4 "aws:amz:us-east-1:iam" \
+  --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d 'Action=ListUsers&Version=2010-05-08&MaxItems=10'
+```
+
+Raw STS request (signing name `sts`):
+
+```bash
+curl -s http://localhost:9380/ --aws-sigv4 "aws:amz:us-east-1:sts" \
+  --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-www-form-urlencoded' -d 'Action=GetCallerIdentity&Version=2011-06-15'
+```
+
+## Limits and differences from AWS
+- Quotas: 2 access keys per user, 5 versions per managed policy, 20 attached managed policies per entity, 10 groups
+  per user, 50 tags per entity, policy documents up to 10240 chars, session policies up to 2048 chars, 1 role per
+  instance profile, 100 OIDC client IDs, 5 thumbprints.
+- Single account (`iam.accountId`). PutOpenIDConnectProviderJWKS is an openaws extension.
+- With OpenIAM enabled, a service's own credential store is no longer used for authentication: create keys here.
+  Policy changes and deleted keys take effect within `openaws.iam.cacheSeconds`.
+- Storage `iam.storageType`: memory (default, lost on restart) | sqlite | badger | postgres.
+- `rateLimit` off by default (1000 req/s, burst 100). Optional `startup:` seeds policies, groups, users, roles.
+- Terraform: aws_iam_user, aws_iam_group, aws_iam_group_membership, aws_iam_user_group_membership, aws_iam_role,
+  aws_iam_instance_profile, aws_iam_policy, aws_iam_user_policy, aws_iam_group_policy, aws_iam_role_policy,
+  `*_policy_attachment`, aws_iam_access_key, aws_iam_openid_connect_provider, aws_iam_policy_document.
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/iam/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/iam/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/iam/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/iam/AGENTS.md
+- AWS IAM API reference: https://docs.aws.amazon.com/IAM/latest/APIReference/welcome.html
+- AWS STS API reference: https://docs.aws.amazon.com/STS/latest/APIReference/welcome.html

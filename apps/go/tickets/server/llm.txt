@@ -1,0 +1,256 @@
+# OpenTickets (openaws tickets-server)
+
+> Self-hosted, Linear-style issue tracker (workspaces, teams, issues, projects, cycles, webhooks) with an AWS-style
+> API. There is no AWS counterpart: it follows AWS conventions (AWS JSON 1.1, SigV4, ARNs, ClientToken), so any AWS
+> SDK, SigV4 signer or `curl --aws-sigv4` works by pointing the endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9350) and the web UI
+(default port 9351). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/tickets
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9350 (`tickets.nodeAddress: localhost:9350`).
+- Defaults from config.yaml: region `us-east-1`, account `123456789012` (used in ARNs and the SigV4 scope).
+- Every action is `POST /` on the API port. No path layout: the action is in the `X-Amz-Target` header.
+- No AWS CLI service exists; use `curl --aws-sigv4`, a generic Smithy client, or sign plain HTTP requests with
+  `github.com/aws/aws-sdk-go-v2/aws/signer/v4` (service `tickets`).
+- Other ports: metrics http://localhost:9352/metrics, health http://localhost:8001/health (non-local environments).
+
+## Authentication
+- AWS Signature Version 4, signing name `tickets`, region must equal `tickets.region` (default `us-east-1`).
+- Access keys come from the web UI `/credentials`, the `openaws` CLI, `auth.initialCredentials` (local config seeds
+  access key `AKIAIOSFODNN7EXAMPLE`) or OpenIAM. Never hard-code secrets.
+- `auth.enabled: true` by default; with `auth.enabled: false` requests are not verified (and the UI is open).
+- SigV4 failures: `MissingAuthenticationTokenException`, `InvalidSignatureException`, ... (HTTP 400).
+- Identity: an access key linked to a member (`Member.Principal`) acts as that member with its role; a key not
+  linked to any member acts as the account (full access, like the root user). The acting member is recorded as
+  `CreatorId`, `AuthorId` and `ActorId`.
+- Roles: `ADMIN` = everything (workspace settings, members, webhooks, deleting teams); `MEMBER` = everything except
+  workspace settings, members and webhooks; `GUEST` = create, update and comment on issues, no configuration.
+  A missing role or a deactivated member gives `AccessDeniedException` (403).
+- OpenIAM (`openaws.iam.url`): keys are authenticated by OpenIAM (temporary credentials send
+  `X-Amz-Security-Token`) and each request is authorized as `tickets:<Action>` on the ARN of the most specific
+  resource named by the request (`ResourceArn`, else IssueId > ProjectId > CycleId > WebhookId > LabelId >
+  MemberId > TeamId > WorkspaceId): `arn:aws:tickets:<region>:<account>:<type>/<id>` with type `workspace`,
+  `team`, `issue`, `project`, `cycle`, `webhook`, `member`, `label`. Resource tags are exposed as
+  `aws:ResourceTag/<key>`, request `Tags` as request tags. CreateWorkspace/ListWorkspaces are authorized on `*`.
+
+## Protocol
+- AWS JSON 1.1: `POST /`, `X-Amz-Target: OpenTickets.<Action>`, `Content-Type: application/x-amz-json-1.1`,
+  JSON body (use `{}` for no input). Responses are JSON; actions without output return `{}`.
+- Members are PascalCase (`IssueId`, `NextToken`, `MaxResults`). Engine Go types `<Action>Input` /
+  `<Resource>Output` in pkgs/v1/tickets are the wire shapes.
+- IDs are prefixed (`ws-...`, `team-...`, `iss-...`, `prj-...`, `mbr-...`). `IssueId`, `ParentId`,
+  `RelatedIssueId` also accept the identifier (`ENG-123`, case-insensitive, including identifiers from before a
+  team move). Identifiers are unique per workspace; GetIssue, UpdateIssue, ArchiveIssue, UnarchiveIssue,
+  DeleteIssue and BatchUpdateIssues accept `WorkspaceId` to disambiguate. GetWorkspace accepts the URL key.
+- Updates: omitted members are unchanged; empty strings clear optional references (`"AssigneeId": ""`
+  unassigns); lists such as `LabelIds` replace the whole list.
+- Pagination: `MaxResults` (1-250, default 50) + opaque `NextToken`; an invalid token is a ValidationException.
+- Idempotency: `Create*` actions accept `ClientToken` (max 64 chars). Same token + same input returns the original
+  resource; same token + different input is a ConflictException.
+- Timestamps: epoch seconds with millisecond fractions. Dates such as `DueDate` are `YYYY-MM-DD`.
+- Errors: `{"__type": "ResourceNotFoundException", "message": "..."}` plus `X-Amzn-ErrorType` header:
+  - ValidationException 400 (missing/invalid member, invalid NextToken, cross-team/workspace reference)
+  - SerializationException 400 (body not valid JSON for the action)
+  - UnknownOperationException 400 (unknown action or missing X-Amz-Target)
+  - AccessDeniedException 403, ResourceNotFoundException 404
+  - ConflictException 409 (duplicate key/name/email, in use, cyclic sub-issues, reused ClientToken)
+  - ServiceQuotaExceededException 402 (50 tags, 20 webhooks per workspace, 50 states per team)
+  - InternalServerException 500
+
+## Actions
+`?` = optional. Pagination = `MaxResults`?, `NextToken`?.
+
+### Workspaces
+- CreateWorkspace: Name, UrlKey?, Description?, Tags?, ClientToken? -> Workspace
+- GetWorkspace: WorkspaceId (ID or URL key) -> Workspace
+- UpdateWorkspace: WorkspaceId, Name?, UrlKey?, Description? -> Workspace
+- DeleteWorkspace: WorkspaceId; must have no teams, projects, labels or webhooks
+- ListWorkspaces: pagination -> Workspaces, NextToken
+
+### Members
+- CreateMember: WorkspaceId, Email, DisplayName?, Role? (ADMIN|MEMBER|GUEST), Principal? (access key ID),
+  ClientToken? -> Member
+- GetMember: MemberId -> Member
+- UpdateMember: MemberId, Email?, DisplayName?, Role?, Principal?, Active? -> Member
+- DeleteMember: MemberId; assigned issues become unassigned
+- ListMembers: WorkspaceId, TeamId?, pagination -> Members, NextToken
+
+### Teams
+- CreateTeam: WorkspaceId, Key (1-7 chars, `[A-Z][A-Z0-9]*`), Name, Description?, Color?, MemberIds?, Tags?,
+  ClientToken? -> Team. New teams get states Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate.
+- GetTeam: TeamId -> Team
+- DeleteTeam: TeamId; team must have no issues
+- UpdateTeam: TeamId, Name?, Description?, Color?, DefaultStateId? -> Team (new issues start in DefaultStateId,
+  Todo by default)
+- ListTeams: WorkspaceId, pagination -> Teams, NextToken
+- AddTeamMember: TeamId, MemberId -> Team
+- RemoveTeamMember: TeamId, MemberId -> Team
+
+### Workflow states
+- CreateWorkflowState: TeamId, Name, Type (BACKLOG|UNSTARTED|STARTED|COMPLETED|CANCELED), Color?, Description?,
+  Position? -> WorkflowState
+- UpdateWorkflowState: StateId, Name?, Color?, Description?, Position? -> WorkflowState
+- DeleteWorkflowState: StateId; not the default state, not used by issues, not the last
+  UNSTARTED/COMPLETED/CANCELED state
+- ListWorkflowStates: TeamId -> WorkflowStates (board order)
+
+### Labels
+- CreateLabel: WorkspaceId, Name, Color?, Description?, TeamId? (team-only label) -> Label
+- UpdateLabel: LabelId, Name?, Color?, Description? -> Label
+- DeleteLabel: LabelId; removed from every issue
+- ListLabels: WorkspaceId, TeamId? (workspace + team labels), pagination -> Labels, NextToken
+
+### Issues
+- CreateIssue: TeamId, Title, Description?, StateId?, Priority?, Estimate?, AssigneeId?, LabelIds?, ProjectId?,
+  MilestoneId?, CycleId?, ParentId?, DueDate? (YYYY-MM-DD), SortOrder?, Tags?, ClientToken? -> Issue
+- GetIssue: IssueId (ID or identifier), WorkspaceId? -> Issue
+- UpdateIssue: IssueId plus any of TeamId, Title, Description, StateId, Priority, Estimate, ClearEstimate,
+  AssigneeId, LabelIds, AddLabelIds, RemoveLabelIds, ProjectId, MilestoneId, CycleId, ParentId, DueDate,
+  SortOrder -> Issue
+- ArchiveIssue: IssueId -> Issue
+- UnarchiveIssue: IssueId -> Issue
+- DeleteIssue: IssueId; deletes comments, relations and history; sub-issues become top-level
+- ListIssues: WorkspaceId, Filter?, Query?, IncludeArchived?, SortBy?, SortOrder?, pagination -> Issues, NextToken
+  - Filter (AND-ed, list values OR-ed): TeamIds, StateIds, StateTypes, AssigneeIds, Assigned (bool), CreatorIds,
+    LabelIds, Priorities, ProjectId, MilestoneId, CycleId, ParentId, TopLevelOnly, DueBefore, DueAfter
+  - Query matches title, description and identifier (case-insensitive)
+  - SortBy: MANUAL (default, by SortOrder member), PRIORITY, CREATED_AT, UPDATED_AT, DUE_DATE, TITLE;
+    SortOrder: ASCENDING (default) | DESCENDING
+- BatchUpdateIssues: IssueIds (1-50), Update (an UpdateIssue input without IssueId) -> Successful, Failed
+  (Id, Code, Message)
+- ListIssueEvents: IssueId, pagination -> Events (oldest first); Type CREATED|UPDATED|ARCHIVED|UNARCHIVED|
+  COMMENTED|RELATION_ADDED|RELATION_REMOVED; updates carry Field, FromValue, ToValue
+- Priority: URGENT, HIGH, MEDIUM, LOW, NO_PRIORITY (default). StateType, StartedAt, CompletedAt, CanceledAt follow
+  the state automatically.
+- Moving an issue to another team (TeamId) gives a new identifier; it keeps the state type, drops its cycle and
+  team-only labels; the old identifier keeps resolving. A milestone implies its project, and the issue's team
+  joins the project's teams. Sub-issues nest up to 10 levels; cycles are a ConflictException.
+
+### Relations
+- CreateIssueRelation: IssueId, RelatedIssueId, Type (BLOCKS|BLOCKED_BY|DUPLICATE|DUPLICATED_BY|RELATED)
+  -> IssueRelation. One relation per pair; BLOCKED_BY/DUPLICATED_BY are stored as the inverse type.
+- DeleteIssueRelation: RelationId
+- ListIssueRelations: IssueId -> Relations (from the point of view of IssueId)
+
+### Comments
+- CreateComment: IssueId, Body (Markdown), ParentId? (reply; nested replies attach to the thread), ClientToken?
+  -> Comment
+- UpdateComment: CommentId, Body; author or admin only -> Comment
+- DeleteComment: CommentId; deletes replies too; author or admin only
+- ListComments: IssueId, pagination -> Comments (oldest first)
+
+### Projects and milestones
+- CreateProject: WorkspaceId, Name, Description?, State? (PLANNED|STARTED|PAUSED|COMPLETED|CANCELED), TeamIds?,
+  LeadId?, MemberIds?, Color?, StartDate?, TargetDate?, Tags?, ClientToken? -> Project
+- GetProject: ProjectId -> Project (includes Progress: Total, Completed, Started, Canceled, Percent,
+  ScopeEstimate, CompletedEstimate; canceled excluded from Total)
+- DeleteProject: ProjectId; issues are kept and leave the project
+- UpdateProject: ProjectId plus any create member -> Project
+- ListProjects: WorkspaceId, TeamId?, States?, pagination -> Projects (by target date), NextToken
+- CreateProjectMilestone: ProjectId, Name, Description?, TargetDate?, SortOrder? -> ProjectMilestone
+- UpdateProjectMilestone: MilestoneId, Name?, Description?, TargetDate?, SortOrder? -> ProjectMilestone
+- DeleteProjectMilestone: MilestoneId
+- ListProjectMilestones: ProjectId -> ProjectMilestones
+
+### Cycles
+- CreateCycle: TeamId, StartsAt, EndsAt, Name?, Description?, Tags?, ClientToken? -> Cycle (numbered per team;
+  uncompleted cycles of a team cannot overlap)
+- GetCycle: CycleId -> Cycle (computed Status and Progress)
+- DeleteCycle: CycleId; issues are kept
+- UpdateCycle: CycleId, Name?, Description?, StartsAt?, EndsAt?; not for completed cycles -> Cycle
+- CompleteCycle: CycleId, RolloverCycleId? -> Cycle, RolledOverIssueIds (unfinished issues move to
+  RolloverCycleId, or out of any cycle)
+- ListCycles: TeamId, Status? (UPCOMING|ACTIVE|COMPLETED), pagination -> Cycles (newest first), NextToken
+
+### Webhooks
+- CreateWebhook: WorkspaceId, Url, Label?, ResourceTypes? (empty = all), Enabled?, Secret? (generated when
+  omitted), Tags?, ClientToken? -> Webhook (Secret returned only here)
+- GetWebhook: WebhookId -> Webhook
+- DeleteWebhook: WebhookId
+- UpdateWebhook: WebhookId, Url?, Label?, ResourceTypes?, Enabled?, Secret? (rotation) -> Webhook
+- ListWebhooks: WorkspaceId, pagination -> Webhooks, NextToken
+- ListWebhookDeliveries: WebhookId, Status? (PENDING|SUCCEEDED|FAILED), pagination -> Deliveries (newest first)
+- TestWebhook: WebhookId; queues a `Webhook Test` event -> DeliveryId
+
+### Tags
+- TagResource: ResourceArn, Tags (`[{"Key":"...","Value":"..."}]`)
+- UntagResource: ResourceArn, TagKeys
+- ListTagsForResource: ResourceArn -> Tags
+- Taggable: workspaces, teams, issues, projects, cycles, webhooks (their Create* actions accept Tags too).
+  Max 50 tags, `aws:` prefix reserved.
+
+### Webhook events (outgoing)
+- `POST` to the webhook Url, `Content-Type: application/json`, Amazon EventBridge envelope: `version` "0", `id`,
+  `detail-type` (`<ResourceType> <Action>`, e.g. "Issue Updated"), `source` "openaws.tickets", `account`,
+  `time`, `region`, `resources` (ARNs), `detail` {action, resourceType, workspaceId, actorId, data (resource
+  after the change, before for deletions), changes (changed member -> previous value, updates only)}.
+- Types: Workspace Updated; Member/Team/WorkflowState/Label/Comment/ProjectMilestone Created|Updated|Deleted;
+  Issue Created|Updated|Archived|Unarchived|Deleted; IssueRelation Created|Deleted; Project
+  Created|Updated|Deleted; Cycle Created|Updated|Completed|Deleted; Webhook Test.
+- Headers: `X-OpenTickets-Delivery` (delivery ID, same on retries; deduplicate on it), `X-OpenTickets-Timestamp`
+  (unix seconds), `X-OpenTickets-Signature` = `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>` keyed with
+  the webhook secret. Verify in constant time and reject old timestamps.
+- 2xx = SUCCEEDED; others retried with exponential backoff (5 s, 10 s, 20 s, ... up to 1 h) until
+  `events.maxAttempts` (default 8), then FAILED; 4xx other than 408/429 fail immediately. No redirects followed;
+  `events.timeoutSeconds` default 10. Loopback/private/link-local targets are refused unless
+  `events.allowPrivateTargets: true` (true in the local config.yaml, keep false in production).
+
+## Examples
+Shell helper (curl 7.75+); keys from the UI `/credentials` or the `openaws` CLI:
+
+```bash
+export AWS_DEFAULT_REGION=us-east-1   # plus AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+ot() {
+  curl -s http://localhost:9350/ --aws-sigv4 "aws:amz:$AWS_DEFAULT_REGION:tickets" \
+    --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+    -H 'Content-Type: application/x-amz-json-1.1' -H "X-Amz-Target: OpenTickets.$1" -d "${2:-{\}}"
+}
+```
+
+```bash
+ot ListWorkspaces
+ot GetWorkspace '{"WorkspaceId":"acme"}'
+ot CreateIssue '{"TeamId":"<team id>","Title":"Login fails","Priority":"URGENT","ClientToken":"req-1"}'
+ot ListIssues '{"WorkspaceId":"<ws id>","Filter":{"StateTypes":["UNSTARTED","STARTED"]},"SortBy":"PRIORITY"}'
+ot UpdateIssue '{"IssueId":"ENG-1","AssigneeId":"","AddLabelIds":["<label id>"]}'
+ot CreateWebhook '{"WorkspaceId":"<ws id>","Url":"https://hooks.example.com/t","ResourceTypes":["Issue"]}'
+```
+
+Raw request equivalent:
+
+```
+POST / HTTP/1.1
+Host: localhost:9350
+Content-Type: application/x-amz-json-1.1
+X-Amz-Target: OpenTickets.GetIssue
+X-Amz-Date: 20261203T120000Z
+Authorization: AWS4-HMAC-SHA256 Credential=<AKID>/20261203/us-east-1/tickets/aws4_request, SignedHeaders=...,
+  Signature=...
+
+{"IssueId":"ENG-1"}
+```
+
+## Limits and differences from AWS
+- No AWS counterpart: no AWS CLI command, no Terraform provider resources; conventions only.
+- MaxResults 1-250 (default 50); ClientToken max 64 chars; BatchUpdateIssues 1-50 issues.
+- Quotas: 50 tags per resource, 20 webhooks per workspace, 50 workflow states per team (402
+  ServiceQuotaExceededException). Team keys 1-7 chars. Sub-issues nest at most 10 levels.
+- Storage `tickets.storageType`: memory (default, lost on restart) | sqlite | badger | postgres. sqlite/badger:
+  one replica; postgres: several replicas (a webhook delivery may then be attempted by more than one replica).
+- Every action is one kv transaction (change + activity + outbox), so events are never lost or sent for
+  rolled-back changes; issue numbers are unique and gapless per team.
+- `rateLimit` off by default (1000 req/s, burst 100, optional per X-Amz-Target bucket).
+- The web UI requires a sign-in with an access key (unless auth is disabled) and acts as the member selected in the
+  sidebar; local config seeds workspace `Acme` (URL key `acme`) with team `ENG`.
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/architecture.md
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/events.md
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/tickets/AGENTS.md
+- AWS JSON 1.1 protocol: https://smithy.io/2.0/aws/protocols/aws-json-1_1-protocol.html
+- AWS SigV4: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html
+- EventBridge event structure: https://docs.aws.amazon.com/eventbridge/latest/ref/overiew-event-structure.html

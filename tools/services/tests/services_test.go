@@ -110,6 +110,7 @@ func TestCheck_ReportsMissingSharedPattern(t *testing.T) {
 		"apps/docker_compose/openaws/docker-compose.yml must run the sqs service",
 		"missing apps/go/sqs/server/iam_authorizer.go",
 		"missing examples/sqs/terraform/main.tf",
+		"missing apps/go/sqs/server/llm.txt",
 	} {
 		assert.Contains(t, problems, want)
 	}
@@ -135,6 +136,34 @@ func TestCheck_ReportsMissingTerraformTab(t *testing.T) {
 	require.NoError(t, err)
 	problems := strings.Join(services.Check(root, &services.Registry{Services: []services.Service{sqs}}, services.RegistryFile), "\n")
 	assert.Contains(t, problems, "apps/go/sqs/server/ui must serve the Terraform tab (sharedui.TerraformRoutes)")
+}
+
+func TestActions_FromHeadingsAndActionColumns(t *testing.T) {
+	ref := "# API reference\n\n## Queues\n\n#### CreateQueue\n\n| Parameter | Notes |\n|---|---|\n| `QueueUrl` | GetQueueUrl first |\n\n" +
+		"| Action | Notes |\n|--------|-------|\n| `PutParameter` / `GetParameter` | uses `DeleteThing` |\n" +
+		"| Get/Put/DeleteBucketTagging | `/{bucket}?tagging` |\n\n### Errors\n"
+	assert.Equal(t, []string{"CreateQueue", "DeleteBucketTagging", "GetParameter", "PutParameter"}, services.Actions(ref))
+	assert.Equal(t, []string{"DeleteBucketTagging", "PutParameter"},
+		services.MissingActions(ref, "- CreateQueue: ...\n- GetParameter: Name\n- PutParameterX\n"))
+}
+
+// TestCheck_ReportsStaleLLMDoc fails a service whose llm.txt misses an action
+// of its api-reference.md or whose main.go does not serve it.
+func TestCheck_ReportsStaleLLMDoc(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, rel), []byte(content), 0o644))
+	}
+	write("apps/go/foo/server/main.go", "package main\n")
+	write("apps/go/foo/server/llm.txt", "# Foo\n- CreateThing\n")
+	write("docs/foo/api-reference.md", "| Action | Notes |\n|---|---|\n| `CreateThing` / `DeleteThing` | |\n")
+	r, err := services.Parse([]byte(valid))
+	require.NoError(t, err)
+	problems := strings.Join(services.Check(root, r, services.RegistryFile), "\n")
+	assert.Contains(t, problems, "apps/go/foo/server/llm.txt does not mention DeleteThing")
+	assert.Contains(t, problems, "must serve llm.txt (serverbase.WithLLMDoc)")
+	assert.Contains(t, problems, "must serve llm.txt (SetLLMDoc)")
 }
 
 func repoRoot(t *testing.T) string {

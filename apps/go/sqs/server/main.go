@@ -24,6 +24,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
@@ -223,6 +224,8 @@ func main() {
 		Credentials:   credStore,
 	}, sqsHandler, log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	sqsHandler = serverbase.WithLLMDoc(llmDoc, sqsHandler)
 
 	// Load TLS config for the SQS API server
 	sqsTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS.ToTLSConfig())
@@ -267,6 +270,7 @@ func main() {
 			log.Fatalf("failed to load UI server TLS config: %v", err)
 		}
 		uiServer = ui.NewServer(cfg.UI.Port, manager, credStore, log, cfg.Metrics.Enabled, uiTLS)
+		uiServer.SetLLMDoc(llmDoc)
 		uiServer.SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "sqs", Title: "OpenSQS", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 		if uiTLS != nil {
 			uiServer.SetCertFiles(cfg.UI.TLS.CertFile, cfg.UI.TLS.KeyFile)

@@ -109,6 +109,8 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
 - **Login.** The console password chosen during onboarding protects the console and every proxied UI. It is stored
   as a PBKDF2-SHA256 hash. To turn login off, set `console.login: false`; only do this when network access to the
   console is restricted. Sessions are kept in memory, so run a single replica.
+- **LLM documentation**: `GET /llm.txt` (alias `/llms.txt`, public) describes the console's machine API and links
+  to the `/llm.txt` of every service ([`apps/go/console/server/llm.txt`](../apps/go/console/server/llm.txt)).
 - **Machine endpoints**, authenticated with the token:
   - `POST /api/v1/register`: service heartbeats.
   - `GET /api/v1/services`: list registered services.

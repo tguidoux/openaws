@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -15,6 +17,7 @@ func requiredFiles(s Service) []string {
 		filepath.Join(s.ServerDir(), "BUILD.bazel"),
 		filepath.Join(s.ServerDir(), "main.go"),
 		filepath.Join(s.ServerDir(), "config.yaml"),
+		filepath.Join(s.ServerDir(), LLMDocFile),
 		filepath.Join(s.ChartDir(), "Chart.yaml"),
 		filepath.Join(s.ChartDir(), "values.yaml"),
 		filepath.Join(s.ChartDir(), "templates", "all.yaml"),
@@ -101,6 +104,7 @@ func Check(root string, r *Registry, registry string) []string {
 
 		checkIAM(root, s, add)
 		checkTerraform(root, s, add)
+		checkLLMDoc(root, s, add)
 
 		var chart chartFile
 		if err := readYAML(filepath.Join(root, s.ChartDir(), "Chart.yaml"), &chart); err == nil {
@@ -260,4 +264,107 @@ func checkTerraform(root string, s Service, add func(Service, string, ...any)) {
 	if !strings.Contains(ui, `"github.com/tguidoux/openaws/examples/`+s.Name+`/terraform"`) {
 		add(s, "%s must show %s in the Terraform tab (Example: terraform.MainTF)", uiDir, filepath.Join(exampleDir, "main.tf"))
 	}
+}
+
+// LLMDocFile is the LLM-oriented API documentation every server embeds and
+// serves at /llm.txt (apps/go/<svc>/server/llm.txt).
+const LLMDocFile = "llm.txt"
+
+// checkLLMDoc verifies that the server serves its llm.txt (serverbase.WithLLMDoc
+// on the API, SetLLMDoc on the UI) and that llm.txt names every action of
+// docs/<svc>/api-reference.md, so it is updated with the API.
+func checkLLMDoc(root string, s Service, add func(Service, string, ...any)) {
+	mainPath := filepath.Join(s.ServerDir(), "main.go")
+	if data, err := os.ReadFile(filepath.Join(root, mainPath)); err == nil {
+		for _, want := range []string{"serverbase.WithLLMDoc(", "SetLLMDoc("} {
+			if !strings.Contains(string(data), want) {
+				add(s, "%s must serve %s (%s)", mainPath, LLMDocFile, strings.TrimSuffix(want, "("))
+			}
+		}
+	}
+	doc, err := os.ReadFile(filepath.Join(root, s.ServerDir(), LLMDocFile))
+	if err != nil {
+		return
+	}
+	ref, err := os.ReadFile(filepath.Join(root, s.DocsDir(), "api-reference.md"))
+	if err != nil {
+		return
+	}
+	if missing := MissingActions(string(ref), string(doc)); len(missing) > 0 {
+		add(s, "%s does not mention %s from %s: update it with the API",
+			filepath.Join(s.ServerDir(), LLMDocFile), strings.Join(missing, ", "), filepath.Join(s.DocsDir(), "api-reference.md"))
+	}
+}
+
+var (
+	actionName = regexp.MustCompile(`^(Abort|Add|Archive|Assume|Attach|Batch|Cancel|Change|Complete|Continue|Copy|` +
+		`Create|Delete|Deregister|Describe|Detach|Disable|Enable|Get|Head|Initiate|Label|List|Purge|Put|Receive|` +
+		`Register|Remove|Resume|Send|Set|Simulate|Start|Stop|Tag|Terminate|Test|Unarchive|Unlabel|Untag|Update|` +
+		`Upload|Validate)[A-Z][A-Za-z0-9]*$`)
+	nonIdent = regexp.MustCompile(`[^A-Za-z0-9]+`)
+)
+
+// Actions returns the API actions an api-reference.md documents: headings
+// that are an action name, and the action names in table columns titled
+// Action(s) or Operation(s).
+func Actions(apiReference string) []string {
+	found := map[string]bool{}
+	var actionCols []int
+	inTable := false
+	for _, line := range strings.Split(apiReference, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "#"):
+			inTable = false
+			if name := strings.Trim(strings.TrimLeft(line, "# "), "`"); actionName.MatchString(name) {
+				found[name] = true
+			}
+		case strings.HasPrefix(line, "|"):
+			cells := strings.Split(strings.Trim(line, "|"), "|")
+			if !inTable {
+				inTable, actionCols = true, nil
+				for i, c := range cells {
+					switch strings.ToLower(strings.TrimSpace(c)) {
+					case "action", "actions", "operation", "operations":
+						actionCols = append(actionCols, i)
+					}
+				}
+				continue
+			}
+			for _, i := range actionCols {
+				if i >= len(cells) {
+					continue
+				}
+				for _, tok := range nonIdent.Split(cells[i], -1) {
+					if actionName.MatchString(tok) {
+						found[tok] = true
+					}
+				}
+			}
+		default:
+			inTable = false
+		}
+	}
+	names := make([]string, 0, len(found))
+	for n := range found {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// MissingActions returns the actions of apiReference that doc does not
+// mention as a whole word.
+func MissingActions(apiReference, doc string) []string {
+	words := map[string]bool{}
+	for _, w := range nonIdent.Split(doc, -1) {
+		words[w] = true
+	}
+	var missing []string
+	for _, a := range Actions(apiReference) {
+		if !words[a] {
+			missing = append(missing, a)
+		}
+	}
+	return missing
 }

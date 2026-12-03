@@ -24,6 +24,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	"github.com/tguidoux/openaws/pkgs/v1/server/metrics"
 	"github.com/tguidoux/openaws/pkgs/v1/server/middleware"
+	"github.com/tguidoux/openaws/pkgs/v1/server/serverbase"
 	tlsconfig "github.com/tguidoux/openaws/pkgs/v1/server/tls"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
@@ -205,6 +206,8 @@ func main() {
 		Credentials:   store.credentials,
 	}, rootHandler, log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	rootHandler = serverbase.WithLLMDoc(llmDoc, rootHandler)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS.ToTLSConfig())
 	if err != nil {
@@ -260,6 +263,7 @@ func main() {
 			AccountID:      cfg.SSM.AccountID,
 			MetricsEnabled: cfg.Metrics.Enabled,
 		}, log, uiTLS)
+		uiServer.SetLLMDoc(llmDoc)
 		uiServer.SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "ssm", Title: "OpenSSM", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: store.credentials, IAM: iam, ExtraServices: []string{"kms"}, Log: log}))
 		if uiTLS != nil {
 			uiServer.SetCertFiles(cfg.UI.TLS.CertFile, cfg.UI.TLS.KeyFile)

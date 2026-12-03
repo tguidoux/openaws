@@ -11,7 +11,7 @@
 #   5. bazel run //:gazelle -- update -mode=diff            (BUILD files complete)
 #   6. bazel test + bazel build (binary and image) of the generated service
 #   7. boots the dummy server (Helm-rendered config, sqlite storage) and checks health,
-#      metrics, the UI pages, unsigned rejection and a SigV4-signed request
+#      metrics, the UI pages, /llm.txt, unsigned rejection and a SigV4-signed request
 #
 # Environment:
 #   SKIP_BAZEL=1   skip the bazel steps (plain Go + helm only)
@@ -170,6 +170,15 @@ for page in /credentials /metrics /terraform; do
   code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $e2e_token" "http://127.0.0.1:$ui_port$page")
   echo "  UI $page: $code"
   [[ "$code" == "200" ]] || fail "shared UI page $page returned $code"
+done
+
+# The LLM documentation is public on the API and UI ports.
+for port in "$api_port" "$ui_port"; do
+  for path in /llm.txt /llms.txt; do
+    llm_body=$(curl -sf "http://127.0.0.1:$port$path") || fail "GET :$port$path failed"
+    [[ "$llm_body" == "# OpenDummy"* ]] || fail ":$port$path did not return the llm.txt"
+  done
+  echo "  llm.txt (:$port): $(head -1 <<<"$llm_body")"
 done
 
 # Auth is on by default: unsigned requests get an AWS JSON 1.1 auth error.

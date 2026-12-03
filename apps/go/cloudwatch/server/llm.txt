@@ -1,0 +1,223 @@
+# OpenCloudWatch (openaws cloudwatch-server)
+
+> Self-hosted Amazon CloudWatch Metrics API (metrics, metric math, metric alarms) that also ingests Datadog, OTLP,
+> Prometheus remote_write and StatsD, and serves a Prometheus query API. The AWS CLI, AWS SDKs and Terraform
+> (hashicorp/aws) work unchanged by pointing the CloudWatch endpoint at it.
+
+This file is served at /llm.txt (alias /llms.txt) by the API (default port 9340) and the web UI
+(default port 9341). Full docs: https://github.com/tguidoux/openaws/tree/main/docs/cloudwatch
+
+## Endpoint
+- Base URL = origin serving this file; default http://localhost:9340 (`cloudwatch.nodeAddress`).
+- Defaults from config.yaml: region `us-east-1`, account `123456789012`.
+- AWS CLI/SDKs: `export AWS_ENDPOINT_URL_CLOUDWATCH=http://localhost:9340` (or `AWS_ENDPOINT_URL`), plus
+  `AWS_REGION=us-east-1`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. Or pass `--endpoint-url`.
+- API port 9340 serves: CloudWatch API, Datadog intake, OTLP/HTTP (`/v1/metrics`), remote_write
+  (`/api/v1/write`), Prometheus query API (`/api/v1/query`, ...). `GET /` returns a plain-text banner.
+- Other ports: 9341 web UI, 9342 server metrics (`opencloudwatch_*`), 4317 OTLP/gRPC, 8125/udp StatsD,
+  8001 `/health` (non-local environments).
+- Terraform: `endpoints { cloudwatch = "http://localhost:9340" }`.
+
+## Authentication
+- CloudWatch API: SigV4 with signing name `monitoring` (not `cloudwatch`); the region must be
+  `cloudwatch.region` (default `us-east-1`). Strict checks (clock skew, scope date, signed headers).
+- Access keys: create them in the web UI (http://localhost:9341/credentials), with the `openaws` CLI (admin API),
+  seed them with `auth.initialCredentials` (label, accessKeyId, secretAccessKey, optional accountId), or use OpenIAM.
+  The local config.yaml seeds a dev key (label `local`, access key ID `AKIAIOSFODNN7EXAMPLE`).
+- Metrics and alarms are partitioned by the account of the access key (`accountId` of the credential).
+- `auth.enabled: false`: every request is accepted and uses `cloudwatch.accountId`.
+- SigV4 failures: HTTP 403 in the request's protocol (`MissingAuthenticationTokenException`, `InvalidClientTokenId`,
+  `SignatureDoesNotMatch`, `InvalidSignatureException`, `IncompleteSignature`).
+- Intakes and Prometheus API bypass SigV4 and use an API key = an access key's secret access key, or
+  `<accessKeyId>:<secretAccessKey>` (bare access key ID only with `intake.acceptAccessKeyId: true`):
+  - Datadog: `DD-API-KEY` header (or `api_key` query parameter).
+  - OTLP/HTTP and OTLP/gRPC: `Authorization: Bearer <key>` (or `api-key` / `x-api-key` header / gRPC metadata).
+  - remote_write and Prometheus query API: basic auth (username = access key ID, password = secret) or bearer.
+  - StatsD (UDP): none; metrics go to `intake.statsd.accountId` (default `cloudwatch.accountId`).
+  - Intake auth follows `auth.enabled` unless `intake.requireApiKey` is set.
+- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header.
+- OpenIAM (`openaws.iam.url`, env `OPENAWS__IAM__URL`): requests authorized as `cloudwatch:<Action>`. Alarm actions
+  on `arn:aws:cloudwatch:<region>:<account>:alarm:<name>`; metric actions on `*` (no resource-level permissions);
+  condition key `cloudwatch:namespace` for actions with a `Namespace`. Intakes and the Prometheus API require
+  `cloudwatch:PutMetricData`.
+
+## Protocol
+Three wire protocols (all used by AWS SDKs/CLI); CloudWatch is `awsQueryCompatible`, so error codes are the same.
+
+- Smithy RPC v2 CBOR (SDK/CLI default): `POST /service/GraniteServiceVersion20100801/operation/<Action>`,
+  header `Smithy-Protocol: rpc-v2-cbor`, CBOR body. Response CBOR; timestamps CBOR tag 1 epoch seconds.
+- AWS JSON 1.0: `POST /`, `X-Amz-Target: GraniteServiceVersion20100801.<Action>`,
+  `Content-Type: application/x-amz-json-1.0`. Response JSON; epoch-second timestamps.
+- AWS Query: `POST /`, form `Action=<Action>&Version=2010-08-01&...`, lists as `Name.member.N`.
+  Response XML `<ActionResponse xmlns="http://monitoring.amazonaws.com/doc/2010-08-01/">`.
+
+- Pagination: `NextToken` in, `NextToken` out (ListMetrics pages of 500; DescribeAlarms `MaxRecords`).
+- Errors: Query `<ErrorResponse><Error><Type>Sender</Type><Code>..</Code><Message>..</Message></Error>...`;
+  JSON/CBOR `{"__type": "<Shape>", "message": "..."}` plus header `x-amzn-query-error: <Code>;Sender`.
+
+| Code (Query) | JSON/CBOR `__type` | HTTP | When |
+|--------------|--------------------|------|------|
+| `InvalidParameterValue` | `InvalidParameterValueException` | 400 | bad value, period, statistic, unit, limit |
+| `MissingParameter` | `MissingRequiredParameterException` | 400 | required member missing |
+| `InvalidParameterCombination` | `InvalidParameterCombinationException` | 400 | Value/Values/StatisticValues combo |
+| `InvalidNextToken` | `InvalidNextToken` | 400 | bad pagination token |
+| `ValidationError` | `ValidationError` | 400 | invalid alarm configuration |
+| `ResourceNotFound` | `ResourceNotFound` | 404 | DeleteAlarms/SetAlarmState on missing alarm |
+| `ResourceNotFoundException` | `ResourceNotFoundException` | 404 | tagging a missing alarm ARN |
+| `InvalidFormat` | `InvalidFormatFault` | 400 | SetAlarmState StateReasonData not JSON |
+| `LimitExceeded` | `LimitExceededFault` | 400 | more than 50 tags on an alarm |
+| `InvalidAction` | `InvalidAction` | 400 | action not implemented (dashboards, ...) |
+| `InternalServiceError` | `InternalServiceFault` | 500 | storage failure |
+
+## Actions
+
+### Metrics
+- PutMetricData: Namespace (required, not `AWS/...`), MetricData (1-1000) and/or EntityMetricData[].MetricData
+  (entities ignored). Datum: MetricName (<= 255), Dimensions (<= 30, unique names, values <= 1024), Timestamp
+  (default now), exactly one of Value | Values (+Counts, <= 150) | StatisticValues (SampleCount, Sum, Minimum,
+  Maximum), Unit (standard units, default `None`), StorageResolution (1 or 60; always stored at 1 s).
+- ListMetrics: Namespace, MetricName, Dimensions (<= 10 filters, Value optional), RecentlyActive=PT3H, NextToken;
+  pages of 500 sorted by namespace, name, dimensions.
+- GetMetricStatistics: Namespace, MetricName, Dimensions (exact match), StartTime, EndTime, Period, Statistics
+  and/or ExtendedStatistics (<= 10 together), Unit. Max 1440 datapoints. Period 1, 5, 10, 30 (data < 3 h old) or a
+  multiple of 60; aligned on the epoch.
+- GetMetricData: MetricDataQueries (<= 500: Id starting lowercase, MetricStat {Metric, Period, Stat, Unit} or
+  Expression, Label, ReturnData, Period), StartTime, EndTime; ScanBy (`TimestampDescending` default |
+  `TimestampAscending`), MaxDatapoints (default 100800), NextToken.
+- Metric math: `+ - * / ^`, parentheses, numbers, query IDs, `METRICS()` / `METRICS("prefix")`, `SUM`, `AVG`,
+  `MIN`, `MAX`, `STDDEV`, `ABS`, `CEIL`, `FLOOR`, `SQRT`, `LOG`, `LOG10`, `EXP`, `RATE`, `DIFF`, `DIFF_TIME`,
+  `FILL(m, value)`, `PERIOD(m)`. An expression must return one time series.
+- Statistics: `SampleCount`, `Sum`, `Average`, `Minimum`, `Maximum`, `pNN`/`pNN.N`, `tmNN`/`tm(a%:b%)`, `IQM`,
+  `wmNN`, `tcNN`, `tsNN`. Percentile-based ones come from sketches (~1% relative accuracy); not available for
+  StatisticValues data or OTLP summaries.
+
+### Metric alarms (ARN `arn:aws:cloudwatch:<region>:<account>:alarm:<name>`)
+- PutMetricAlarm: AlarmName (<= 255), EvaluationPeriods, ComparisonOperator, Threshold or ThresholdMetricId (band
+  operators); AlarmDescription, ActionsEnabled (default true), OKActions/AlarmActions/InsufficientDataActions (<= 5
+  each), DatapointsToAlarm, TreatMissingData (`missing` default, `breaching`, `notBreaching`, `ignore`), Tags (<= 50,
+  creation only). Single metric: Namespace, MetricName, Dimensions, Statistic or ExtendedStatistic, Period (10, 30
+  or multiple of 60; Period x EvaluationPeriods <= 7 days), Unit, EvaluateLowSampleCountPercentile. Or metric math:
+  Metrics (<= 10 MetricDataQuery, exactly one returning data). New alarms start in `INSUFFICIENT_DATA`.
+- DescribeAlarms: AlarmNames (<= 100) or AlarmNamePrefix, StateValue, ActionPrefix, AlarmTypes, ChildrenOfAlarmName /
+  ParentsOfAlarmName (always empty), MaxRecords (1-100, default 50), NextToken. Returns MetricAlarms (sorted by name)
+  and empty CompositeAlarms.
+- DescribeAlarmsForMetric: Namespace, MetricName (required); Dimensions (exact set), Statistic/ExtendedStatistic,
+  Period, Unit.
+- DeleteAlarms: AlarmNames (1-100); if any is missing nothing is deleted (`ResourceNotFound`).
+- SetAlarmState: AlarmName, StateValue, StateReason (<= 1023); StateReasonData (JSON). Holds until next evaluation.
+- EnableAlarmActions: AlarmNames (1-100); missing alarms ignored.
+- DisableAlarmActions: AlarmNames (1-100); missing alarms ignored.
+- DescribeAlarmHistory: AlarmName, HistoryItemType (`ConfigurationUpdate`, `StateUpdate`, `Action`), StartDate,
+  EndDate, ScanBy, MaxRecords (default 100), NextToken. Last 200 items per alarm kept.
+- TagResource: ResourceARN (alarm), Tags.
+- UntagResource: ResourceARN, TagKeys.
+- ListTagsForResource: ResourceARN.
+- Evaluation every `alarms.evaluationIntervalSeconds` (60) over the last EvaluationPeriods complete periods;
+  actions are recorded as `Action` history items but never delivered.
+
+### Datadog intake (API port, namespace `intake.datadog.namespace` = `Datadog`, answers 202)
+- `POST /api/v1/series`: JSON `{"series":[{"metric","points":[[ts,value]],"type","interval","host","device","tags"}]}`.
+- `POST /api/v2/series`: JSON (`type` 0-3, `points:[{timestamp,value}]`, `resources`) or protobuf `MetricPayload`.
+- `POST /api/v1/distribution_points`: JSON `points:[[ts,[values...]]]`.
+- `POST /api/beta/sketches`: protobuf `SketchPayload` (DogStatsD distributions).
+- `GET /api/v1/validate`: key validation (`{"valid":true}`).
+- `POST /api/v1/check_run`, `/intake/`, `/api/v1/metadata`, `/api/v2/host_metadata`, `/api/v1/events`,
+  `/api/v2/events`: accepted and discarded. Gzip, deflate, zstd bodies accepted. Datadog agent: `dd_url`.
+
+### OpenTelemetry (OTLP)
+- OTLP/HTTP: `POST /v1/metrics`, `application/x-protobuf` or `application/json`, optional gzip/zstd.
+- OTLP/gRPC: port 4317, `opentelemetry.proto.collector.metrics.v1.MetricsService/Export`.
+- Namespace `intake.otlp.namespace` (`OTLP`) + `/<service.name>`; dimensions = data point attributes + configured
+  resource attributes. Monotonic sums -> counters (cumulative converted to deltas); histograms -> sketches; summary
+  -> statistic set. Rejected points reported in `partial_success`.
+
+### Prometheus remote_write
+- `POST /api/v1/write`: remote write 1.0 (`prometheus.WriteRequest`, snappy). `__name__` -> metric name, labels ->
+  dimensions, namespace `intake.remoteWrite.namespace` (`Prometheus`) unless a `cloudwatch_namespace` label is set.
+
+### StatsD / DogStatsD
+- UDP 8125: `name:value[:value...]|type[|@rate][|#tag,tag][|Ttimestamp]`; types `c`, `g` (`+N`/`-N`), `ms`, `h`,
+  `d`, `s`. Flushed every `intake.statsd.flushIntervalSeconds` (10) to namespace `StatsD`.
+
+### Mapping rules (all intakes)
+- Tags/attributes/labels -> dimensions (`key:value` -> `key=value`, bare `canary` -> `canary=true`); a
+  `cloudwatch.namespace` tag/attribute overrides the namespace; max 30 dimensions; counters stored as increments.
+
+### Prometheus query API (`prometheus.enabled`; Grafana Prometheus data source)
+- `GET/POST /api/v1/query`: query, time, timeout.
+- `GET/POST /api/v1/query_range`: query, start, end, step (<= 11000 steps).
+- `GET/POST /api/v1/series`: match[] (required), start, end, limit.
+- `GET/POST /api/v1/labels`: optional match[], start, end.
+- `GET /api/v1/label/<name>/values`: optional match[].
+- `GET /api/v1/metadata`; `GET /api/v1/status/buildinfo`, `/api/v1/status/runtimeinfo`.
+- Labels: `__name__` = sanitized metric name (`system.load.1` -> `system_load_1`), `cloudwatch_namespace`, one per
+  dimension. Counters exposed as running totals (use `rate()`/`increase()`).
+- PromQL: selectors (`=`, `!=`, `=~`, `!~`, offset), range vectors, arithmetic/comparison/set operators with `bool`,
+  `on()`/`ignoring()`, aggregations (`sum`, `avg`, `min`, `max`, `count`, `group`, `stddev`, `stdvar`, `topk`,
+  `bottomk`, `quantile`) with `by`/`without`, functions `rate`, `irate`, `increase`, `delta`, `idelta`, `resets`,
+  `changes`, `*_over_time`, `abs`, `ceil`, `floor`, `round`, `sqrt`, `exp`, `ln`, `log2`, `log10`, `sgn`, `clamp*`,
+  `time`, `timestamp`, `vector`, `scalar`, `sort`, `sort_desc`, `absent`, `label_replace`.
+
+## Examples
+
+```bash
+export AWS_ENDPOINT_URL_CLOUDWATCH=http://localhost:9340 AWS_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # from http://localhost:9341/credentials
+
+aws cloudwatch put-metric-data --namespace MyApp --metric-name Latency --unit Milliseconds --value 42
+aws cloudwatch get-metric-statistics --namespace MyApp --metric-name Latency --statistics Average \
+  --extended-statistics p99 --period 60 --start-time 2026-01-01T00:00:00Z --end-time 2030-01-01T00:00:00Z
+aws cloudwatch put-metric-alarm --alarm-name api-high-latency --namespace MyApp --metric-name Latency \
+  --extended-statistic p99 --period 60 --evaluation-periods 5 --threshold 500 \
+  --comparison-operator GreaterThanThreshold
+```
+
+Raw HTTP, AWS JSON 1.0:
+
+```bash
+curl -s http://localhost:9340/ \
+  --aws-sigv4 "aws:amz:us-east-1:monitoring" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/x-amz-json-1.0' \
+  -H 'X-Amz-Target: GraniteServiceVersion20100801.PutMetricData' \
+  -d '{"Namespace":"MyApp","MetricData":[{"MetricName":"Latency","Unit":"Milliseconds","Value":42}]}'
+```
+
+Datadog intake and Prometheus query (API key = secret access key):
+
+```bash
+curl -s -X POST http://localhost:9340/api/v1/series -H "DD-API-KEY: $AWS_SECRET_ACCESS_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"series":[{"metric":"system.load.1","points":[['"$(date +%s)"',0.7]],"type":"gauge","host":"web-1"}]}'
+curl -s -u "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  'http://localhost:9340/api/v1/query' --data-urlencode 'query=system_load_1'
+```
+
+OTLP/HTTP exporter:
+
+```bash
+export OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://localhost:9340/v1/metrics
+export OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer <secret access key>"
+```
+
+## Limits and differences from AWS
+- Storage tiers (`retention`): 1-second buckets 24 h (`rawHours`), 1-minute 15 days (`minuteDays`), 1-hour 63 days
+  (`hourDays`). Data older than the longest retention or more than two weeks ahead is accepted and dropped.
+- Values must be finite with |v| <= 2^360.
+- Not supported: composite alarms (`CompositeAlarm` returns nothing), alarm action delivery (SNS, Auto Scaling,
+  EC2, ...), anomaly detection (`ANOMALY_DETECTION_BAND`), Metrics Insights (`SELECT`) and `SEARCH()`, dashboards,
+  Metric Streams, CloudWatch Logs, cross-account queries (`AccountId` ignored). Unsupported actions -> `InvalidAction`.
+- Prometheus: no remote_write 2.0 / remote_read, native histograms and staleness markers skipped; PromQL has no
+  subqueries, `group_left`/`group_right`, `histogram_quantile`, `@` modifier.
+- Intake body limits: `intake.maxBodyBytes` 10485760, `intake.maxDecompressedBytes` 67108864.
+- Prometheus query: `prometheus.lookbackSeconds` 300, `queryTimeoutSeconds` 120.
+- Storage `cloudwatch.storageType`: memory | sqlite (local config.yaml) | badger | postgres; run a single replica.
+- Terraform: `aws_cloudwatch_metric_alarm` (single metric, extended statistics, `metric_query`, tags, import).
+
+## Documentation
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/README.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/intake.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/configuration.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/architecture.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/AGENTS.md
+- AWS CloudWatch API reference: https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/

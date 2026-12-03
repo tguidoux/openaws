@@ -160,6 +160,8 @@ func main() {
 		Credentials:   credStore,
 	}, middleware.Chain(middlewares...)(mux), log)
 	defer stopConsole()
+	// The LLM documentation (llm.txt) is public: served before authentication.
+	apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler)
 
 	apiTLS, err := tlsconfig.LoadFromConfig(cfg.Server.TLS)
 	if err != nil {
@@ -180,7 +182,7 @@ func main() {
 		servers["UI"] = ui.NewServer(cfg.UI.Port, ui.Deps{
 			Engine: engine, Credentials: credStore, EndpointURL: endpoint,
 			Region: cfg.Tickets.Region, AccountID: cfg.Tickets.AccountID, MetricsEnabled: cfg.Metrics.Enabled,
-		}, log).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "tickets", Title: "OpenTickets", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
+		}, log).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "tickets", Title: "OpenTickets", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)

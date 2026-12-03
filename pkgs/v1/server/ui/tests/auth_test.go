@@ -212,3 +212,21 @@ func TestUICredentialsShowTheRedirectSource(t *testing.T) {
 	do(h, http.MethodGet, "/credentials?from=%3Cscript%3E", nil, bearer)
 	assert.Empty(t, rendered.RedirectedFrom, "only plain service names are echoed")
 }
+
+func TestLLMDoc_PublicWithoutSignIn(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	s := newServer(t, store).SetAuth(ui.Auth{Service: "sqs", Authenticate: ui.CredentialStoreAuthenticator(store)})
+	h := s.Handler()
+
+	rec := do(h, http.MethodGet, "/llm.txt", nil, nil)
+	assert.Equal(t, http.StatusSeeOther, rec.Code, "behind the sign-in until SetLLMDoc")
+
+	s.SetLLMDoc([]byte("# Test\n"))
+	for _, path := range []string{"/llm.txt", "/llms.txt"} {
+		rec = do(h, http.MethodGet, path, nil, nil)
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Equal(t, "# Test\n", rec.Body.String())
+		assert.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
+	}
+	assert.Equal(t, http.StatusSeeOther, do(h, http.MethodGet, "/", nil, nil).Code, "other pages still need a sign-in")
+}

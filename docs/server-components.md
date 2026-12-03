@@ -5,7 +5,7 @@ specific to it: its AWS actions and wire protocol, its own metrics, and its own 
 
 | Package | Provides | Used for |
 |---------|----------|----------|
-| [`serverbase`](../pkgs/v1/server/serverbase) | `serverbase.New(port, handler, tlsCfg, read, write, idle)`: HTTP server with `Start` and graceful `Shutdown` | The base of every listener below |
+| [`serverbase`](../pkgs/v1/server/serverbase) | `serverbase.New(port, handler, tlsCfg, read, write, idle)`: HTTP server with `Start` and graceful `Shutdown`; `WithLLMDoc(doc, handler)` / `LLMDocHandler(doc)` serve a service's embedded `llm.txt` at `/llm.txt` and `/llms.txt` | The base of every listener below; public LLM docs on the API port |
 | [`health`](../pkgs/v1/server/health) | `health.NewServer(port, tlsCfg)`: `/health` endpoint | Kubernetes probes (port `8001`) |
 | [`metrics`](../pkgs/v1/server/metrics) | `metrics.NewServer(port, tlsCfg)` serves the default Prometheus registry. `NewServerForRegistry` takes a custom handler | Metrics port. Service-specific collectors live in `apps/go/<svc>/server/metrics` and register on the default registry |
 | [`tls`](../pkgs/v1/server/tls) | `tls.Config{Enabled, CertFile, KeyFile}` and `LoadFromConfig` / `LoadTLSConfig` | Optional TLS on every listener |
@@ -207,6 +207,22 @@ With OpenIAM enforced, `iamauth.UIAuth` sets `ui.Auth.IAMManaged`. The gate stor
 (`CredentialsPage.IAMManaged`) explains that the service's own keys are not used, lists them as unused, and refuses
 `POST /credentials`. Services built on `NewCredentialHandler` and the shared templates need no change.
 
+## LLM documentation (`/llm.txt`)
+
+Every server embeds `apps/go/<svc>/server/llm.txt` (`llmdoc.go`: `//go:embed llm.txt`), a plain-text guide to its
+API for LLMs and agents, and serves it at `/llm.txt` and `/llms.txt` without authentication:
+
+```go
+apiHandler, stopConsole := console.Setup(cfg.OpenAWS, svc, middleware.Chain(middlewares...)(mux), log)
+apiHandler = serverbase.WithLLMDoc(llmDoc, apiHandler) // outermost: before SigV4 and rate limiting
+uiServer.SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(...))  // before the UI sign-in gate
+```
+
+Only `GET` and `HEAD` are served (`text/plain; charset=utf-8`, `ETag`, `Cache-Control: public, max-age=300`); other
+methods reach the API. OpenS3 passes `isSigned` as a skip function so that signed requests for a bucket named
+`llm.txt` stay S3 calls. `tools/services:check` requires both calls in `main.go` and fails when an action of
+`docs/<svc>/api-reference.md` is not named in `llm.txt`.
+
 ## Adding a new server
 
 1. Load the config with `pkgs/v1/common/config` and build listeners with `serverbase`, `health` and `metrics`.
@@ -214,6 +230,7 @@ With OpenIAM enforced, `iamauth.UIAuth` sets `ui.Auth.IAMManaged`. The gate stor
    where `opts` uses your service name and wire-format error writer.
 3. Build the UI from `ui.Base`, `ui.ParsePages`, `ui.NewCredentialHandler` and `ui.MetricRoutes`, and configure
    its sign-in with `SetAuth(iamauth.UIAuth(...))`.
+4. Write `llm.txt` and serve it with `serverbase.WithLLMDoc` and `SetLLMDoc` (see above).
 
 `bazel run //tools/scaffold -- new <name>` generates a server wired exactly this way. See
 [adding-a-service.md](adding-a-service.md).
