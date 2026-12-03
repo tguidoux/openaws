@@ -28,6 +28,7 @@ type page struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 	// App is the workspace context (nil on pages outside a workspace).
 	App *appContext
 }

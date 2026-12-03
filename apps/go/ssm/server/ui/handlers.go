@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
+	terraform "github.com/tguidoux/openaws/examples/ssm/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
@@ -42,6 +43,7 @@ var pages = map[string]string{
 	"keys.html":           mustRead("templates/keys.html"),
 	"credentials.html":    sharedui.CredentialsTemplate(),
 	"metrics.html":        sharedui.MetricsTemplate(),
+	"terraform.html":      sharedui.TerraformTemplate(),
 }
 
 var funcs = template.FuncMap{
@@ -142,6 +144,12 @@ func (h *handler) routes(mux *http.ServeMux) {
 			h.decorateSharedPage(mp.Page)
 			h.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "ssm", EndpointURL: h.EndpointURL, Region: h.Region, Example: terraform.MainTF,
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.decorateSharedPage(tp.Page)
+		h.render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
+	})
 }
 
 // decorateSharedPage fills the service identity and metrics flag on a page
@@ -159,6 +167,7 @@ type page struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 }
 
 // newPage returns a page with the flash messages and CLI env vars filled

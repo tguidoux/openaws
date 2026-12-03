@@ -166,7 +166,7 @@ echo "  CLI credentials create: $(grep -o 'AWS_ACCESS_KEY_ID=[A-Z0-9]*' <<<"$cli
 code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ui_port/credentials")
 echo "  UI /credentials (anonymous): $code"
 [[ "$code" == "303" ]] || fail "anonymous UI request returned $code instead of a sign-in redirect"
-for page in /credentials /metrics; do
+for page in /credentials /metrics /terraform; do
   code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $e2e_token" "http://127.0.0.1:$ui_port$page")
   echo "  UI $page: $code"
   [[ "$code" == "200" ]] || fail "shared UI page $page returned $code"

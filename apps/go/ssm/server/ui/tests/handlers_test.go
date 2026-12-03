@@ -281,3 +281,16 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/ssm/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	rec := newFixture(t, false).get("/terraform")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `ssm = &#34;http://localhost:9330&#34;`)
+	assert.Contains(t, body, `kms = &#34;http://localhost:9330&#34;`)
+	assert.Contains(t, body, `aws_ssm_parameter`)
+}

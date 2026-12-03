@@ -128,3 +128,15 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab explains that OpenTickets
+// has no hashicorp/aws resources.
+func TestTerraformPage(t *testing.T) {
+	rec := newFixture(t).get(t, "/terraform")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, "No Terraform resources")
+	assert.Contains(t, body, "no AWS counterpart")
+	assert.NotContains(t, body, `id="terraform-provider"`)
+}

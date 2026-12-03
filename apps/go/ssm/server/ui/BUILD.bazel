@@ -28,6 +28,7 @@ openaws_go_library(
     importpath = "github.com/tguidoux/openaws/apps/go/ssm/server/ui",
     visibility = ["//visibility:public"],
     deps = [
+        "//examples/ssm/terraform:go_default_library",
         "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/server/ui:go_default_library",
@@ -41,4 +42,11 @@ openaws_go_library(
         "//pkgs/v1/ssm/types:go_default_library",
         "@com_github_prometheus_client_golang//prometheus:go_default_library",
     ],
+)
+
+# Read by the service conformance check (//tools/services).
+filegroup(
+    name = "service_files",
+    srcs = glob(["*.go"]),
+    visibility = ["//apps/go/ssm/server:__pkg__"],
 )

@@ -30,7 +30,7 @@ bazel run //tools/release -- --service <name>
 |------|---------|
 | `apps/go/<name>/server/` | `<name>-server` binary: `main.go`, `config.go`, `config.yaml`, `auth_middleware.go`, `iam_authorizer.go` (OpenIAM resource mapper), `storage.go` (shared kv + credential stores: memory, SQLite, Badger, Postgres), `BUILD.bazel` (`<name>_server_image` + `service_files` filegroup) |
 | `apps/go/<name>/server/handlers/` | AWS JSON 1.1 dispatch, with a valid `UnknownOperationException` error for unknown actions, plus tests |
-| `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared credentials and metrics pages, with tests |
+| `apps/go/<name>/server/ui/` | Web UI on the shared UI base: home page, plus the shared Credentials, Metrics and Terraform tabs, with tests |
 | `pkgs/v1/<name>/` | Domain package stub (`New(store kv.Store, opts Options) *Engine`) with a test |
 | `deploy/helm/<name>/` | Thin Helm chart on `openaws-common`: `Chart.yaml`, `values.yaml`, `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt` |
 | `docs/<name>/` | `README.md`, `configuration.md`, `AGENTS.md` |
@@ -60,6 +60,9 @@ Every service has the same shape, and `bazel run //tools/services:check` fails w
   so the service enforces IAM policies when `openaws.iam.url` is set.
 - **UI sign-in**: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go`; a UI without it denies every request
   (see [server-components.md](server-components.md#ui-sign-in)).
+- **Terraform tab**: the UI serves `sharedui.TerraformRoutes`. With an `examples/<name>/terraform/main.tf`, the
+  example has an `example.go` that embeds it and the tab shows it (`Example: terraform.MainTF`); without one, the
+  tab sets `Unsupported:` to explain why.
 - **Stacks**: the service runs in both compose stacks and the umbrella chart.
 - Ports and image names match `services.yaml`.
 
@@ -110,7 +113,7 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
   keys in the web UI (`/credentials`) or seed them with `auth.initialCredentials`.
 - **Health** on `:8001/health` in non-local environments (Kubernetes probes).
 - **Prometheus metrics** on the metrics port (`/metrics`), plus an `open<name>_api_requests_total` counter.
-- **Web UI** on the UI port: home page, credentials and metrics, with the same look as ssm/sqs.
+- **Web UI** on the UI port: home page, Credentials, Metrics and Terraform tabs, with the same look as ssm/sqs.
 - **openaws console integration** (optional): `console.Setup` adds the admin API (`/openaws/admin/v1/`, manage
   credentials with the `openaws` CLI) and registers the service with the console when `openaws.token` and
   `openaws.console.url` are set. With the Helm umbrella chart, the new service shows up in the console as soon as it
@@ -161,8 +164,11 @@ The output is gofmt'd, and its `BUILD.bazel` dependency lists are sorted the way
    add `<Title>FullAccess` / `ReadOnlyAccess` managed policies in `pkgs/v1/iam/policies.go`.
 10. **Document Terraform** when the service has an AWS counterpart: fill the `## Terraform` section of
     `docs/<name>/README.md` (provider `endpoints` key, example, supported `hashicorp/aws` resources), add a
-    runnable `examples/<name>/terraform/main.tf`, and list the resources in [docs/terraform.md](terraform.md).
+    runnable `examples/<name>/terraform/main.tf` with an `example.go` that embeds it (copy another service's), show
+    it in the UI's Terraform tab (replace `Unsupported:` with `Example: terraform.MainTF` in
+    `apps/go/<name>/server/ui/server.go`), and list the resources in [docs/terraform.md](terraform.md).
     Check it with `terraform apply`, a clean `terraform plan` and `terraform destroy` on provider v5 and v6.
+    Keep the example up to date when resources change: the Terraform tab shows it as is.
 
 ## Releasing
 

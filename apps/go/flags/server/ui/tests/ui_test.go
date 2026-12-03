@@ -174,3 +174,15 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/flags/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	rec := newFixture(t).get(t, "/terraform")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `appconfig = &#34;http://localhost:9370&#34;`)
+	assert.Contains(t, body, `aws_appconfig_deployment`)
+}

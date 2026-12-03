@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus"
+	terraform "github.com/tguidoux/openaws/examples/sqs/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
@@ -49,6 +50,13 @@ func NewServer(port int, manager *queue.QueueManager, credStore credentials.Cred
 			h.decorateSharedPage(mp.Page)
 			h.renderTemplate(w, "metrics.html", mp)
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "sqs", EndpointURL: buildEndpointURL(manager.NodeAddress()), Region: manager.Region(),
+		Example: terraform.MainTF,
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.decorateSharedPage(tp.Page)
+		h.renderTemplate(w, "terraform.html", tp)
+	})
 
 	return &Server{
 		Server: sharedui.NewServer(port, mux, tlsCfg),

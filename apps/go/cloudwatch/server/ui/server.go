@@ -12,6 +12,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	terraform "github.com/tguidoux/openaws/examples/cloudwatch/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
@@ -48,6 +49,7 @@ var templates = sharedui.ParsePages(map[string]string{
 	"alarms.html":      alarmsHTML,
 	"credentials.html": sharedui.CredentialsTemplate(),
 	"metrics.html":     sharedui.MetricsTemplate(),
+	"terraform.html":   sharedui.TerraformTemplate(),
 }, nil)
 
 // Intakes describes the enabled intakes (setup page).
@@ -83,6 +85,7 @@ type page struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 	Account  string
 	Accounts []string
 }
@@ -110,6 +113,11 @@ func NewServer(opts Options) *sharedui.Server {
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			s.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "cloudwatch", EndpointURL: opts.EndpointURL, Region: opts.Region, Example: terraform.MainTF,
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		s.render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
+	})
 	return sharedui.NewServer(opts.Port, mux, nil)
 }
 

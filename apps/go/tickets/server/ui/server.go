@@ -60,6 +60,7 @@ func parseTemplates() map[string]*template.Template {
 	pages := map[string]string{
 		"credentials.html": sharedui.CredentialsTemplate(),
 		"metrics.html":     sharedui.MetricsTemplate(),
+		"terraform.html":   sharedui.TerraformTemplate(),
 	}
 	for _, n := range pageNames {
 		pages[n] = partials + read(n)
@@ -85,5 +86,12 @@ func NewServer(port int, deps Deps, log logger.LoggerInterface) *sharedui.Server
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			h.render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
 		})
+	// OpenTickets has no AWS counterpart, hence no hashicorp/aws resources.
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "tickets", EndpointURL: deps.EndpointURL, Region: deps.Region,
+		Unsupported: "OpenTickets has no AWS counterpart, so the hashicorp/aws provider has no resources for it.",
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
+	})
 	return sharedui.NewServer(port, mux, nil)
 }

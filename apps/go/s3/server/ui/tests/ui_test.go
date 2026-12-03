@@ -89,3 +89,18 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/s3/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	h, _ := newUI(t)
+	rec := get(h, "/terraform")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `s3 = &#34;http://localhost:9410&#34;`)
+	assert.Contains(t, body, `s3control = &#34;http://localhost:9410&#34;`)
+	assert.Contains(t, body, `aws_s3_bucket_versioning`)
+	assert.Contains(t, body, `S3 Control`)
+}

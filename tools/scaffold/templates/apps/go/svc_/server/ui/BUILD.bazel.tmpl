@@ -13,3 +13,10 @@ openaws_go_library(
         "@com_github_prometheus_client_golang//prometheus:go_default_library",
     ],
 )
+
+# Read by the service conformance check (//tools/services).
+filegroup(
+    name = "service_files",
+    srcs = glob(["*.go"]),
+    visibility = ["//apps/go/{{.Name}}/server:__pkg__"],
+)

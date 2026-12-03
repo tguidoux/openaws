@@ -68,6 +68,8 @@ filegroup(
         "config.yaml",
         "iam_authorizer.go",
         "main.go",
+        "//apps/go/cloudwatch/server/ui:service_files",
+        "//examples/cloudwatch/terraform:service_files",
     ],
     visibility = ["//:__pkg__"],
 )

@@ -72,6 +72,9 @@ The UI acts as the member selected at the bottom of the sidebar, so changes and 
 attributed to them. Like every openaws UI, it has no login of its own: protect it at the network
 level or through the openaws console.
 
+The **Terraform** tab explains that OpenTickets has no AWS counterpart, so the `hashicorp/aws` provider has no
+resources for it (see [docs/terraform.md](../terraform.md)).
+
 ### openaws console
 
 With `openaws.token` and `openaws.console.url` set (`OPENAWS__TOKEN`, `OPENAWS__CONSOLE__URL`; set by the

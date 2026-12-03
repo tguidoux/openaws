@@ -30,6 +30,7 @@ type view struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 	V any
 }
 
@@ -42,6 +43,8 @@ func (h *handler) render(w http.ResponseWriter, name string, p *sharedui.Page, d
 		v.CredentialsPage = d
 	case *sharedui.MetricPage:
 		v.MetricPage = d
+	case *sharedui.TerraformPage:
+		v.TerraformPage = d
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := templates[name].ExecuteTemplate(w, "layout", v); err != nil {

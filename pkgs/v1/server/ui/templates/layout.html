@@ -74,4 +74,5 @@
             <div class="oa-sidenav-list" data-fluid>
                 <a href="/credentials" class="nav-link{{if eq .Nav "credentials"}} active{{end}}" data-cmd="Credentials" data-cmd-group="{{.ServiceName}}"{{if eq .Nav "credentials"}} aria-current="page"{{end}}><span class="oa-weight" data-text="Credentials">Credentials</span></a>
                 {{if .MetricsEnabled}}<a href="/metrics" class="nav-link{{if eq .Nav "metrics"}} active{{end}}" data-cmd="Metrics" data-cmd-group="{{.ServiceName}}"{{if eq .Nav "metrics"}} aria-current="page"{{end}}><span class="oa-weight" data-text="Metrics">Metrics</span></a>{{end}}
+                <a href="/terraform" class="nav-link{{if eq .Nav "terraform"}} active{{end}}" data-cmd="Terraform" data-cmd-group="{{.ServiceName}}"{{if eq .Nav "terraform"}} aria-current="page"{{end}}><span class="oa-weight" data-text="Terraform">Terraform</span></a>
             </div>{{end}}{{end}}

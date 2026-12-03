@@ -60,6 +60,8 @@ filegroup(
         "config.yaml",
         "iam_authorizer.go",
         "main.go",
+        "//apps/go/s3/server/ui:service_files",
+        "//examples/s3/terraform:service_files",
     ],
     visibility = ["//:__pkg__"],
 )

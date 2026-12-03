@@ -1,0 +1,44 @@
+{{define "content"}}
+<h1>Terraform</h1>
+{{with .Terraform}}
+{{if .HasExample}}
+<p class="muted">Manage {{$.ServiceName}} with the official <span class="mono">hashicorp/aws</span> provider (v5 or v6): point the provider's {{range $i, $e := .Endpoints}}{{if $i}}, {{end}}<span class="mono">{{$e}}</span>{{end}} endpoint{{if gt (len .Endpoints) 1}}s{{end}} at this server, <span class="mono">{{.EndpointURL}}</span>. openaws has no Terraform provider of its own: the provider's resources work unchanged.</p>
+
+<div class="card terraform-provider-card">
+    <h2>Provider</h2>
+    <p class="hint">Credentials come from the <a href="/credentials">Credentials</a> page. The <span class="mono">skip_*</span> flags turn off the EC2 metadata, STS and region checks openaws does not serve.</p>
+    <pre class="export-block" id="terraform-provider">{{.Provider}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="terraform-provider">Copy</button>
+    {{range .Notes}}<p class="hint">{{.}}</p>{{end}}
+</div>
+
+<div class="card terraform-example-card">
+    <h2>Example</h2>
+    <p class="hint">From <a href="{{.ExampleURL}}" target="_blank" rel="noopener">examples/{{.Service}}/terraform/main.tf</a>, a runnable example tested with provider v5 and v6.</p>
+    <pre class="code-block" id="terraform-example">{{.Example}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="terraform-example">Copy</button>
+</div>
+
+<div class="card terraform-run-card">
+    <h2>Apply</h2>
+    <pre class="export-block" id="terraform-run">{{.Run}}</pre>
+    <button type="button" class="btn btn-secondary btn-copy" data-copy="terraform-run">Copy</button>
+</div>
+
+<div class="card terraform-resources-card">
+    <h2>Resources in the example</h2>
+    <ul class="terraform-resources">
+        {{range .Resources}}<li><span class="mono">{{.Type}}</span>{{if .DataSource}} <span class="badge badge-standard">data source</span>{{end}}</li>
+        {{end}}
+    </ul>
+    <p class="hint">See the <a href="{{.DocsURL}}" target="_blank" rel="noopener">Terraform documentation</a> for every supported resource and its limits.</p>
+</div>
+{{else}}
+<div class="card terraform-unsupported-card" role="note">
+    <h2>No Terraform resources</h2>
+    <p>{{if .Unsupported}}{{.Unsupported}}{{else}}{{$.ServiceName}} has no <span class="mono">hashicorp/aws</span> resources yet.{{end}}</p>
+    <p class="hint">Use the API at <span class="mono">{{.EndpointURL}}</span> with access keys from the <a href="/credentials">Credentials</a> page. See the <a href="{{.DocsURL}}" target="_blank" rel="noopener">documentation</a>.</p>
+</div>
+{{end}}
+{{end}}
+{{end}}

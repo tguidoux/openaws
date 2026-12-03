@@ -76,6 +76,9 @@ Every service follows the same pattern (see "The service pattern" in `AGENTS.md`
 - OpenIAM: `apps/go/<svc>/server/iam_authorizer.go` (an `iamauth.Mapper`: request → `<svc>:<Action>` + resource
   ARNs/policy/tags) and `iamauth.Setup` in `main.go`, applied to the SigV4 middleware (`openaws.iam.url` enables it).
 - UI sign-in: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go` (fail closed without it).
+- UI tabs: shared Credentials, Metrics and Terraform pages. The Terraform tab (`sharedui.TerraformRoutes`) shows
+  `examples/<svc>/terraform/main.tf`, embedded by `examples/<svc>/terraform/example.go` (`Example: terraform.MainTF`),
+  or `Unsupported:` when the service has no `hashicorp/aws` resources. Update the example when resources change.
 - The service runs in `apps/docker_compose/openaws` and `examples/openaws/docker-compose.yml`.
 When the pattern changes, update every service, the scaffold templates, `tools/services/check.go` and these
 instructions in the same change.

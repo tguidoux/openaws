@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **all services**: a **Terraform** tab in every service web UI, next to Credentials and Metrics: the
+  `hashicorp/aws` provider block with the endpoint filled in from the server's URL, credential variables and the
+  `skip_*` flags, plus the service's runnable `examples/<svc>/terraform/main.tf` (embedded, so the tab cannot drift)
+  with copy buttons. OpenTickets explains it has no `hashicorp/aws` resources. The tab and the example are part of
+  the service pattern: the scaffold generates the tab and `tools/services:check` enforces it.
 - **docs**: a **Terraform** section in every service README (provider setup, example resources, supported
   resources, caveats) and a runnable `examples/<svc>/terraform/main.tf` per service, tested with provider v5 and v6.
 - **sqs**: the `RedriveAllowPolicy` queue attribute (`aws_sqs_queue_redrive_allow_policy`).

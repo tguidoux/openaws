@@ -31,6 +31,10 @@ provider "aws" {
 }
 ```
 
+Every service's web UI has a **Terraform** tab with this provider block for that service, its endpoint filled in
+from the server's URL, and the service's example below (embedded from `examples/<svc>/terraform/main.tf`, so it is
+always the tested example).
+
 ## Supported resources
 
 Each service README has a **Terraform** section, and each `examples/<svc>/terraform/main.tf` is a runnable

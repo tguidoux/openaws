@@ -1,0 +1,19 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["example.go"],
+    embedsrcs = ["main.tf"],
+    importpath = "github.com/tguidoux/openaws/examples/sqs/terraform",
+    visibility = ["//visibility:public"],
+)
+
+# Read by the service conformance check (//tools/services).
+filegroup(
+    name = "service_files",
+    srcs = [
+        "example.go",
+        "main.tf",
+    ],
+    visibility = ["//apps/go/sqs/server:__pkg__"],
+)
