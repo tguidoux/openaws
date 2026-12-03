@@ -81,7 +81,7 @@ func UIAuthenticator(resolver middleware.KeyResolver, account string, services .
 		if id == nil {
 			return ui.Principal{}, ui.ErrInvalidLogin
 		}
-		p := ui.Principal{Name: id.ARN, Root: id.Type == iampolicy.TypeRoot}
+		p := ui.Principal{Name: id.ARN, Root: id.Type == iampolicy.TypeRoot, Identity: id}
 		if p.Root {
 			return p, nil
 		}
@@ -92,6 +92,32 @@ func UIAuthenticator(resolver middleware.KeyResolver, account string, services .
 		}
 		return p, nil
 	}
+}
+
+// AuthorizeUI authorizes one action (without the service prefix) on
+// resources for the principal signed in to a UI request, for pages that act
+// on behalf of the user (approving a deployment). The identity is resolved
+// again in the service's credential scope (region, signingService), so
+// policy changes and deleted keys made since the sign-in apply (after the
+// client cache delay). Requests without an OpenIAM identity (enforcement
+// off, auth disabled, openaws console token, local keys) and root
+// principals are allowed, as before.
+func (e *Enforcement) AuthorizeUI(r *http.Request, region, signingService, action string, resources []Resource) error {
+	if !e.Enabled() {
+		return nil
+	}
+	p, ok := ui.PrincipalFromContext(r.Context())
+	if !ok || p.Identity == nil || p.Root {
+		return nil
+	}
+	id, err := e.ResolveIdentity(r.Context(), p.Identity.AccessKeyID, "", region, signingService)
+	if err != nil {
+		return err
+	}
+	if id == nil {
+		return &middleware.AuthError{Code: "AccessDenied", Message: "the signed-in access key is no longer valid"}
+	}
+	return e.CheckIdentity(r, id, action, resources, nil)
 }
 
 // checkFullAccess requires an Allow of "<svc>:*" on "*" and no Deny

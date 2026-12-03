@@ -69,6 +69,16 @@ func resourceMapper(engine *codedeploy.Engine) iamauth.Mapper {
 			}
 			t.Resources = append(t.Resources, res)
 		}
+		// Auto-approving a deployment is approving it: the caller also needs
+		// codedeploy:ContinueDeployment on the group, so a role that can only
+		// create deployments still needs a human approver.
+		if action == "CreateDeployment" && (m.AutoApprove || handlers.AutoApproveRequested(r)) {
+			approve := iamauth.Resource{ARN: "*", Action: "ContinueDeployment"}
+			if len(t.Resources) > 0 {
+				approve.ARN, approve.Tags = t.Resources[0].ARN, t.Resources[0].Tags
+			}
+			t.Resources = append(t.Resources, approve)
+		}
 		return t, nil
 	}
 }

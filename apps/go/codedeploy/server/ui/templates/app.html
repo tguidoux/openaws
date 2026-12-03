@@ -6,12 +6,15 @@
     <button type="submit" class="btn btn-danger">Delete application</button>
 </form>
 
+{{template "approvals" .V.Approvals}}
+
 <h2>Deployment groups</h2>
 {{if .V.Groups}}
 {{range .V.Groups}}
 <div class="card">
     <h3><a href="/apps/{{pathEscape $.V.App.ApplicationName}}/groups/{{pathEscape .Group.DeploymentGroupName}}">{{.Group.DeploymentGroupName}}</a></h3>
-    <p class="muted">Config: <code>{{.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.Group.DeploymentGroupId}}</code></p>
+    <p class="muted">Config: <code>{{.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.Group.DeploymentGroupId}}</code> —
+        {{with readyOption .Group}}{{if eq .ActionOnTimeout "STOP_DEPLOYMENT"}}requires approval ({{if .WaitTimeInMinutes}}{{.WaitTimeInMinutes}} min{{else}}no time limit{{end}}){{else}}auto-approve{{end}}{{else}}no approval gate{{end}}</p>
     {{if .Deployments}}
     <table class="table">
         <thead><tr><th>Deployment</th><th>Status</th><th>Created</th><th>Completed</th></tr></thead>
@@ -19,7 +22,7 @@
         {{range .Deployments}}
         <tr>
             <td data-label="Deployment" class="mono"><a href="/apps/{{pathEscape $.V.App.ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a></td>
-            <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
+            <td data-label="Status">{{template "deploymentStatus" (decision . $.V.Return)}}</td>
             <td data-label="Created">{{fmtTime .CreateTime}}</td>
             <td data-label="Completed">{{fmtTime .CompleteTime}}</td>
         </tr>
@@ -52,6 +55,7 @@
                 </select>
             </div>
         </div>
+        {{template "approvalFields" nilReady}}
         <button type="submit" class="btn btn-primary">Create deployment group</button>
     </form>
 </div>

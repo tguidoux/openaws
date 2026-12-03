@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/tguidoux/openaws/apps/go/codedeploy/server/handlers"
@@ -28,7 +29,15 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam
 		ExpectedRegion:    region,
 		WriteError:        writeAuthError,
 		StrictSigV4Checks: true,
-		Log:               log,
+		// The caller is recorded on deployments (createdBy, approvedBy).
+		WithCredential: func(ctx context.Context, cred *credentials.Credential) context.Context {
+			name := cred.AccessKeyID
+			if cred.Label != "" {
+				name += " (" + cred.Label + ")"
+			}
+			return handlers.WithCaller(ctx, name)
+		},
+		Log: log,
 	}
 	iam.Apply(&opts)
 	return middleware.Auth(opts)

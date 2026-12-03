@@ -1,10 +1,12 @@
 {{define "content"}}
-<div class="oa-page-head"><h1>Applications</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create application</a></div>
+<div class="oa-page-head"><h1>Applications{{with .V.Approvals.Deployments}} <a href="#waiting-for-approval" class="badge badge-warning" title="Deployments waiting for approval">{{len .}} waiting for approval</a>{{end}}</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create application</a></div>
 <p class="muted">Deployment orchestration, compatible with AWS CodeDeploy. API endpoint: <code>{{.V.Endpoint}}</code></p>
+
+{{template "approvals" .V.Approvals}}
 
 {{if .V.Apps}}
 <table class="table">
-    <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Deployment groups</th></tr></thead>
+    <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Deployment groups</th><th>Waiting for approval</th></tr></thead>
     <tbody>
     {{range .V.Apps}}
     <tr>
@@ -12,6 +14,7 @@
         <td data-label="ID" class="mono">{{.App.ApplicationId}}</td>
         <td data-label="Description">{{.App.Description}}</td>
         <td data-label="Deployment groups" class="num">{{.Groups}}</td>
+        <td data-label="Waiting for approval" class="num">{{if .Waiting}}<span class="badge badge-warning">{{.Waiting}}</span>{{else}}<span class="muted">0</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

@@ -59,7 +59,7 @@ external driver (a CI job, a script) and gate deployments behind an approval:
 |---------------|--------|
 | Tag `openaws:lifecycle=external` | Events are not simulated: each one stays `InProgress` until `PutLifecycleEventHookExecutionStatus` reports it (`lifecycleEventHookExecutionId` = `<targetId>/<lifecycleEventName>`). |
 | Tag `openaws:hook-timeout-seconds=<n>` | An external event running longer than `n` seconds (default 3600) fails the deployment. |
-| `blueGreenDeploymentConfiguration.deploymentReadyOption = {actionOnTimeout: STOP_DEPLOYMENT, waitTimeInMinutes: n}` | New deployments wait in `Ready` until `ContinueDeployment` (UI: **Approve**); `StopDeployment` (UI: **Reject**) stops them; they stop after `n` minutes (0: no limit). |
+| `blueGreenDeploymentConfiguration.deploymentReadyOption = {actionOnTimeout: STOP_DEPLOYMENT, waitTimeInMinutes: n}` | New deployments wait in `Ready` until `ContinueDeployment` (UI: **Approve**, also on the home page's *Waiting for approval* list); `StopDeployment` (UI: **Reject**) stops them; they stop after `n` minutes (0: no limit). `CreateDeployment` with `autoApprove: true` skips the wait for callers allowed `codedeploy:ContinueDeployment` (else `AccessDenied`). The console's group forms set it (*Require approval* / *Auto-approve*). Deployments record `approvalMode` and `approvedBy` (see [Approval and auto-approve](api-reference.md#approval-and-auto-approve)). |
 | `autoRollbackConfiguration = {enabled: true, events: [DEPLOYMENT_FAILURE]}` | A failed deployment starts a rollback deployment of the last successful revision (`rollbackInfo` links both; rollbacks skip the approval gate and never roll back themselves). |
 
 A driver loop: `CreateDeployment` → poll `GetDeployment` until `InProgress` (approved) →

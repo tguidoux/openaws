@@ -176,7 +176,7 @@ func main() {
 	if cfg.UI.Enabled {
 		endpoint := fmt.Sprintf("http://%s", cfg.Codedeploy.NodeAddress)
 		servers["UI"] = ui.NewServer(cfg.UI.Port, engine, credStore, endpoint, cfg.Codedeploy.Region,
-			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, log).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "codedeploy", Title: "OpenCodeDeploy", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
+			cfg.Codedeploy.AccountID, cfg.Metrics.Enabled, iam, log).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "codedeploy", Title: "OpenCodeDeploy", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}
 	if cfg.Metrics.Enabled {
 		servers["metrics"] = metrics.NewServer(cfg.Metrics.Port, nil)
@@ -242,7 +242,7 @@ func handleAPIRequest(w http.ResponseWriter, r *http.Request, handler *handlers.
 		return
 	}
 
-	resp, apiErr := handler.Handle(r.Context(), action, body)
+	resp, apiErr := handler.Handle(handlers.WithAutoApprove(r.Context(), r), action, body)
 	if apiErr != nil {
 		handlers.WriteError(w, apiErr.Status, apiErr.Code, apiErr.Message)
 		return
