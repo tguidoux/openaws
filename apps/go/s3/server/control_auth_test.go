@@ -39,7 +39,7 @@ func TestControlTaggingSigV4(t *testing.T) {
 	_, err = creds.Import("test", "AKIAOPENS3TEST", "opens3-test-secret", "us-east-1", "123456789012")
 	require.NoError(t, err)
 	api := handlers.NewHandler(engine, log, handlers.Options{BaseDomains: []string{"localhost"}})
-	srv := httptest.NewServer(newAuthMiddleware(creds, "us-east-1", nil, log)(api))
+	srv := httptest.NewServer(newAuthMiddleware(creds, "us-east-1", nil, nil, log)(api))
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
 	require.NoError(t, err)

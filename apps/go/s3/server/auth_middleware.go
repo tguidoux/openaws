@@ -47,7 +47,12 @@ func authErrorStatus(code string) int {
 // verified with the same credentials and "s3" scope (the SDKs sign their
 // escaped path once, like S3: the s3control endpoint rules disable double
 // encoding) and they get S3 Control error documents.
-func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, log logger.LoggerInterface) middleware.Middleware {
+//
+// anonymous, when non-nil, serves unsigned S3 requests (no Authorization
+// header, presigned parameters or security token) as the anonymous
+// principal (see anonymousAuthorizer); without it they are rejected. Signed
+// requests and S3 Control requests are not affected.
+func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam *iamauth.Enforcement, anonymous func(*http.Request) (*http.Request, error), log logger.LoggerInterface) middleware.Middleware {
 	opts := middleware.AuthOptions{
 		CredStore:          credStore,
 		Service:            "s3",
@@ -59,6 +64,7 @@ func newAuthMiddleware(credStore credentials.CredentialStore, region string, iam
 	}
 	iam.Apply(&opts)
 	controlOpts := opts
+	opts.Anonymous = anonymous
 	controlOpts.AllowPresignedURLs = false
 	controlOpts.WriteError = writeControlAuthError
 	auth, controlAuth := middleware.Auth(opts), middleware.Auth(controlOpts)

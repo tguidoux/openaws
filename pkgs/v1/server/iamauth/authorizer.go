@@ -131,6 +131,69 @@ func (a *Authorizer) Check(r *http.Request, id *iampolicy.Identity, action strin
 	return nil
 }
 
+// AnonymousPrincipal is the principal name of unsigned requests in
+// AccessDenied messages.
+const AnonymousPrincipal = "anonymous"
+
+// CheckAnonymous evaluates one action (without the service prefix) on
+// resources for an unsigned request, like AWS evaluates anonymous callers:
+// only resource-based policy statements whose Principal is "*" (or
+// {"AWS": "*"}) can allow it, identity-based policies never apply, an
+// explicit Deny wins and a resource without a policy denies. A resource
+// with its own Action is evaluated for that action instead.
+func (a *Authorizer) CheckAnonymous(r *http.Request, action string, resources []Resource, extra iampolicy.Context) error {
+	base := iampolicy.Context{}
+	if r != nil {
+		base = RequestContext(r, a.now())
+	} else {
+		base.Set("aws:CurrentTime", a.now().UTC().Format(time.RFC3339))
+	}
+	base.Set("aws:PrincipalType", "Anonymous")
+	base.Set("aws:ResourceAccount", a.Account)
+	for k, v := range extra {
+		base[k] = v
+	}
+	if len(resources) == 0 {
+		resources = []Resource{{ARN: "*"}}
+	}
+	for _, res := range resources {
+		resAction := action
+		if res.Action != "" {
+			resAction = res.Action
+		}
+		resAction = a.Service + ":" + resAction
+		deny := &middleware.AuthError{Code: "AccessDenied", Message: iampolicy.DenyMessage(AnonymousPrincipal, resAction, res.ARN, iampolicy.DecisionImplicitDeny)}
+		if res.Policy == "" {
+			return deny
+		}
+		// An invalid stored resource policy grants nothing.
+		doc, err := iampolicy.Parse(res.Policy, iampolicy.ResourcePolicy)
+		if err != nil {
+			return deny
+		}
+		ctx := base
+		if len(res.Tags) > 0 {
+			ctx = iampolicy.Context{}
+			for k, v := range base {
+				ctx[k] = v
+			}
+			iampolicy.ResourceContext(ctx, res.Tags)
+		}
+		account := iampolicy.AccountOfARN(res.ARN)
+		if account == "" {
+			account = a.Account
+		}
+		// The anonymous caller has no ARN or account: only "*" principals match.
+		result := iampolicy.Evaluate(iampolicy.Request{
+			Action: resAction, Resource: res.ARN, ResourceAccount: account, Context: ctx,
+		}, iampolicy.Policies{Resource: doc})
+		if !result.Allowed() {
+			return &middleware.AuthError{Code: "AccessDenied", Message: result.DenyMessage(AnonymousPrincipal, resAction, res.ARN)}
+		}
+	}
+	return nil
+}
+
 func (a *Authorizer) now() time.Time {
 	if a.Now != nil {
 		return a.Now()

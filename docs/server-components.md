@@ -43,6 +43,7 @@ middleware.Auth(middleware.AuthOptions{
 | `StreamingBody` | no | no | no | yes (object bodies are never buffered) |
 | `AllowPresignedURLs` | no | no | no | yes |
 | `ExemptPrefixes` | `/agent/`, `/v1/data-channel/` | none | `/openflags/v1/sdk/`, `/api/features/` (SDK keys) | none (`OPTIONS` preflights bypass auth in `auth_middleware.go`) |
+| `Anonymous` | no | no | no | yes with `s3.anonymousAccess` (public bucket policies) |
 | `WithCredential` | stores `types.Caller` (`LastModifiedUser`, session owner) | none | records the access key as the audit actor | none |
 
 `StreamingBody` leaves the request body unread: the payload hash comes from the required
@@ -52,6 +53,13 @@ accepted, and the signing details are stored in the context (`middleware.SigV4Fr
 can decode the body with `middleware.NewChunkedReader`, which verifies every chunk and trailer signature.
 `Authorize` then receives a nil body. `AllowPresignedURLs` accepts query-string SigV4 (`X-Amz-Signature`,
 `X-Amz-Expires` up to 7 days), as produced by the SDK presigners.
+
+`Anonymous` serves requests that carry no credentials at all (`middleware.IsUnsigned`: no `Authorization`
+header, no security token, no presigned or legacy query credentials) instead of rejecting them with
+`MissingAuthenticationToken`. The hook authorizes the request and returns it (its context may be decorated) or
+an error written like an `Authorize` denial. S3 evaluates it with `iamauth.Authorizer.CheckAnonymous`, which
+only honours resource-based policy statements granting `"Principal": "*"`. Requests with credentials, valid or
+not, never reach the hook.
 
 `EscapedPathSigning` builds the canonical URI from the escaped request path, URI-encoded once more, which is
 how AWS SDKs sign REST services other than S3. Enable it for any restJson1/restXml service whose paths can

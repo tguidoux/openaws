@@ -116,7 +116,12 @@ func main() {
 			Token: cfg.OpenAWS.Token, Config: cfg.OpenAWS.IAM, Service: "s3", Account: cfg.S3.AccountID,
 			Map: resourceMapper(engine, cfg.S3.BaseDomains),
 		})
-		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.S3.Region, iam, log))
+		var anonymous func(*http.Request) (*http.Request, error)
+		if cfg.S3.AnonymousAccessEnabled() {
+			anonymous = anonymousAuthorizer(engine, cfg.S3.Region, cfg.S3.AccountID, cfg.S3.BaseDomains)
+			log.Info("anonymous access enabled: unsigned requests are authorized by public bucket policies")
+		}
+		middlewares = append(middlewares, newAuthMiddleware(credStore, cfg.S3.Region, iam, anonymous, log))
 		if iam.Enabled() {
 			log.Infof("OpenIAM authentication and authorization enabled (%s)", cfg.OpenAWS.IAM.URL)
 		} else {

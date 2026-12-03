@@ -40,6 +40,14 @@ an `Authorization` header or an `X-Amz-Signature` query parameter is routed to t
 - Presigned URLs (query-string SigV4, `X-Amz-Expires` up to 7 days = 604800 s) are accepted for S3 operations,
   not for S3 Control.
 - CORS preflight (`OPTIONS`) requests are not authenticated, like AWS.
+- Anonymous access (`s3.anonymousAccess`, default true, env `S3__ANONYMOUSACCESS`): a request with no credentials
+  at all (no `Authorization`, no presign parameters, no `X-Amz-Security-Token`) is evaluated as the anonymous
+  principal, like AWS public buckets. Only bucket policy statements with `"Principal": "*"` (or `{"AWS": "*"}`)
+  allow it; an explicit Deny wins; identity policies never apply; bucket administration (CreateBucket,
+  DeleteBucket, ListBuckets, GetBucketLocation, bucket policy, ACLs, versioning, tagging, CORS, S3 Control) is
+  always denied. No public policy: `403 AccessDenied`. GetObject/HeadObject of a missing key: `403 AccessDenied`
+  unless `s3:ListBucket` is also granted to `*` (then `404 NoSuchKey`). Example public-read policy:
+  `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::my-site/*"}]}`
 - Auth errors: XML, `403` (`AccessDenied`, `SignatureDoesNotMatch`, `InvalidAccessKeyId`/`InvalidClientTokenId`)
   or `400` (`InvalidRequest`, `InvalidArgument`, `AuthorizationQueryParametersError`, `IncompleteSignature`,
   `XAmzContentSHA256Mismatch`).

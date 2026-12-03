@@ -85,6 +85,18 @@ type S3Config struct {
 	GCIntervalSeconds int `yaml:"gcIntervalSeconds"`
 	// InitialBuckets are created at startup when missing.
 	InitialBuckets []InitialBucket `yaml:"initialBuckets"`
+	// AnonymousAccess serves unsigned requests (no credentials at all) as
+	// the anonymous principal, authorized only by bucket policy statements
+	// that grant Principal "*", like AWS (default true). Without such a
+	// policy unsigned requests are still denied with 403 AccessDenied. Env
+	// override: S3__ANONYMOUSACCESS=false.
+	AnonymousAccess *bool `yaml:"anonymousAccess"`
+}
+
+// AnonymousAccessEnabled returns true unless anonymousAccess is explicitly
+// set to false.
+func (c S3Config) AnonymousAccessEnabled() bool {
+	return c.AnonymousAccess == nil || *c.AnonymousAccess
 }
 
 // DataStorageConfig selects the object body backend.

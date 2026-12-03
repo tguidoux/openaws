@@ -44,6 +44,7 @@ s3:
   initialBuckets:           # created at startup when missing
     - name: "local-bucket"
       versioning: ""        # "" | Enabled | Suspended
+  anonymousAccess: true     # unsigned requests authorized by public bucket policies (S3__ANONYMOUSACCESS)
 ```
 
 **Storage layout.** Bucket, object, version and multipart metadata live in the shared kv store
@@ -129,3 +130,20 @@ When enabled (the default), every API request must carry a valid AWS Signature V
 service. Create credentials in the web UI (`/credentials`) or seed them with `initialCredentials`.
 Verification uses the shared middleware in `pkgs/v1/server/middleware` (see
 [docs/server-components.md](../server-components.md)).
+
+**Anonymous access (`s3.anonymousAccess`, default `true`).** Like AWS public buckets, a request without any
+credentials (no `Authorization` header, no presigned-URL parameters, no `X-Amz-Security-Token`) is evaluated as
+the anonymous principal instead of being rejected. Only bucket policy statements with `"Principal": "*"` (or
+`{"AWS": "*"}`) can allow it; an explicit `Deny` wins, identity-based policies never apply, and bucket
+administration (`CreateBucket`, `DeleteBucket`, `ListBuckets`, bucket policy, ACLs, versioning, tagging, CORS
+and the S3 Control tagging operations) is always denied. Without such a policy unsigned requests get
+`403 AccessDenied`, so enabling it changes nothing for private buckets. Signed requests are verified exactly as
+before. `GetObject`/`HeadObject` of a missing key returns `403 AccessDenied` unless the policy also grants
+`s3:ListBucket` to `*`, in which case it returns `404 NoSuchKey` (AWS behaviour, used by reverse proxies for
+SPA fallbacks). Set `anonymousAccess: false` (env `S3__ANONYMOUSACCESS=false`) to reject every unsigned request
+with `MissingAuthenticationToken`. The web UI is a separate server and always requires a sign-in.
+
+```json
+{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": "*",
+  "Action": "s3:GetObject", "Resource": "arn:aws:s3:::my-site/*"}]}
+```
