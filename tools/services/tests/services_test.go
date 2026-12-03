@@ -87,6 +87,7 @@ func TestCheck_ReportsMissingSharedPattern(t *testing.T) {
 		"deploy/helm/sqs/Chart.yaml", "deploy/helm/sqs/values.yaml", "deploy/helm/sqs/templates/all.yaml",
 		"deploy/helm/openaws/Chart.yaml", "docs/sqs/README.md", "docs/sqs/configuration.md",
 		"apps/docker_compose/openaws/BUILD.bazel",
+		"apps/go/sqs/server/ui/server.go",
 	} {
 		copyFile(rel)
 	}
@@ -108,9 +109,32 @@ func TestCheck_ReportsMissingSharedPattern(t *testing.T) {
 		"server config.yaml has no rateLimit section",
 		"apps/docker_compose/openaws/docker-compose.yml must run the sqs service",
 		"missing apps/go/sqs/server/iam_authorizer.go",
+		"missing examples/sqs/terraform/main.tf",
 	} {
 		assert.Contains(t, problems, want)
 	}
+}
+
+// TestCheck_ReportsMissingTerraformTab removes the Terraform tab from a copy
+// of a service UI.
+func TestCheck_ReportsMissingTerraformTab(t *testing.T) {
+	src := repoRoot(t)
+	root := t.TempDir()
+	for _, rel := range []string{services.RegistryFile, "apps/go/sqs/server/ui/server.go", "examples/sqs/terraform/main.tf"} {
+		data, err := os.ReadFile(filepath.Join(src, rel))
+		require.NoError(t, err)
+		if rel == "apps/go/sqs/server/ui/server.go" {
+			data = []byte(strings.ReplaceAll(string(data), "sharedui.TerraformRoutes(", "sharedui.NoTerraform("))
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, rel), data, 0o644))
+	}
+	full, err := services.Load(filepath.Join(root, services.RegistryFile))
+	require.NoError(t, err)
+	sqs, err := full.Get("sqs")
+	require.NoError(t, err)
+	problems := strings.Join(services.Check(root, &services.Registry{Services: []services.Service{sqs}}, services.RegistryFile), "\n")
+	assert.Contains(t, problems, "apps/go/sqs/server/ui must serve the Terraform tab (sharedui.TerraformRoutes)")
 }
 
 func repoRoot(t *testing.T) string {

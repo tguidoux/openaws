@@ -33,7 +33,7 @@ apps/go/{{.Name}}/
     ├── startup_*.go        # (optional) resources seeded from config at startup
     ├── handlers/           # AWS JSON 1.1 action dispatch
     │   └── tests/          # Handler tests
-    └── ui/                 # Web UI pages on the shared UI base (credentials + metrics included)
+    └── ui/                 # Web UI pages on the shared UI base (credentials, metrics + Terraform tabs included)
 pkgs/v1/{{.Name}}/
 ├── engine.go               # Domain engine on the shared kv.Store (placeholder — implement here)
 └── tests/
@@ -61,3 +61,12 @@ examples/{{.Name}}/         # Compose, Kubernetes and quick-start examples
 4. Add a test in `handlers/tests` for each action (happy path, error cases, edge conditions).
 5. Document the action in `docs/{{.Name}}/api-reference.md` and extend `examples/{{.Name}}/commands/quick-start.sh`.
 6. Add the change to `CHANGELOG.md`.
+
+## Terraform
+
+The web UI's **Terraform** tab (`sharedui.TerraformRoutes` in `apps/go/{{.Name}}/server/ui/server.go`) shows the
+`hashicorp/aws` provider setup for this server. Once the provider's resources work, add the runnable
+`examples/{{.Name}}/terraform/main.tf` and its `example.go` (copy another service's), pass `Example: terraform.MainTF`
+instead of `Unsupported`, and fill the `## Terraform` section of [README.md](README.md) and
+[docs/terraform.md](../terraform.md). **Update the Terraform example (and so the tab) whenever resources change**;
+`bazel run //tools/services:check` enforces the tab and the example.

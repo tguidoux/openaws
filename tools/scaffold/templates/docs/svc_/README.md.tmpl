@@ -28,8 +28,10 @@ The scaffold implements a single example action flow: every request is dispatche
 
 When {{.Title}} implements the {{.AWS}} actions the Terraform `hashicorp/aws` provider calls, point the provider's
 endpoint for this service at `http://localhost:{{.Ports.API}}`, add a runnable example in
-`examples/{{.Name}}/terraform/main.tf`, and list the supported resources here and in
-[docs/terraform.md](../terraform.md).
+`examples/{{.Name}}/terraform/main.tf` (with the `example.go` that embeds it), show it in the web UI's
+**Terraform** tab (`Example: terraform.MainTF` in `apps/go/{{.Name}}/server/ui/server.go`), and list the supported
+resources here and in [docs/terraform.md](../terraform.md). Until then the Terraform tab says the service has no
+resources.
 
 ## Deploy
 

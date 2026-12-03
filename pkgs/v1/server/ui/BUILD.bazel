@@ -9,6 +9,7 @@ openaws_go_library(
         "notfound.go",
         "server.go",
         "shell.go",
+        "terraform.go",
         "ui.go",
     ],
     embedsrcs = [
@@ -21,6 +22,7 @@ openaws_go_library(
         "templates/layout.html",
         "templates/metrics.html",
         "templates/login.html",
+        "templates/terraform.html",
     ],
     importpath = "github.com/tguidoux/openaws/pkgs/v1/server/ui",
     visibility = ["//visibility:public"],

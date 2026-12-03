@@ -74,6 +74,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 - Each service UI requires a sign-in: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go` (a UI without
   it denies every request; `tools/services:check` enforces it). See
   [docs/server-components.md](docs/server-components.md#ui-sign-in).
+- Each service UI has a **Terraform** tab (`sharedui.TerraformRoutes`): the `hashicorp/aws` provider block pointed
+  at the server's URL and the service's `examples/<svc>/terraform/main.tf`, embedded so the tab cannot drift. Update
+  the example (and so the tab) whenever the service's Terraform resources change; `tools/services:check` enforces it.
 - UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
   `uiPath('/api/...')` from the shared `app.js`.
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
@@ -92,7 +95,8 @@ pattern — and use the newest services (`tickets`, `flags`) as the reference fo
 | Middleware | `RequestLogger` → SigV4 `Auth` (+ OpenIAM via `iamauth.Setup`/`Apply`) → rate limiter (`pkgs/v1/server/middleware`), then `console.Setup` |
 | Helm | `deploy/helm/<svc>`: `Chart.yaml`, `values.yaml` (`config:` mirrors `config.yaml`), `values.prod.yaml` (sqlite + persistence), `templates/all.yaml`, `templates/NOTES.txt`; dependency of the umbrella chart; listed in `deploy/helm/test.sh` |
 | Docs | `docs/<svc>/`: `README.md` (with a `## Terraform` section), `configuration.md`, `AGENTS.md` (+ `api-reference.md` once actions exist) |
-| Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` (+ `terraform/main.tf` when Terraform resources exist) |
+| Examples | `examples/<svc>/`: `README.md`, `docker-compose/docker-compose.yml`, `kubernetes/k8s.yaml`, `commands/quick-start.sh` (+ `terraform/main.tf` and its `terraform/example.go` embed when Terraform resources exist) |
+| UI tabs | `apps/go/<svc>/server/ui`: the shared Credentials, Metrics and **Terraform** tabs (`sharedui.TerraformRoutes` with `Example: terraform.MainTF` from `examples/<svc>/terraform`, or `Unsupported:` when the service has no `hashicorp/aws` resources) |
 | Stacks | runs in `apps/docker_compose/openaws` (image in `BUILD.bazel` + service in `docker-compose.yml`) and `examples/openaws/docker-compose.yml`, registered with the console |
 | Registry | `services.yaml`, root `BUILD.bazel` `service_files`, README services table, `CHANGELOG.md` |
 

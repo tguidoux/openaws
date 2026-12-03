@@ -18,7 +18,7 @@ func TestPagesRender(t *testing.T) {
 	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
 	srv := ui.NewServer(0, credentials.NewMemoryCredentialStore(), "http://localhost:{{.Ports.API}}", "us-east-1", "123456789012", true, log)
 	srv.SetAuth(sharedui.Auth{Open: true}) // sign-in is covered in pkgs/v1/server/ui
-	for path, want := range map[string]string{"/": "{{.Title}}", "/credentials": "Credentials", "/metrics": "Metrics"} {
+	for path, want := range map[string]string{"/": "{{.Title}}", "/credentials": "Credentials", "/metrics": "Metrics", "/terraform": "Terraform"} {
 		rec := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		assert.Equal(t, http.StatusOK, rec.Code, path)

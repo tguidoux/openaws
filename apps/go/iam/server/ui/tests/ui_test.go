@@ -114,3 +114,21 @@ func TestIdentityProvidersFromUI(t *testing.T) {
 	_, err = engine.GetOpenIDConnectProvider(arn)
 	require.Error(t, err)
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/iam/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	creds := credentials.NewMemoryCredentialStore()
+	engine := iam.New(memory.New(), iam.Options{Region: "us-east-1", AccountID: "123456789012", RootCredentials: creds})
+	srv := openUI(ui.NewServer(0, engine, creds, "http://localhost:9380", "us-east-1", "123456789012", false,
+		logger.New("test", logger.UncontextualLoggerType, slog.LevelError)))
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/terraform", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `iam = &#34;http://localhost:9380&#34;`)
+	assert.Contains(t, body, `sts = &#34;http://localhost:9380&#34;`)
+	assert.Contains(t, body, `aws_iam_role`)
+}

@@ -101,3 +101,16 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/codedeploy/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newUIServer(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/terraform", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `codedeploy = &#34;http://localhost:9390&#34;`)
+	assert.Contains(t, body, `aws_codedeploy_deployment_group`)
+}

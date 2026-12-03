@@ -17,6 +17,7 @@ openaws_go_library(
     importpath = "github.com/tguidoux/openaws/apps/go/cloudwatch/server/ui",
     visibility = ["//visibility:public"],
     deps = [
+        "//examples/cloudwatch/terraform:go_default_library",
         "//pkgs/v1/cloudwatch:go_default_library",
         "//pkgs/v1/cloudwatch/model:go_default_library",
         "//pkgs/v1/cloudwatch/promql:go_default_library",
@@ -26,4 +27,11 @@ openaws_go_library(
         "//pkgs/v1/server/ui:go_default_library",
         "@com_github_prometheus_client_golang//prometheus:go_default_library",
     ],
+)
+
+# Read by the service conformance check (//tools/services).
+filegroup(
+    name = "service_files",
+    srcs = glob(["*.go"]),
+    visibility = ["//apps/go/cloudwatch/server:__pkg__"],
 )

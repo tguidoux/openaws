@@ -1,8 +1,9 @@
 // Package ui provides the shared Web UI foundation used by every openaws
 // server: the HTML layout (with service-provided title and nav), the unified
 // stylesheet and JavaScript, security-header and CSRF middleware, a shared
-// credentials page backed by pkgs/v1/common/credentials, and a generic
-// Prometheus metrics page. Services register their own pages and routes on
+// credentials page backed by pkgs/v1/common/credentials, a generic
+// Prometheus metrics page and a Terraform page built from the service's
+// examples/<svc>/terraform/main.tf. Services register their own pages and routes on
 // top of this base.
 package ui
 
@@ -71,7 +72,7 @@ type Base struct {
 	// ShowRefreshToggle shows the auto-refresh button in the nav bar
 	// (services with live-updating tables).
 	ShowRefreshToggle bool
-	// HideBuiltinLinks hides the built-in Credentials and Metrics nav links
+	// HideBuiltinLinks hides the built-in Credentials, Metrics and Terraform nav links
 	// (used by the openaws console, which has its own pages).
 	HideBuiltinLinks bool
 	// TopBar, when set, replaces the standalone top bar (the openaws console

@@ -5,6 +5,7 @@ openaws_go_test(
     srcs = [
         "auth_test.go",
         "shell_test.go",
+        "terraform_test.go",
     ],
     deps = [
         "//pkgs/v1/common/credentials:go_default_library",

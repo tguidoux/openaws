@@ -16,6 +16,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	terraform "github.com/tguidoux/openaws/examples/flags/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/flags"
@@ -44,6 +45,7 @@ func parseTemplates() map[string]*template.Template {
 	pages := map[string]string{
 		"credentials.html": sharedui.CredentialsTemplate(),
 		"metrics.html":     sharedui.MetricsTemplate(),
+		"terraform.html":   sharedui.TerraformTemplate(),
 	}
 	entries, err := fs.ReadDir(templateFS, "templates")
 	if err != nil {
@@ -143,6 +145,11 @@ func NewServer(port int, engine *flags.Engine, store credentials.CredentialStore
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			h.render(w, "metrics.html", mp.Page, mp)
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "flags", EndpointURL: endpointURL, Region: region, Example: terraform.MainTF,
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.render(w, "terraform.html", tp.Page, tp)
+	})
 	return sharedui.NewServer(port, mux, nil)
 }
 

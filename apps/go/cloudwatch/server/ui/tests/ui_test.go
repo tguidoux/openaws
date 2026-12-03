@@ -106,3 +106,21 @@ func openUI[T interface {
 	s.SetAuth(sharedui.Auth{Open: true})
 	return s
 }
+
+// TestTerraformPage checks that the Terraform tab points the provider at this
+// server and shows examples/cloudwatch/terraform/main.tf.
+func TestTerraformPage(t *testing.T) {
+	srv := openUI(ui.NewServer(ui.Options{
+		Engine: cloudwatch.New(memory.New(), cloudwatch.Options{}), Credentials: credentials.NewMemoryCredentialStore(),
+		EndpointURL: "http://localhost:9340", Region: "us-east-1", AccountID: "123456789012",
+		Log: logger.New("test", logger.UncontextualLoggerType, slog.LevelError),
+	}))
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/terraform", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `href="/terraform" class="nav-link active"`)
+	assert.Contains(t, body, `data-copy="terraform-provider"`)
+	assert.Contains(t, body, `cloudwatch = &#34;http://localhost:9340&#34;`)
+	assert.Contains(t, body, `aws_cloudwatch_metric_alarm`)
+}

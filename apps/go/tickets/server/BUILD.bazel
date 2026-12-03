@@ -61,6 +61,7 @@ filegroup(
         "config.yaml",
         "iam_authorizer.go",
         "main.go",
+        "//apps/go/tickets/server/ui:service_files",
     ],
     visibility = ["//:__pkg__"],
 )

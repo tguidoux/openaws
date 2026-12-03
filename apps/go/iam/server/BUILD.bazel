@@ -58,6 +58,8 @@ filegroup(
         "BUILD.bazel",
         "config.yaml",
         "main.go",
+        "//apps/go/iam/server/ui:service_files",
+        "//examples/iam/terraform:service_files",
     ],
     visibility = ["//:__pkg__"],
 )

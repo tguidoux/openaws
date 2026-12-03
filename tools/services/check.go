@@ -100,6 +100,7 @@ func Check(root string, r *Registry, registry string) []string {
 		}
 
 		checkIAM(root, s, add)
+		checkTerraform(root, s, add)
 
 		var chart chartFile
 		if err := readYAML(filepath.Join(root, s.ChartDir(), "Chart.yaml"), &chart); err == nil {
@@ -223,5 +224,40 @@ func checkIAM(root string, s Service, add func(Service, string, ...any)) {
 	}
 	if data, err := os.ReadFile(filepath.Join(root, s.ServerDir(), "main.go")); err == nil && !strings.Contains(string(data), "iamauth.Setup(") {
 		add(s, "%s must enforce OpenIAM (iamauth.Setup)", filepath.Join(s.ServerDir(), "main.go"))
+	}
+}
+
+// checkTerraform verifies that the web UI has the Terraform tab
+// (sharedui.TerraformRoutes) and that the tab shows the runnable
+// examples/<name>/terraform/main.tf, embedded by the examples/<name>/terraform
+// Go package so it cannot drift. A service without hashicorp/aws resources has
+// no example and must say why in the tab (TerraformOptions.Unsupported).
+func checkTerraform(root string, s Service, add func(Service, string, ...any)) {
+	uiDir := filepath.Join(s.ServerDir(), "ui")
+	files, _ := filepath.Glob(filepath.Join(root, uiDir, "*.go"))
+	var src strings.Builder
+	for _, f := range files {
+		if data, err := os.ReadFile(f); err == nil {
+			src.Write(data)
+		}
+	}
+	ui := src.String()
+	if !strings.Contains(ui, "sharedui.TerraformRoutes(") {
+		add(s, "%s must serve the Terraform tab (sharedui.TerraformRoutes)", uiDir)
+		return
+	}
+	exampleDir := filepath.Join(s.ExamplesDir(), "terraform")
+	if _, err := os.Stat(filepath.Join(root, exampleDir, "main.tf")); err != nil {
+		if !strings.Contains(ui, "Unsupported:") {
+			add(s, "missing %s (or set TerraformOptions.Unsupported in %s when the service has no hashicorp/aws resources)",
+				filepath.Join(exampleDir, "main.tf"), uiDir)
+		}
+		return
+	}
+	if _, err := os.Stat(filepath.Join(root, exampleDir, "example.go")); err != nil {
+		add(s, "missing %s (embeds main.tf for the Terraform tab)", filepath.Join(exampleDir, "example.go"))
+	}
+	if !strings.Contains(ui, `"github.com/tguidoux/openaws/examples/`+s.Name+`/terraform"`) {
+		add(s, "%s must show %s in the Terraform tab (Example: terraform.MainTF)", uiDir, filepath.Join(exampleDir, "main.tf"))
 	}
 }

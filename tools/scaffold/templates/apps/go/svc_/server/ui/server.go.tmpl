@@ -1,6 +1,6 @@
 // Package ui is the {{.Title}} web dashboard, built on the shared openaws UI
-// base (pkgs/v1/server/ui): layout, styles, credentials and metrics pages.
-// Add service pages to `pages` and routes to NewServer.
+// base (pkgs/v1/server/ui): layout, styles, credentials, metrics and Terraform
+// pages. Add service pages to `pages` and routes to NewServer.
 package ui
 
 import (
@@ -28,6 +28,7 @@ var templates = sharedui.ParsePages(map[string]string{
 	"index.html":       indexHTML,
 	"credentials.html": sharedui.CredentialsTemplate(),
 	"metrics.html":     sharedui.MetricsTemplate(),
+	"terraform.html":   sharedui.TerraformTemplate(),
 }, nil)
 
 // page is the data passed to every template (see the ssm and sqs UIs for
@@ -36,6 +37,7 @@ type page struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 }
 
 // NewServer creates the UI server on the given port.
@@ -61,5 +63,15 @@ func NewServer(port int, store credentials.CredentialStore, endpointURL, region,
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			render(w, "metrics.html", &page{Page: mp.Page, MetricPage: mp})
 		})
+	// When {{.Title}} supports hashicorp/aws resources, add the runnable
+	// examples/{{.Name}}/terraform/main.tf with its example.go (copy another
+	// service's), then replace Unsupported with Example: terraform.MainTF
+	// (import "github.com/tguidoux/openaws/examples/{{.Name}}/terraform").
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "{{.Name}}", EndpointURL: endpointURL, Region: region,
+		Unsupported: "{{.Title}} does not implement the actions the hashicorp/aws provider calls yet.",
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
+	})
 	return sharedui.NewServer(port, mux, nil)
 }

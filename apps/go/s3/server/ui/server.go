@@ -16,6 +16,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	terraform "github.com/tguidoux/openaws/examples/s3/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/s3"
@@ -40,6 +41,7 @@ func parseTemplates() map[string]*template.Template {
 	pages := map[string]string{
 		"credentials.html": sharedui.CredentialsTemplate(),
 		"metrics.html":     sharedui.MetricsTemplate(),
+		"terraform.html":   sharedui.TerraformTemplate(),
 	}
 	entries, err := fs.ReadDir(templateFS, "templates")
 	if err != nil {
@@ -112,6 +114,14 @@ func NewServer(port int, engine *s3.Engine, store credentials.CredentialStore, e
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			h.render(w, "metrics.html", mp.Page, mp)
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "s3", EndpointURL: endpointURL, Region: region, Example: terraform.MainTF,
+		Notes: []string{
+			"Provider v6 manages bucket tags with S3 Control, which the AWS SDK sends to <account-id>.<s3control endpoint host>: that name must resolve to this server (*.localhost does on most systems; otherwise use a wildcard DNS record).",
+		},
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.render(w, "terraform.html", tp.Page, tp)
+	})
 	return sharedui.NewServer(port, mux, nil)
 }
 

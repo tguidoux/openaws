@@ -119,6 +119,7 @@ cd examples/ecr/terraform
 terraform init && terraform apply
 ```
 
+The web UI's **Terraform** tab shows this setup with the endpoint of the running server and the full example.
 See [docs/terraform.md](../terraform.md) for a provider block covering every service.
 
 ## Deploy

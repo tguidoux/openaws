@@ -16,6 +16,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	terraform "github.com/tguidoux/openaws/examples/iam/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/iam"
@@ -46,6 +47,7 @@ func parseTemplates() map[string]*template.Template {
 	pages := map[string]string{
 		"credentials.html": sharedui.CredentialsTemplate(),
 		"metrics.html":     sharedui.MetricsTemplate(),
+		"terraform.html":   sharedui.TerraformTemplate(),
 	}
 	entries, err := fs.ReadDir(templateFS, "templates")
 	if err != nil {
@@ -86,6 +88,7 @@ type view struct {
 	*sharedui.Page
 	*sharedui.CredentialsPage
 	*sharedui.MetricPage
+	*sharedui.TerraformPage
 	V any
 }
 
@@ -98,6 +101,8 @@ func (h *handler) render(w http.ResponseWriter, name string, p *sharedui.Page, d
 		v.CredentialsPage = d
 	case *sharedui.MetricPage:
 		v.MetricPage = d
+	case *sharedui.TerraformPage:
+		v.TerraformPage = d
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := templates[name].ExecuteTemplate(w, "layout", v); err != nil {
@@ -199,5 +204,10 @@ func NewServer(port int, engine *iam.Engine, store credentials.CredentialStore, 
 		func(w http.ResponseWriter, mp *sharedui.MetricPage) {
 			h.render(w, "metrics.html", mp.Page, mp)
 		})
+	sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+		Service: "iam", EndpointURL: endpointURL, Region: region, Example: terraform.MainTF,
+	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+		h.render(w, "terraform.html", tp.Page, tp)
+	})
 	return sharedui.NewServer(port, mux, nil)
 }

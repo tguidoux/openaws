@@ -35,6 +35,7 @@ var pages = map[string]string{
 	"create_queue.html": mustRead("templates/create_queue.html"),
 	"credentials.html":  sharedui.CredentialsTemplate(),
 	"metrics.html":      sharedui.MetricsTemplate(),
+	"terraform.html":    sharedui.TerraformTemplate(),
 }
 
 var templates = sharedui.ParsePages(pages, nil)

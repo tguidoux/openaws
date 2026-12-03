@@ -120,12 +120,12 @@ server.SetAuth(iamauth.UIAuth(iamauth.UIOptions{ // required: without it the UI 
 }))
 ```
 
-The `/credentials` and `/metrics` pages, the stylesheet and the scripts come from the shared package. Services keep
+The `/credentials`, `/metrics` and `/terraform` pages, the stylesheet and the scripts come from the shared package. Services keep
 their own routes and templates (for example sqs queue pages and ssm parameter, document, instance and session pages).
 
 The layout is an app frame: a left sidebar on the page background and the page content in an inset panel. The
 sidebar holds the brand, a collapse toggle and search (`ui.TopBar`, rendered by `ui.RenderTopBar`), the service's
-navigation built from `NavLinks` (plus the built-in Credentials and Metrics pages), the list of services and, at the
+navigation built from `NavLinks` (plus the built-in Credentials, Metrics and Terraform pages), the list of services and, at the
 bottom, the account menu and theme switch. The panel starts with a breadcrumb from `Title`. The sidebar collapses to
 an icon rail (remembered per browser, always a rail under 900px), and the page links then show as tabs at the top of
 the panel. The openaws console sets `Base.TopBar` to list every registered service in the sidebar
@@ -161,6 +161,23 @@ Page conventions (follow them in new pages):
 - Deep pages set `Page.Crumbs` (ancestors between the service home and the page). Template helpers: `icon`
   (`plus`, `close`, `back`, `up`, `down`), `humanize` (API enums), `plural`.
 - Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
+
+### Terraform tab
+
+`ui.TerraformRoutes` serves `GET /terraform`: how to manage the service with the `hashicorp/aws` provider. It takes
+the service's runnable `examples/<svc>/terraform/main.tf` (embedded by the `examples/<svc>/terraform` Go package as
+`terraform.MainTF`, so the tab cannot drift from the example) and shows its `terraform` block, credential variables
+and provider block with the region and every `endpoints` entry pointed at the server's URL, then the example's
+resources, data sources and outputs, with copy buttons. `TerraformOptions.Notes` adds caveats (S3 Control for s3);
+a service without `hashicorp/aws` resources sets `Unsupported` instead of `Example` (tickets).
+
+```go
+sharedui.TerraformRoutes(mux, sharedui.TerraformOptions{
+    Service: "sqs", EndpointURL: endpointURL, Region: region, Example: terraform.MainTF,
+}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
+    render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
+})
+```
 
 ### UI sign-in
 
