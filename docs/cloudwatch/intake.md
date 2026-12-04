@@ -7,20 +7,56 @@ a unit and an aggregate (count, sum, min, max, last value and a percentile sketc
 
 ## Authentication and accounts
 
-| Intake | Where the key goes |
-|--------|--------------------|
-| CloudWatch API | AWS SigV4 (`aws`, SDKs), service name `monitoring` |
-| Datadog | `DD-API-KEY` header (or `api_key` query parameter) |
-| OTLP/HTTP, OTLP/gRPC | `Authorization: Bearer <key>` (or `api-key` / `x-api-key` header / gRPC metadata) |
-| remote_write | basic auth: username = access key ID, password = secret access key (or bearer token) |
-| Prometheus query API | same as remote_write (Grafana basic auth) or bearer |
-| StatsD | none (UDP): metrics go to `intake.statsd.accountId` (default `cloudwatch.accountId`) |
+| Intake | API key | SigV4 (long-term or temporary credentials) | IAM action (OpenIAM) |
+|--------|---------|---------------------------------------------|----------------------|
+| CloudWatch API | — | service `monitoring` | `cloudwatch:<Action>` |
+| Datadog | `DD-API-KEY` header (or `api_key` query parameter) | service `monitoring` or `aps` | `cloudwatch:PutMetricData` |
+| OTLP/HTTP | `Authorization: Bearer <key>` (or `api-key` / `x-api-key` header) | service `monitoring` or `aps` | `cloudwatch:PutMetricData` |
+| OTLP/gRPC | `authorization: Bearer <key>` (or `api-key` / `x-api-key`) gRPC metadata | SigV4 in the gRPC metadata (see below) | `cloudwatch:PutMetricData` |
+| remote_write | basic auth: username = access key ID, password = secret access key (or bearer) | service `monitoring` or `aps` (Prometheus / Alloy `sigv4`) | `cloudwatch:PutMetricData` |
+| Prometheus query API | same as remote_write (Grafana basic auth) or bearer | service `monitoring` or `aps` (Grafana SigV4 auth) | `cloudwatch:GetMetricData` |
+| StatsD | none (UDP): metrics go to `intake.statsd.accountId` (default `cloudwatch.accountId`) | — | — |
 
 The **API key** is an openaws access key's **secret access key**, or `<accessKeyId>:<secretAccessKey>`. The access key ID
 alone is accepted only with `intake.acceptAccessKeyId: true` (it is not secret). Keys are created on the UI
 Credentials page, with the `openaws` CLI (admin API) or seeded with `auth.initialCredentials`. Data is stored in the
 **account of the key** (`accountId` of the credential): two keys with different accounts see different metrics.
 Intake authentication follows `auth.enabled` unless `intake.requireApiKey` is set.
+
+### SigV4 and temporary credentials (IRSA, pod identity)
+
+Every HTTP intake and the Prometheus query API also accept **AWS SigV4-signed requests**, verified exactly like the
+CloudWatch API (credential scope region `cloudwatch.region`, 15-minute replay window, payload hash). The signing
+service may be `monitoring` (CloudWatch) or `aps` (the default of the Prometheus and Grafana Alloy `sigv4` clients).
+With OpenIAM (`openaws.iam.url`) the credentials may be **temporary STS credentials** — `AssumeRole`,
+`AssumeRoleWithWebIdentity` (IRSA / Kubernetes pod identity) — sent with `X-Amz-Security-Token`: the session's expiry,
+the role's policies, session policies and the role's account apply, and metrics are stored in the account of the
+identity. A role needs `cloudwatch:PutMetricData` to push and `cloudwatch:GetMetricData` to query.
+
+Temporary credentials also work as an API key: `<accessKeyId>:<secretAccessKey>` (basic auth, bearer, `DD-API-KEY`)
+plus the session token in the `X-Amz-Security-Token` header (`x-amz-security-token` gRPC metadata). Without OpenIAM
+only long-term keys of the local credential store are accepted.
+
+**OTLP/gRPC with SigV4**: send `authorization: AWS4-HMAC-SHA256 ...`, `x-amz-date`, `x-amz-content-sha256:
+UNSIGNED-PAYLOAD` and (temporary credentials) `x-amz-security-token` as gRPC metadata. The signature covers `POST` on
+`/opentelemetry.proto.collector.metrics.v1.MetricsService/Export` with the `:authority` as `host`.
+
+Grafana Alloy with IRSA (no access key anywhere, see
+[examples/cloudwatch/alloy-irsa](../../examples/cloudwatch/alloy-irsa)):
+
+```alloy
+prometheus.remote_write "opencloudwatch" {
+  endpoint {
+    url = "http://cloudwatch.openaws:9340/api/v1/write"
+    sigv4 {
+      region       = "us-east-1"
+      service_name = "monitoring"   // "aps" (the default) is accepted too
+    }
+  }
+}
+```
+
+with `AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ENDPOINT_URL_STS` (OpenIAM) in the pod environment.
 
 ## Mapping rules (all intakes)
 
@@ -82,6 +118,8 @@ export OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer <secret access k
 remote_write:
   - url: http://<host>:9340/api/v1/write
     basic_auth: { username: <access key id>, password: <secret access key> }
+    # or, with long-term or temporary (IRSA) AWS credentials:
+    # sigv4: { region: us-east-1, service_name: monitoring }
 ```
 
 Remote write 1.0 (`prometheus.WriteRequest`, snappy). `__name__` becomes the metric name, other labels the

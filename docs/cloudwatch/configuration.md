@@ -198,4 +198,6 @@ credential store, and every request is authorized against IAM policies. See the
 
 With OpenIAM, the intakes (Datadog, OTLP, remote_write) and the Prometheus query API accept keys as
 `<accessKeyId>:<secretAccessKey>` (remote_write and Prometheus also accept basic auth with the key ID
-and secret). The caller needs `cloudwatch:PutMetricData`. StatsD over UDP stays unauthenticated.
+and secret), plus `X-Amz-Security-Token` for temporary credentials, and SigV4-signed requests (signing service
+`monitoring` or `aps`, long-term or temporary credentials, e.g. IRSA). Writes need `cloudwatch:PutMetricData`, the
+Prometheus query API `cloudwatch:GetMetricData`. StatsD over UDP stays unauthenticated.

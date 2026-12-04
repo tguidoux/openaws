@@ -35,11 +35,19 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9340)
   - remote_write and Prometheus query API: basic auth (username = access key ID, password = secret) or bearer.
   - StatsD (UDP): none; metrics go to `intake.statsd.accountId` (default `cloudwatch.accountId`).
   - Intake auth follows `auth.enabled` unless `intake.requireApiKey` is set.
-- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header.
+- Every HTTP intake and the Prometheus query API also accept AWS SigV4 (signing service `monitoring` or `aps`, the
+  default of the Prometheus / Grafana Alloy `sigv4` clients), e.g. Alloy `prometheus.remote_write` with
+  `sigv4 { service_name = "monitoring" }`. OTLP/gRPC accepts SigV4 in the gRPC metadata (`authorization`,
+  `x-amz-date`, `x-amz-content-sha256: UNSIGNED-PAYLOAD`, `x-amz-security-token`; signed request = POST
+  `/opentelemetry.proto.collector.metrics.v1.MetricsService/Export` on the `:authority` host).
+- With OpenIAM, temporary credentials (`ASIA...`, from AssumeRole or AssumeRoleWithWebIdentity / IRSA) are sent with
+  the `X-Amz-Security-Token` header: on the CloudWatch API, on every SigV4-signed intake/query request, and next to an
+  API key `<accessKeyId>:<secret>` (basic auth, bearer, DD-API-KEY; gRPC metadata `x-amz-security-token`). Expiry,
+  role and session policies apply; metrics go to the identity's account. The UI sign-in also takes a session token.
 - OpenIAM (`openaws.iam.url`, env `OPENAWS__IAM__URL`): requests authorized as `cloudwatch:<Action>`. Alarm actions
   on `arn:aws:cloudwatch:<region>:<account>:alarm:<name>`; metric actions on `*` (no resource-level permissions);
-  condition key `cloudwatch:namespace` for actions with a `Namespace`. Intakes and the Prometheus API require
-  `cloudwatch:PutMetricData`.
+  condition key `cloudwatch:namespace` for actions with a `Namespace`. Intakes require `cloudwatch:PutMetricData`;
+  the Prometheus query API requires `cloudwatch:GetMetricData`.
 
 ## Protocol
 Three wire protocols (all used by AWS SDKs/CLI); CloudWatch is `awsQueryCompatible`, so error codes are the same.

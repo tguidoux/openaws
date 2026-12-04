@@ -8,6 +8,7 @@ openaws_go_library(
         "handler.go",
         "iamauth.go",
         "params.go",
+        "sigv4.go",
         "ui.go",
     ],
     importpath = "github.com/tguidoux/openaws/pkgs/v1/server/iamauth",

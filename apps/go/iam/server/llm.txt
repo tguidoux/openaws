@@ -25,7 +25,9 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9380)
   IAM user keys come from CreateAccessKey. Never hard-code secrets.
 - `auth.enabled: true` by default; with `auth.enabled: false` requests are not verified (and the UI is open).
 - Temporary credentials (`ASIA...`) from STS are sent with the `X-Amz-Security-Token` header (or query parameter);
-  session tokens are stored as SHA-256 hashes.
+  session tokens are stored as SHA-256 hashes. Every openaws service accepts them wherever it accepts an access key: SigV4 API, web UI
+  sign-in (session token field), CloudWatch intakes (SigV4 `monitoring`/`aps` or API key + `X-Amz-Security-Token`),
+  ECR registry basic auth (`X-Amz-Security-Token` header) and GetAuthorizationToken.
 - Unsigned: only `AssumeRoleWithWebIdentity` (the web identity token and the role trust policy are the checks).
 - Authorization: every IAM action is `iam:<Action>` on the entity ARN it targets
   (`arn:aws:iam::<account>:user/<path><name>`, `group/...`, `role/...`, `policy/...`,

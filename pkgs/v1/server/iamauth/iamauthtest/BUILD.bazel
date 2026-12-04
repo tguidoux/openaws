@@ -1,0 +1,17 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["iamauthtest.go"],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/server/iamauth/iamauthtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkgs/v1/common/kv/memory:go_default_library",
+        "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/iam:go_default_library",
+        "//pkgs/v1/iam/oidctest:go_default_library",
+        "//pkgs/v1/server/iamauth:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
+        "@com_github_aws_aws_sdk_go_v2//aws/signer/v4:go_default_library",
+    ],
+)

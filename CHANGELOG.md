@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **all services**: STS temporary credentials (SigV4 + session token, e.g. IRSA / Kubernetes pod identity from
+  `AssumeRoleWithWebIdentity`) are accepted on every route that takes an access key, not only the SigV4 API (#64):
+  - **cloudwatch**: remote_write, OTLP/HTTP, Datadog and the Prometheus query API accept AWS SigV4 (signing service
+    `monitoring`, or `aps`, the default of the Prometheus / Grafana Alloy `sigv4` clients); OTLP/gRPC accepts SigV4
+    in the gRPC metadata; temporary keys also work as API keys with the `X-Amz-Security-Token` header. With OpenIAM,
+    writes require `cloudwatch:PutMetricData`, the query API `cloudwatch:GetMetricData` (it required
+    `PutMetricData` before), and metrics go to the identity's account. New example
+    `examples/cloudwatch/alloy-irsa` (Alloy `prometheus.remote_write` + `sigv4` with IRSA env vars).
+  - **ecr**: registry basic auth (`ecr.registryBasicAuth`) accepts the session token in the `X-Amz-Security-Token`
+    header; `GetAuthorizationToken` tokens keep carrying it.
+  - **all UIs**: the sign-in form has an optional *Session token* field; the UI session ends when the credentials
+    expire.
+  - **server**: `iamauth.SigV4Verifier` verifies SigV4 (header or presigned) for routes outside the API middleware
+    and authorizes an action (shared `middleware.VerifyRequest`, same checks as the middleware);
+    `iamauth.Enforcement.CheckKey` takes the session token; test helper `iamauth/iamauthtest` (real OpenIAM with
+    an OIDC provider).
 - **all services**: a **Terraform** tab in every service web UI, next to Credentials and Metrics: the
   `hashicorp/aws` provider block with the endpoint filled in from the server's URL, credential variables and the
   `skip_*` flags, plus the service's runnable `examples/<svc>/terraform/main.tf` (embedded, so the tab cannot drift)

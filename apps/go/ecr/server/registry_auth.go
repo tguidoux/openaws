@@ -74,8 +74,10 @@ func (p *iamRegistryPrincipal) Authorize(r *http.Request, action, repository str
 }
 
 // keyAuthenticator checks the access key and secret of registry HTTP Basic
-// logins (registryBasicAuth): with OpenIAM, OpenIAM authenticates them like
-// the secret of any SigV4 request; without it, the local credential store.
+// logins (registryBasicAuth), with the session token of temporary
+// credentials: with OpenIAM, OpenIAM authenticates them like the secret of
+// any SigV4 request (expiry and role policies apply); without it, the local
+// credential store (long-term keys only).
 type keyAuthenticator struct {
 	credStore credentials.CredentialStore
 	iam       *iamauth.Enforcement
@@ -88,10 +90,13 @@ func newKeyAuthenticator(credStore credentials.CredentialStore, iam *iamauth.Enf
 	return &keyAuthenticator{credStore: credStore, iam: iam}
 }
 
-func (a *keyAuthenticator) AuthenticateKey(ctx context.Context, accessKeyID, secret string) error {
+func (a *keyAuthenticator) AuthenticateKey(ctx context.Context, accessKeyID, secret, sessionToken string) error {
 	if a.iam.Enabled() {
-		_, err := a.iam.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, "")
+		_, err := a.iam.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, sessionToken)
 		return err
+	}
+	if sessionToken != "" {
+		return fmt.Errorf("temporary credentials (session token) require OpenIAM")
 	}
 	cred, err := a.credStore.GetByAccessKeyID(accessKeyID)
 	if err != nil {

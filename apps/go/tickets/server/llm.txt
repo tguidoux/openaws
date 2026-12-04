@@ -28,7 +28,7 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9350)
   workspace settings, members and webhooks; `GUEST` = create, update and comment on issues, no configuration.
   A missing role or a deactivated member gives `AccessDeniedException` (403).
 - OpenIAM (`openaws.iam.url`): keys are authenticated by OpenIAM (temporary credentials send
-  `X-Amz-Security-Token`) and each request is authorized as `tickets:<Action>` on the ARN of the most specific
+  `X-Amz-Security-Token`; also on the UI sign-in) and each request is authorized as `tickets:<Action>` on the ARN of the most specific
   resource named by the request (`ResourceArn`, else IssueId > ProjectId > CycleId > WebhookId > LabelId >
   MemberId > TeamId > WorkspaceId): `arn:aws:tickets:<region>:<account>:<type>/<id>` with type `workspace`,
   `team`, `issue`, `project`, `cycle`, `webhook`, `member`, `label`. Resource tags are exposed as

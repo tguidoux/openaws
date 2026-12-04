@@ -27,7 +27,7 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9400)
 - Access keys come from the web UI `/credentials`, the `openaws` CLI, `auth.initialCredentials` in config.yaml
   (the local config seeds a dev key `AKIAIOSFODNN7EXAMPLE`) or OpenIAM.
 - `auth.enabled: false` disables signature checks (default is enabled).
-- Temporary credentials (OpenIAM STS) are accepted with `X-Amz-Security-Token`.
+- Temporary credentials (OpenIAM STS) are accepted with `X-Amz-Security-Token`. The web UI sign-in takes them too (optional *Session token* field).
 - Auth failures return AWS JSON 1.1 errors (HTTP 400), e.g. `MissingAuthenticationTokenException`,
   `InvalidClientTokenId`, `InvalidSignatureException`, `IncompleteSignature`.
 
@@ -40,7 +40,9 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9400)
   GetAuthorizationToken, and expires after `ecr.authTokenTtlHours` (default 12) or with the temporary
   credentials, whichever comes first. Deleting the access key revokes its tokens.
 - With `ecr.registryBasicAuth: true` (default false), HTTP Basic `<AccessKeyId>:<secret>` is also accepted
-  (static docker login for CI, k3s registries.yaml, Kubernetes pull secrets).
+  (static docker login for CI, k3s registries.yaml, Kubernetes pull secrets). Temporary credentials (OpenIAM STS,
+  e.g. IRSA) add their session token in the `X-Amz-Security-Token` header; clients that cannot set headers (docker
+  login) use GetAuthorizationToken with the temporary credentials, whose token carries the session token.
 - Unauthenticated: `401` with `WWW-Authenticate: Basic realm="ecr"` and an OCI `UNAUTHORIZED` error.
 
 ### OpenIAM (openaws.iam.url)

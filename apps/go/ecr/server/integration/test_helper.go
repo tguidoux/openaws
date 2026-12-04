@@ -88,7 +88,7 @@ func NewServerWithOptions(t *testing.T, opts handlers.Options) *Server {
 // storeKeyAuth authenticates registry basic auth against the test store.
 type storeKeyAuth struct{ creds credentials.CredentialStore }
 
-func (a storeKeyAuth) AuthenticateKey(_ context.Context, accessKeyID, secret string) error {
+func (a storeKeyAuth) AuthenticateKey(_ context.Context, accessKeyID, secret, _ string) error {
 	c, err := a.creds.GetByAccessKeyID(accessKeyID)
 	if err != nil {
 		return err

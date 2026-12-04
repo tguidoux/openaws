@@ -49,6 +49,12 @@ Kubernetes pull secrets:
 docker login --username "$AWS_ACCESS_KEY_ID" --password "$AWS_SECRET_ACCESS_KEY" localhost:9400
 ```
 
+Temporary credentials (OpenIAM STS: `AssumeRole`, `AssumeRoleWithWebIdentity` / IRSA) are accepted
+too when the client sends the session token in the `X-Amz-Security-Token` header next to the basic
+auth; their expiry and the role's policies apply. `docker login` cannot send that header: with
+temporary credentials, use `aws ecr get-login-password` (`GetAuthorizationToken`), whose token
+carries the session token and expires with it.
+
 The key is authenticated like a SigV4 request (by OpenIAM when enabled) and every request is
 authorized per action, so a pull-only key (`ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`) can
 only pull. With `ecr.createOnPush: true` the first push to a missing repository creates it,

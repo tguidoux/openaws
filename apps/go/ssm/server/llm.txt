@@ -30,7 +30,7 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9330)
 - `auth.enabled: false` (env `AUTH__ENABLED=false`): no signature required, the API (and UI) are open.
 - Exempt from SigV4: `/agent/` (Bearer instance token `<instanceId>.<secret>` from registration) and
   `/v1/data-channel/` (authenticated by the `TokenValue` returned by StartSession).
-- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header.
+- With OpenIAM, temporary credentials (`ASIA...`) are sent with the `X-Amz-Security-Token` header. The web UI sign-in takes them too (optional *Session token* field).
 - OpenIAM (`openaws.iam.url`, env `OPENAWS__IAM__URL`): keys are authenticated by OpenIAM and each request is
   authorized as `ssm:<Action>` on `arn:aws:ssm:<region>:<account>:parameter/<name-without-leading-slash>`,
   `document/<name>`, `managed-instance/<id>`, `command/<id>`, `session/<id>`. GetParameters/DeleteParameters

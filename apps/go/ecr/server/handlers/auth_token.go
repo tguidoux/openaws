@@ -54,7 +54,9 @@ func sessionTokenFromContext(ctx context.Context) string {
 // is also accepted: a static `docker login` (or k3s registries.yaml, or a
 // Kubernetes pull secret) that does not expire every 12 hours. The key is
 // authenticated by the KeyAuthenticator (OpenIAM) and the request is then
-// authorized exactly like a token for the same key.
+// authorized exactly like a token for the same key. Temporary credentials
+// add their session token in the X-Amz-Security-Token header (clients that
+// cannot set headers use GetAuthorizationToken, whose token carries it).
 func (h *Handler) registryAuth(r *http.Request) (*ecr.AuthorizationClaims, bool) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
@@ -89,11 +91,12 @@ func (h *Handler) accessKeyAuth(r *http.Request, accessKeyID, secret string) (*e
 	if h.opts.KeyAuth == nil || accessKeyID == "" || secret == "" || strings.HasPrefix(accessKeyID, "AWS") {
 		return nil, false
 	}
-	if err := h.opts.KeyAuth.AuthenticateKey(r.Context(), accessKeyID, secret); err != nil {
+	sessionToken := strings.TrimSpace(r.Header.Get("X-Amz-Security-Token"))
+	if err := h.opts.KeyAuth.AuthenticateKey(r.Context(), accessKeyID, secret, sessionToken); err != nil {
 		h.log.Warningf("registry basic auth of access key %q rejected: %v", accessKeyID, err)
 		return nil, false
 	}
-	return &ecr.AuthorizationClaims{AccessKeyID: accessKeyID}, true
+	return &ecr.AuthorizationClaims{AccessKeyID: accessKeyID, SessionToken: sessionToken}, true
 }
 
 // bearerToken extracts the token of a Bearer Authorization header.

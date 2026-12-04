@@ -62,7 +62,9 @@ func UIAuth(o UIOptions) ui.Auth {
 	return a
 }
 
-// UIAuthenticator signs in to a web UI with access keys resolved by OpenIAM.
+// UIAuthenticator signs in to a web UI with access keys resolved by OpenIAM,
+// including temporary credentials (with the session token of the sign-in
+// form, see ui.SessionToken): expiry, role and session policies apply.
 // The UI calls the service engine directly with full rights, so only
 // principals allowed every action of each service on every resource
 // ("<service>:*" on "*", e.g. AdministratorAccess or AmazonSQSFullAccess)
@@ -70,7 +72,8 @@ func UIAuth(o UIOptions) ui.Auth {
 // may also manage root access keys.
 func UIAuthenticator(resolver middleware.KeyResolver, account string, services ...string) ui.Authenticator {
 	return func(ctx context.Context, r *http.Request, accessKeyID, secret string) (ui.Principal, error) {
-		id, err := resolver.AuthenticateSecret(ctx, accessKeyID, secret, "")
+		sessionToken := ui.SessionToken(r)
+		id, err := resolver.AuthenticateSecret(ctx, accessKeyID, secret, sessionToken)
 		if err != nil {
 			var ae *middleware.AuthError
 			if errors.As(err, &ae) {
@@ -81,7 +84,7 @@ func UIAuthenticator(resolver middleware.KeyResolver, account string, services .
 		if id == nil {
 			return ui.Principal{}, ui.ErrInvalidLogin
 		}
-		p := ui.Principal{Name: id.ARN, Root: id.Type == iampolicy.TypeRoot, Identity: id}
+		p := ui.Principal{Name: id.ARN, Root: id.Type == iampolicy.TypeRoot, Identity: id, SessionToken: sessionToken}
 		if p.Root {
 			return p, nil
 		}
@@ -110,7 +113,7 @@ func (e *Enforcement) AuthorizeUI(r *http.Request, region, signingService, actio
 	if !ok || p.Identity == nil || p.Root {
 		return nil
 	}
-	id, err := e.ResolveIdentity(r.Context(), p.Identity.AccessKeyID, "", region, signingService)
+	id, err := e.ResolveIdentity(r.Context(), p.Identity.AccessKeyID, p.SessionToken, region, signingService)
 	if err != nil {
 		return err
 	}

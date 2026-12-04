@@ -67,7 +67,8 @@ aws cloudwatch get-metric-statistics --namespace MyApp --metric-name Latency --s
 ```
 
 Intakes authenticate with an **API key** = the secret access key of an openaws access key (or
-`<accessKeyId>:<secretAccessKey>`); see [intake.md](intake.md).
+`<accessKeyId>:<secretAccessKey>`), or with AWS SigV4 (service `monitoring` or `aps`), including temporary STS
+credentials (IRSA / pod identity); see [intake.md](intake.md).
 
 ## Terraform
 
