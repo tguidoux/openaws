@@ -18,8 +18,8 @@
         </tbody>
     </table>
     <div class="actions-bar" style="margin:16px 0 0">
-        <a class="btn btn-primary" href="/buckets/{{.V.Bucket}}/download?key={{q .V.Object.Key}}">Download</a>
-        <form method="POST" action="/buckets/{{.V.Bucket}}/object/delete" class="inline" data-confirm="Delete this object?">
+        <a class="btn btn-primary" href="/buckets/{{pathEscape .V.Bucket}}/download?key={{.V.Object.Key}}">Download</a>
+        <form method="POST" action="/buckets/{{pathEscape .V.Bucket}}/object/delete" class="inline" data-confirm="Delete this object?">
             <input type="hidden" name="key" value="{{.V.Object.Key}}">
             <button type="submit" class="btn btn-danger">Delete</button>
         </form>
@@ -38,8 +38,8 @@
             <td class="num">{{if not .DeleteMarker}}{{bytes .Size}}{{end}}</td>
             <td>{{fmtTime .LastModified}}</td>
             <td>
-                {{if not .DeleteMarker}}<a class="btn btn-secondary btn-sm" href="/buckets/{{$.V.Bucket}}/download?key={{q .Key}}&versionId={{q .VersionID}}">Download</a>{{end}}
-                <form method="POST" action="/buckets/{{$.V.Bucket}}/object/delete" class="inline" data-confirm="Permanently delete this version?">
+                {{if not .DeleteMarker}}<a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $.V.Bucket}}/download?key={{.Key}}&versionId={{.VersionID}}">Download</a>{{end}}
+                <form method="POST" action="/buckets/{{pathEscape $.V.Bucket}}/object/delete" class="inline" data-confirm="Permanently delete this version?">
                     <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="versionId" value="{{.VersionID}}">
                     <button type="submit" class="btn btn-danger">Delete version</button>
                 </form>

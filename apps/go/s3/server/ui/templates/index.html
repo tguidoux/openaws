@@ -9,7 +9,7 @@
     <tbody>
     {{range .V.Buckets}}
     <tr>
-        <td data-label="Name"><a href="/buckets/{{.Name}}">{{.Name}}</a></td>
+        <td data-label="Name"><a href="/buckets/{{pathEscape .Name}}">{{.Name}}</a></td>
         <td data-label="Region">{{.Region}}</td>
         <td data-label="Objects" class="num">{{.ObjectCount}}</td>
         <td data-label="Size" class="num">{{bytes .Size}}</td>

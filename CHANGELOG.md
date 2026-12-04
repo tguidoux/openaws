@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `iamauth.Authorizer.CheckAnonymous`.
 
 ### Fixed
+- **s3**: the web UI no longer double-encodes the prefix in folder links (`enola/` became `enola%2F`, so every
+  folder looked empty), the **Next page** link, the upload form and object/download links; bucket names in links
+  are path-escaped (#63).
+- **cloudwatch**: the web UI no longer double-encodes the `account` query parameter in its links and forms.
 - **s3**: S3 Control requests (`ListTagsForResource`, `TagResource`, `UntagResource`) from the AWS SDK and
   Terraform provider v6 no longer fail with `SignatureDoesNotMatch`: like the SDK (its s3control endpoint rules
   disable double encoding), OpenS3 verifies the escaped path encoded once. The docs no longer claim that
