@@ -71,7 +71,6 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2006-01-02 15:04:05")
 	},
-	"q":        url.QueryEscape,
 	"basename": func(key, prefix string) string { return strings.TrimPrefix(key, prefix) },
 }
 

@@ -10,7 +10,7 @@
     <tbody>
     {{range $ns}}
         <tr>
-            <td data-label="Namespace"><a href="/namespaces/{{pathEscape .Name}}?account={{queryEscape $.Account}}">{{.Name}}</a></td>
+            <td data-label="Namespace"><a href="/namespaces/{{pathEscape .Name}}?account={{$.Account}}">{{.Name}}</a></td>
             <td data-label="Metrics" class="num">{{.Metrics}}</td>
             <td data-label="Series" class="num">{{.Series}}</td>
             <td data-label="Last write">{{.Last}}</td>
