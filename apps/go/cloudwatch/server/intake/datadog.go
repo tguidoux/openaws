@@ -24,7 +24,7 @@ func registerDatadog(mux *http.ServeMux, opts Options) {
 
 	// Key validation (the agent calls it at startup).
 	mux.HandleFunc("GET /api/v1/validate", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := opts.Auth.Account(ddAPIKey(r)); err != nil {
+		if _, _, err := opts.Auth.Request(r, WriteAction, false, ddAPIKey(r)); err != nil {
 			observe(Datadog, "unauthorized")
 			writeJSON(w, http.StatusForbidden, map[string]any{"valid": false, "errors": []string{"Forbidden"}})
 			return
@@ -34,7 +34,7 @@ func registerDatadog(mux *http.ServeMux, opts Options) {
 
 	series := func(convert func(body []byte, r *http.Request) ([]model.Datum, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			account, err := opts.Auth.Account(ddAPIKey(r))
+			r, account, err := opts.Auth.Request(r, WriteAction, false, ddAPIKey(r))
 			if err != nil {
 				observe(Datadog, "unauthorized")
 				writeJSON(w, http.StatusForbidden, map[string]any{"errors": []string{"Forbidden"}})
@@ -91,7 +91,8 @@ func registerDatadog(mux *http.ServeMux, opts Options) {
 	// Agent endpoints that carry no metrics: accepted and discarded so the
 	// agent does not retry or log errors.
 	discard := func(w http.ResponseWriter, r *http.Request) {
-		if _, err := opts.Auth.Account(ddAPIKey(r)); err != nil {
+		r, _, err := opts.Auth.Request(r, WriteAction, false, ddAPIKey(r))
+		if err != nil {
 			observe(Datadog, "unauthorized")
 			writeJSON(w, http.StatusForbidden, map[string]any{"errors": []string{"Forbidden"}})
 			return

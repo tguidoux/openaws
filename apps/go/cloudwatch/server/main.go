@@ -130,12 +130,15 @@ func main() {
 
 	// Intakes (API keys).
 	auth := &intake.Authenticator{DefaultAccount: cfg.Cloudwatch.AccountID, AcceptAccessKeyID: cfg.Intake.AcceptAccessKeyID}
+	if cfg.IntakeAuthRequired() {
+		auth.SigV4 = intake.NewSigV4Verifier(credStore, iam, cfg.Cloudwatch.Region, cfg.Intake.MaxBodyBytes, log)
+	}
 	if cfg.IntakeAuthRequired() && iam.Enabled() {
-		auth.IAM = intakeIAM(iam, cfg.Cloudwatch.AccountID)
-		log.Info("OpenIAM API key authentication enabled for the intakes (keys are \"<accessKeyId>:<secretAccessKey>\")")
+		auth.IAM = intake.OpenIAMKeys(iam, cfg.Cloudwatch.AccountID)
+		log.Info("OpenIAM authentication enabled for the intakes (SigV4, or API keys \"<accessKeyId>:<secretAccessKey>\" with X-Amz-Security-Token for temporary credentials)")
 	} else if cfg.IntakeAuthRequired() {
 		auth.Credentials = credStore
-		log.Info("API key authentication enabled for the intakes")
+		log.Info("API key and SigV4 authentication enabled for the intakes")
 	} else {
 		log.Info("authentication disabled for the intakes")
 	}
@@ -162,7 +165,7 @@ func main() {
 		(&promapi.API{
 			Engine:  engine,
 			PromQL:  &promql.Engine{LookbackDelta: time.Duration(cfg.Prometheus.LookbackSeconds) * time.Second},
-			Account: promAccount(auth),
+			Account: auth.QueryAccount,
 			Log:     log,
 			Timeout: time.Duration(cfg.Prometheus.QueryTimeoutSeconds) * time.Second,
 			Version: version,
@@ -274,17 +277,6 @@ func main() {
 
 // version is set at build time (x_defs) and reported by the Prometheus buildinfo endpoint.
 var version = "dev"
-
-// promAccount authenticates Prometheus API requests with the intake keys
-// (bearer token or basic auth), so Grafana reads the account it writes to.
-func promAccount(auth *intake.Authenticator) promapi.AccountFunc {
-	return func(r *http.Request) (string, error) {
-		if user, pass, ok := r.BasicAuth(); ok {
-			return auth.AccountWithSecret(user, pass)
-		}
-		return auth.Account(intake.OTLPKey(r.Header.Get))
-	}
-}
 
 // startCompaction applies retention periodically and keeps the series gauge up to date.
 func startCompaction(engine *cloudwatch.Engine, every time.Duration, log logger.LoggerInterface) func() {

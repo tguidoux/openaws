@@ -12,6 +12,7 @@ Prometheus and StatsD. See [docs/cloudwatch](../../docs/cloudwatch/README.md) fo
 | Kubernetes manifests | `kubectl apply -f examples/cloudwatch/kubernetes/k8s.yaml` |
 | Helm | `helm install cloudwatch deploy/helm/cloudwatch --set secret.serverSecret=$(openssl rand -hex 32)` |
 | Helm (umbrella) | `helm install openaws deploy/helm/openaws --set cloudwatch.enabled=true --set cloudwatch.secret.serverSecret=...` |
+| Grafana Alloy with IRSA (temporary credentials, no access key) | [`alloy-irsa/`](alloy-irsa/README.md) |
 | Terraform (`hashicorp/aws`) | `cd examples/cloudwatch/terraform && terraform init && terraform apply` |
 
 ## Credentials
@@ -19,7 +20,8 @@ Prometheus and StatsD. See [docs/cloudwatch](../../docs/cloudwatch/README.md) fo
 The CloudWatch API is signed with SigV4 (service name `monitoring`), like AWS. The other intakes take an **API key**:
 the secret access key of an openaws access key (or `<accessKeyId>:<secretAccessKey>`). Create keys on the UI's
 Credentials page, with the `openaws` CLI, or seed them with `auth.initialCredentials`. Metrics are stored in the
-key's account.
+key's account. Every intake also accepts SigV4 (service `monitoring` or `aps`), including temporary STS credentials
+from OpenIAM (IRSA / pod identity): see [`alloy-irsa/`](alloy-irsa/README.md).
 
 ## AWS CLI
 

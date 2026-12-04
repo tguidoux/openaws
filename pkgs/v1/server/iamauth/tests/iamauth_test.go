@@ -151,11 +151,11 @@ func TestEnforcementCheckKey(t *testing.T) {
 		Map: func(*http.Request, []byte) (*iamauth.Target, error) { return nil, nil }})
 	require.True(t, enf.Enabled())
 
-	_, err := enf.CheckKey(context.Background(), nil, f.key.AccessKeyID, f.key.SecretAccessKey, "PutMetricData", "*", nil)
+	_, err := enf.CheckKey(context.Background(), nil, f.key.AccessKeyID, f.key.SecretAccessKey, "", "PutMetricData", "*", nil)
 	assert.Error(t, err)
 
 	require.NoError(t, f.engine.AttachPolicy(iam.KindUser, "alice", "arn:aws:iam::aws:policy/CloudWatchFullAccess"))
-	id, err := enf.CheckKey(context.Background(), nil, f.key.AccessKeyID, f.key.SecretAccessKey, "PutMetricData", "*", nil)
+	id, err := enf.CheckKey(context.Background(), nil, f.key.AccessKeyID, f.key.SecretAccessKey, "", "PutMetricData", "*", nil)
 	require.NoError(t, err)
 	assert.Equal(t, account, id.Account)
 

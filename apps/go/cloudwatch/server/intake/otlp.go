@@ -18,8 +18,9 @@ import (
 
 // OTLPKey extracts the API key of an OTLP request from header values:
 // "Authorization: Bearer <key>", "api-key", "x-api-key" or "dd-api-key".
+// A SigV4 Authorization header is not a key.
 func OTLPKey(get func(name string) string) string {
-	if a := get("authorization"); a != "" {
+	if a := get("authorization"); a != "" && !strings.HasPrefix(a, "AWS4-HMAC-SHA256") {
 		if k, ok := strings.CutPrefix(a, "Bearer "); ok {
 			return k
 		}
@@ -78,7 +79,7 @@ func registerOTLP(mux *http.ServeMux, opts Options) {
 		fail := func(code int, msg string) {
 			writeOTLPStatus(w, isJSON, code, msg)
 		}
-		account, err := opts.Auth.Account(OTLPKey(r.Header.Get))
+		r, account, err := opts.Auth.Request(r, WriteAction, false, OTLPKey(r.Header.Get))
 		if err != nil {
 			observe(OTLPHTTP, "unauthorized")
 			fail(http.StatusUnauthorized, err.Error())

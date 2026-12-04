@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"net/http"
 
@@ -118,20 +117,4 @@ func alarmResource(engine *cloudwatch.Engine, account, arn string) iamauth.Resou
 		}
 	}
 	return res
-}
-
-// intakeIAM authenticates intake API keys with OpenIAM and requires
-// cloudwatch:PutMetricData (the intakes write metrics; the Prometheus query
-// API shares the same keys).
-func intakeIAM(iam *iamauth.Enforcement, account string) func(ctx context.Context, keyID, secret string) (string, error) {
-	return func(ctx context.Context, keyID, secret string) (string, error) {
-		id, err := iam.CheckKey(ctx, nil, keyID, secret, "PutMetricData", "*", nil)
-		if err != nil {
-			return "", err
-		}
-		if id.Account != "" {
-			return id.Account, nil
-		}
-		return account, nil
-	}
 }

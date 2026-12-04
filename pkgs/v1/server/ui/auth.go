@@ -43,22 +43,41 @@ type Principal struct {
 	// access keys (nil otherwise), so pages can authorize single actions
 	// (iamauth.Enforcement.AuthorizeUI).
 	Identity *iampolicy.Identity
+	// SessionToken is the STS session token of principals signed in with
+	// temporary credentials (kept server-side, never sent to the browser),
+	// so pages can resolve the identity again.
+	SessionToken string
+}
+
+// SessionTokenField is the optional sign-in form field carrying the session
+// token of temporary credentials (STS AssumeRole, AssumeRoleWithWebIdentity).
+const SessionTokenField = "sessionToken"
+
+// SessionToken returns the session token entered on the sign-in form of r
+// ("" for long-term access keys or when r is nil).
+func SessionToken(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	return strings.TrimSpace(r.PostFormValue(SessionTokenField))
 }
 
 // Authenticator checks the access key and secret entered on the UI sign-in
-// page and returns the principal. It returns an error when the key is
+// page (and the session token of temporary credentials, see SessionToken)
+// and returns the principal. It returns an error when the key is
 // unknown, the secret is wrong or the principal may not use the UI.
 type Authenticator func(ctx context.Context, r *http.Request, accessKeyID, secret string) (Principal, error)
 
 // CredentialStoreAuthenticator signs in with the access keys of a service's
 // local credential store (the keys its API accepts without OpenIAM).
 func CredentialStoreAuthenticator(store credentials.CredentialStore) Authenticator {
-	return func(_ context.Context, _ *http.Request, accessKeyID, secret string) (Principal, error) {
+	return func(_ context.Context, r *http.Request, accessKeyID, secret string) (Principal, error) {
 		if store == nil {
 			return Principal{}, ErrInvalidLogin
 		}
 		c, err := store.GetByAccessKeyID(accessKeyID)
-		if err != nil || c == nil || subtle.ConstantTimeCompare([]byte(c.SecretAccessKey), []byte(secret)) != 1 {
+		// Local keys are long-term: a session token belongs to other credentials.
+		if err != nil || c == nil || SessionToken(r) != "" || subtle.ConstantTimeCompare([]byte(c.SecretAccessKey), []byte(secret)) != 1 {
 			return Principal{}, ErrInvalidLogin
 		}
 		name := c.AccessKeyID
@@ -316,6 +335,14 @@ func (g *loginGate) login(w http.ResponseWriter, r *http.Request, a *Auth) {
 		ttl = DefaultSessionTTL
 	}
 	now := time.Now()
+	// A sign-in with temporary credentials ends when they expire.
+	if id := principal.Identity; id != nil && id.Expiration != nil && id.Expiration.Before(now.Add(ttl)) {
+		ttl = id.Expiration.Sub(now)
+		if ttl <= 0 {
+			g.renderLogin(w, r, a, http.StatusUnauthorized, "These temporary credentials have expired.")
+			return
+		}
+	}
 	g.mu.Lock()
 	for k, s := range g.sessions {
 		if now.After(s.expires) {

@@ -8,11 +8,13 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
+	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
@@ -229,4 +231,46 @@ func TestLLMDoc_PublicWithoutSignIn(t *testing.T) {
 		assert.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
 	}
 	assert.Equal(t, http.StatusSeeOther, do(h, http.MethodGet, "/", nil, nil).Code, "other pages still need a sign-in")
+}
+
+func TestUISignInWithTemporaryCredentialsEndsWithThem(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	expires := time.Now().Add(10 * time.Minute)
+	var gotToken string
+	auth := func(_ context.Context, r *http.Request, id, secret string) (ui.Principal, error) {
+		gotToken = ui.SessionToken(r)
+		if id != "ASIAROLE" || secret != "s" || gotToken != "session" {
+			return ui.Principal{}, ui.ErrInvalidLogin
+		}
+		return ui.Principal{Name: "arn:aws:sts::123456789012:assumed-role/admin/s", SessionToken: gotToken,
+			Identity: &iampolicy.Identity{Expiration: &expires}}, nil
+	}
+	h := newServer(t, store).SetAuth(ui.Auth{Service: "sqs", Authenticate: auth}).Handler()
+
+	page := do(h, http.MethodGet, "/login", nil, nil)
+	assert.Contains(t, page.Body.String(), `name="sessionToken"`, "the sign-in form accepts a session token")
+
+	rec := do(h, http.MethodPost, "/login", url.Values{"accessKeyId": {"ASIAROLE"}, "secretAccessKey": {"s"}, ui.SessionTokenField: {"session"}}, nil)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	cookie := rec.Result().Cookies()[0]
+	assert.LessOrEqual(t, cookie.MaxAge, 600, "the UI session ends when the temporary credentials expire")
+	assert.Greater(t, cookie.MaxAge, 0)
+
+	rec = do(h, http.MethodPost, "/login", url.Values{"accessKeyId": {"ASIAROLE"}, "secretAccessKey": {"s"}}, nil)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "missing session token")
+
+	expires = time.Now().Add(-time.Minute)
+	rec = do(h, http.MethodPost, "/login", url.Values{"accessKeyId": {"ASIAROLE"}, "secretAccessKey": {"s"}, ui.SessionTokenField: {"session"}}, nil)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "expired credentials")
+}
+
+func TestUICredentialStoreRejectsSessionToken(t *testing.T) {
+	store := credentials.NewMemoryCredentialStore()
+	cred, err := store.Create("admin", "us-east-1", "123456789012")
+	require.NoError(t, err)
+	h := newServer(t, store).SetAuth(ui.Auth{Service: "sqs", Authenticate: ui.CredentialStoreAuthenticator(store)}).Handler()
+	form := url.Values{"accessKeyId": {cred.AccessKeyID}, "secretAccessKey": {cred.SecretAccessKey}}
+	assert.Equal(t, http.StatusSeeOther, do(h, http.MethodPost, "/login", form, nil).Code)
+	form.Set(ui.SessionTokenField, "token")
+	assert.Equal(t, http.StatusUnauthorized, do(h, http.MethodPost, "/login", form, nil).Code, "local keys are long-term")
 }

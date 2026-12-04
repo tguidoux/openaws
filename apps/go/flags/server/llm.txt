@@ -29,7 +29,7 @@ This file is served at /llm.txt (alias /llms.txt) by the API (default port 9370)
   stored as a SHA-256 hash, shown once). Unknown/revoked keys: `401 UnauthorizedException`.
 - Auth failures return 403 with `MissingAuthenticationTokenException`, `InvalidClientTokenId`,
   `SignatureDoesNotMatch` or `InvalidSignatureException`.
-- OpenIAM (`openaws.iam.url`): keys authenticated by OpenIAM (temporary credentials send `X-Amz-Security-Token`);
+- OpenIAM (`openaws.iam.url`): keys authenticated by OpenIAM (temporary credentials send `X-Amz-Security-Token`; also on the UI sign-in);
   AppConfig/AppConfigData operations are authorized as `appconfig:<Action>` on AppConfig ARNs
   `arn:aws:appconfig:<region>:<account>:application/<app>` (also environment, configurationprofile,
   hostedconfigurationversion, deploymentstrategy, deployment, and

@@ -176,8 +176,9 @@ With `openaws.iam.url` set and `auth.enabled: true`:
 - every request is authorized as `<service>:<Action>` on the resource ARNs (see the
   [API reference](api-reference.md#service-actions-and-resources));
 - CloudWatch intakes (Datadog, OTLP, remote_write, Prometheus API) take `<accessKeyId>:<secretAccessKey>`
-  keys (or remote_write basic auth) and require `cloudwatch:PutMetricData`. StatsD (UDP) stays
-  unauthenticated, as before.
+  keys (or remote_write basic auth, plus `X-Amz-Security-Token` for temporary credentials) or SigV4
+  (`monitoring` / `aps`) and require `cloudwatch:PutMetricData` (the Prometheus API
+  `cloudwatch:GetMetricData`). StatsD (UDP) stays unauthenticated, as before.
 
 Helm: set `global.openaws.iamEnabled=true` with `iam.enabled=true` in the umbrella chart, or
 `openaws.iam.url` in a single service chart. Compose: `OPENAWS_IAM_URL=http://iam:9380`.

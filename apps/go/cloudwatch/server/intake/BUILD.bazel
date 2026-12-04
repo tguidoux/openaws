@@ -20,6 +20,8 @@ openaws_go_library(
         "//pkgs/v1/cloudwatch/model:go_default_library",
         "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/iamauth:go_default_library",
+        "//pkgs/v1/server/middleware:go_default_library",
         "@com_github_klauspost_compress//zstd:go_default_library",
         "@io_opentelemetry_go_proto_otlp//collector/metrics/v1:go_default_library",
         "@org_golang_google_genproto_googleapis_rpc//status:go_default_library",

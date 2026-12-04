@@ -8,20 +8,17 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/ingest/promrw"
 )
 
-// remoteWriteAccount authenticates a remote_write request: basic auth
-// (username = access key ID, password = secret access key) or a bearer token
-// (= access key ID).
-func remoteWriteAccount(r *http.Request, auth *Authenticator) (string, error) {
-	if user, pass, ok := r.BasicAuth(); ok {
-		return auth.AccountWithSecret(user, pass)
-	}
-	return auth.Account(OTLPKey(r.Header.Get))
+// remoteWriteAccount authenticates a remote_write request: SigV4 (the
+// Prometheus / Alloy sigv4 block), basic auth (username = access key ID,
+// password = secret access key) or a bearer token (an API key).
+func remoteWriteAccount(r *http.Request, auth *Authenticator) (*http.Request, string, error) {
+	return auth.Request(r, WriteAction, true, OTLPKey(r.Header.Get))
 }
 
 func registerRemoteWrite(mux *http.ServeMux, opts Options) {
 	conv := promrw.Converter{Namespace: opts.PrometheusNamespace}
 	mux.HandleFunc("POST /api/v1/write", func(w http.ResponseWriter, r *http.Request) {
-		account, err := remoteWriteAccount(r, opts.Auth)
+		r, account, err := remoteWriteAccount(r, opts.Auth)
 		if err != nil {
 			observe(RemoteWrite, "unauthorized")
 			http.Error(w, err.Error(), http.StatusUnauthorized)

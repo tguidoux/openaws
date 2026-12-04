@@ -76,6 +76,7 @@ openaws_go_test(
     srcs = [
         "iam_authorizer_test.go",
         "registry_auth_test.go",
+        "registry_sts_test.go",
     ],
     embed = [":go_default_library"],
     deps = [
@@ -87,6 +88,7 @@ openaws_go_test(
         "//pkgs/v1/ecr:go_default_library",
         "//pkgs/v1/ecr/blob:go_default_library",
         "//pkgs/v1/server/iamauth:go_default_library",
+        "//pkgs/v1/server/iamauth/iamauthtest:go_default_library",
         "@com_github_aws_aws_sdk_go_v2//aws:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_credentials//:go_default_library",
         "@com_github_aws_aws_sdk_go_v2_service_ecr//:go_default_library",

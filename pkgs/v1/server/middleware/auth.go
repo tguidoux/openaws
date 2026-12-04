@@ -149,6 +149,10 @@ type AuthOptions struct {
 	// seconds (at most 7 days).
 	AllowPresignedURLs bool
 
+	// MaxBodyBytes bounds how much of the request body is read to verify the
+	// SigV4 payload hash (default 1 MiB). A larger body fails verification.
+	MaxBodyBytes int64
+
 	// Log receives authentication warnings.
 	Log logger.LoggerInterface
 }
@@ -511,7 +515,73 @@ type sigV4Components struct {
 	credentialStr string // full credential scope: date/region/service/aws4_request
 }
 
-// verifySigV4 verifies an AWS Signature Version 4 request.
+// VerifyRequest verifies the AWS Signature Version 4 of a request served
+// outside the Auth middleware (metric intakes, registries, ...): an
+// Authorization header, or SigV4 query parameters when AllowPresignedURLs is
+// set, including the X-Amz-Security-Token of temporary credentials. It uses
+// the same checks as Auth (credential scope service and region, strict
+// replay checks, payload hash) and resolves the access key with opts.IAM
+// (OpenIAM) or opts.CredStore. WriteError and Authorize are not used.
+//
+// It returns the request to serve (body restored, or wrapped with
+// StreamingBody), and the local credential (CredStore) or the OpenIAM
+// identity. Client failures are *AuthError; other errors mean OpenIAM is
+// unavailable.
+func VerifyRequest(r *http.Request, opts AuthOptions) (*http.Request, *credentials.Credential, *iampolicy.Identity, error) {
+	if opts.CredStore == nil && opts.IAM == nil {
+		return nil, nil, nil, &AuthError{Code: "InvalidClientTokenId", Message: "SigV4 authentication is not configured."}
+	}
+	authHeader := r.Header.Get("Authorization")
+	if opts.AllowPresignedURLs && authHeader == "" && r.URL.Query().Get("X-Amz-Algorithm") != "" {
+		return opts.checkPresigned(r)
+	}
+	if strings.HasPrefix(authHeader, sigV4Algorithm) {
+		return opts.checkSigV4(r)
+	}
+	return nil, nil, nil, &AuthError{Code: "MissingAuthenticationToken", Message: "Request is missing a SigV4 signature."}
+}
+
+// IsSigV4 reports whether r carries a SigV4 signature: an
+// "AWS4-HMAC-SHA256" Authorization header or SigV4 query parameters.
+func IsSigV4(r *http.Request) bool {
+	return strings.HasPrefix(r.Header.Get("Authorization"), sigV4Algorithm) || r.URL.Query().Get("X-Amz-Algorithm") != ""
+}
+
+// warnf logs an authentication warning (Log may be nil for VerifyRequest).
+func (o AuthOptions) warnf(format string, args ...any) {
+	if o.Log != nil {
+		o.Log.Warningf(format, args...)
+	}
+}
+
+// writeVerifyError writes a failure of checkSigV4 / checkPresigned.
+func (o AuthOptions) writeVerifyError(w http.ResponseWriter, r *http.Request, err error) {
+	var ae *AuthError
+	if errors.As(err, &ae) {
+		o.WriteError(w, ae.Code, ae.Message)
+		return
+	}
+	o.WriteError(w, "ServiceUnavailable", "The request could not be authenticated: OpenIAM is unavailable.")
+	if o.Log != nil {
+		o.Log.Errorf("OpenIAM authentication failed for request %s %s: %v", r.Method, r.URL.Path, err)
+	}
+}
+
+// verifySigV4 verifies an AWS Signature Version 4 request (checkSigV4) and
+// serves it.
+func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	r, cred, identity, err := o.checkSigV4(r)
+	if err != nil {
+		o.writeVerifyError(w, r, err)
+		return
+	}
+	o.serveAuthenticated(w, r, next, cred, identity)
+}
+
+// authErr returns an *AuthError (an authentication failure).
+func authErr(code, message string) error { return &AuthError{Code: code, Message: message} }
+
+// checkSigV4 verifies an AWS Signature Version 4 request.
 // The algorithm:
 //  1. Parse the Authorization header to extract credential scope, signed headers, and signature.
 //  2. Read the request body (for the payload hash) and restore it for downstream handlers.
@@ -519,41 +589,26 @@ type sigV4Components struct {
 //  4. Build the string-to-sign: algorithm + timestamp + scope + SHA256(canonical request).
 //  5. Derive the signing key: HMAC chain using "AWS4" + secret, date, region, service, "aws4_request".
 //  6. Compute the signature and compare with the provided one.
-func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next http.Handler) {
+func (o AuthOptions) checkSigV4(r *http.Request) (*http.Request, *credentials.Credential, *iampolicy.Identity, error) {
 	// Parse the Authorization header
 	parts, err := parseSigV4AuthHeader(r.Header.Get("Authorization"))
 	if err != nil {
-		o.WriteError(w, "IncompleteSignature", err.Error())
-		o.Log.Warningf("failed to parse SigV4 header for request %s %s: %v", r.Method, r.URL.Path, err)
-		return
+		o.warnf("failed to parse SigV4 header for request %s %s: %v", r.Method, r.URL.Path, err)
+		return r, nil, nil, authErr("IncompleteSignature", err.Error())
 	}
 
-	// Validate the service name in the credential scope
-	if parts.Service != o.Service && !containsString(o.AdditionalServices, parts.Service) {
-		o.WriteError(w, "InvalidSignatureException",
-			fmt.Sprintf("Credential should be scoped to service %q, but got %q", o.Service, parts.Service))
-		o.Log.Warningf("SigV4 service mismatch: expected %q, got %q for request %s %s",
-			o.Service, parts.Service, r.Method, r.URL.Path)
-		return
+	if err := o.checkScope(r, parts); err != nil {
+		return r, nil, nil, err
 	}
 
-	// Validate the region in the credential scope
-	if o.ExpectedRegion != "" && parts.Region != o.ExpectedRegion {
-		o.WriteError(w, "InvalidSignatureException",
-			fmt.Sprintf("Credential should be scoped to region %q, but got %q", o.ExpectedRegion, parts.Region))
-		o.Log.Warningf("SigV4 region mismatch: expected %q, got %q for request %s %s",
-			o.ExpectedRegion, parts.Region, r.Method, r.URL.Path)
-		return
+	signingKey, cred, identity, err := o.resolveSigningKey(r, parts)
+	if err != nil {
+		return r, nil, nil, err
 	}
 
-	signingKey, cred, identity, ok := o.resolveSigningKey(w, r, parts)
-	if !ok {
-		return
-	}
-
-	payloadHash, ok := o.payloadHash(w, r, parts.AccessKeyID)
-	if !ok {
-		return
+	payloadHash, err := o.payloadHash(r, parts.AccessKeyID)
+	if err != nil {
+		return r, nil, nil, err
 	}
 
 	amzDate := r.Header.Get("X-Amz-Date")
@@ -565,26 +620,22 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 	if o.StrictSigV4Checks {
 		signedAt, err := time.Parse(amzDateFormat, amzDate)
 		if err != nil {
-			o.WriteError(w, "IncompleteSignature", "X-Amz-Date must be in ISO8601 basic format (YYYYMMDDTHHMMSSZ).")
-			o.Log.Warningf("invalid X-Amz-Date %q for request %s %s", amzDate, r.Method, r.URL.Path)
-			return
+			o.warnf("invalid X-Amz-Date %q for request %s %s", amzDate, r.Method, r.URL.Path)
+			return r, nil, nil, authErr("IncompleteSignature", "X-Amz-Date must be in ISO8601 basic format (YYYYMMDDTHHMMSSZ).")
 		}
 		if skew := time.Since(signedAt); skew > maxClockSkew || skew < -maxClockSkew {
-			o.WriteError(w, "InvalidSignatureException",
+			o.warnf("SigV4 clock skew %s for access key ID %q", skew, parts.AccessKeyID)
+			return r, nil, nil, authErr("InvalidSignatureException",
 				"Signature expired: request time is too far from the server time (max skew 15 minutes).")
-			o.Log.Warningf("SigV4 clock skew %s for access key ID %q", skew, parts.AccessKeyID)
-			return
 		}
 		if amzDate[:8] != parts.Date {
-			o.WriteError(w, "InvalidSignatureException", "Credential scope date does not match X-Amz-Date.")
-			o.Log.Warningf("SigV4 scope date %q does not match %q", parts.Date, amzDate)
-			return
+			o.warnf("SigV4 scope date %q does not match %q", parts.Date, amzDate)
+			return r, nil, nil, authErr("InvalidSignatureException", "Credential scope date does not match X-Amz-Date.")
 		}
 		if missing := missingSignedHeaders(r, parts.SignedHeaders); missing != "" {
-			o.WriteError(w, "InvalidSignatureException",
+			o.warnf("SigV4 request does not sign %q", missing)
+			return r, nil, nil, authErr("InvalidSignatureException",
 				fmt.Sprintf("Header %q must be included in SignedHeaders.", missing))
-			o.Log.Warningf("SigV4 request does not sign %q", missing)
-			return
 		}
 	}
 
@@ -604,12 +655,11 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 
 	// Compare signatures (constant-time comparison)
 	if !hmac.Equal([]byte(computedSignature), []byte(parts.Signature)) {
-		o.WriteError(w, "SignatureDoesNotMatch",
+		o.warnf("SigV4 signature mismatch for access key ID %q, request %s %s",
+			parts.AccessKeyID, r.Method, r.URL.Path)
+		return r, nil, nil, authErr("SignatureDoesNotMatch",
 			"The request signature we calculated does not match the signature you provided. "+
 				"Check your AWS Secret Access Key and signing method.")
-		o.Log.Warningf("SigV4 signature mismatch for access key ID %q, request %s %s",
-			parts.AccessKeyID, r.Method, r.URL.Path)
-		return
 	}
 
 	if o.StreamingBody {
@@ -618,70 +668,94 @@ func (o AuthOptions) verifySigV4(w http.ResponseWriter, r *http.Request, next ht
 			Signature: parts.Signature, PayloadHash: payloadHash,
 		}))
 	}
-	o.serveAuthenticated(w, r, next, cred, identity)
+	return r, cred, identity, nil
+}
+
+// checkScope validates the service and region of the credential scope.
+func (o AuthOptions) checkScope(r *http.Request, parts *sigV4Components) error {
+	if parts.Service != o.Service && !containsString(o.AdditionalServices, parts.Service) {
+		o.warnf("SigV4 service mismatch: expected %q, got %q for request %s %s",
+			o.Service, parts.Service, r.Method, r.URL.Path)
+		return authErr("InvalidSignatureException",
+			fmt.Sprintf("Credential should be scoped to service %q, but got %q", o.Service, parts.Service))
+	}
+	if o.ExpectedRegion != "" && parts.Region != o.ExpectedRegion {
+		o.warnf("SigV4 region mismatch: expected %q, got %q for request %s %s",
+			o.ExpectedRegion, parts.Region, r.Method, r.URL.Path)
+		return authErr("InvalidSignatureException",
+			fmt.Sprintf("Credential should be scoped to region %q, but got %q", o.ExpectedRegion, parts.Region))
+	}
+	return nil
 }
 
 // resolveSigningKey looks up the credential (or its OpenIAM signing key) of
-// the access key in the credential scope. It writes the error and returns
-// ok=false when the key is unknown.
-func (o AuthOptions) resolveSigningKey(w http.ResponseWriter, r *http.Request, parts *sigV4Components) (key []byte, cred *credentials.Credential, id *iampolicy.Identity, ok bool) {
+// the access key in the credential scope. OpenIAM rejections are returned as
+// is (*AuthError, or a transport error when OpenIAM is unavailable).
+func (o AuthOptions) resolveSigningKey(r *http.Request, parts *sigV4Components) (key []byte, cred *credentials.Credential, id *iampolicy.Identity, err error) {
 	if o.IAM != nil {
 		key, id, err := o.IAM.SigningKey(r.Context(), parts.AccessKeyID, sessionToken(r), parts.Date, parts.Region, parts.Service)
 		if err != nil {
-			o.writeResolverError(w, r, parts.AccessKeyID, err)
-			return nil, nil, nil, false
+			var ae *AuthError
+			if errors.As(err, &ae) {
+				o.warnf("OpenIAM rejected access key ID %q for request %s %s: %s", parts.AccessKeyID, r.Method, r.URL.Path, ae.Code)
+			}
+			return nil, nil, nil, err
 		}
-		return key, nil, id, true
+		return key, nil, id, nil
 	}
-	cred, err := o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
+	cred, err = o.CredStore.GetByAccessKeyID(parts.AccessKeyID)
 	if err != nil {
-		o.WriteError(w, "InvalidClientTokenId",
+		o.warnf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
+		return nil, nil, nil, authErr("InvalidClientTokenId",
 			"The AWS Access Key Id you provided does not exist in our records.")
-		o.Log.Warningf("invalid access key ID %q for request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
-		return nil, nil, nil, false
 	}
-	return deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service), cred, nil, true
+	return deriveSigningKey(cred.SecretAccessKey, parts.Date, parts.Region, parts.Service), cred, nil, nil
 }
 
 // payloadHash returns the payload hash of the canonical request. Without
-// StreamingBody the body is read (bounded) and restored; a client-supplied
-// X-Amz-Content-Sha256 must match it. With StreamingBody the header is the
-// payload hash and the body stays unread (see AuthOptions.StreamingBody).
-func (o AuthOptions) payloadHash(w http.ResponseWriter, r *http.Request, accessKeyID string) (string, bool) {
+// StreamingBody the body is read (bounded by MaxBodyBytes) and restored; a
+// client-supplied X-Amz-Content-Sha256 must match it. With StreamingBody the
+// header is the payload hash and the body stays unread (see
+// AuthOptions.StreamingBody).
+func (o AuthOptions) payloadHash(r *http.Request, accessKeyID string) (string, error) {
 	header := r.Header.Get("X-Amz-Content-Sha256")
 	if o.StreamingBody {
 		switch {
 		case header == "":
-			o.WriteError(w, "InvalidRequest", "Missing required header for this request: x-amz-content-sha256")
-			return "", false
+			return "", authErr("InvalidRequest", "Missing required header for this request: x-amz-content-sha256")
 		case isHexSHA256(header):
 			r.Body = &verifyingBody{r: r.Body, h: sha256.New(), want: header}
 		case header == UnsignedPayload || strings.HasPrefix(header, "STREAMING-"):
 		default:
-			o.WriteError(w, "InvalidArgument", "x-amz-content-sha256 must be UNSIGNED-PAYLOAD, a STREAMING-* value or a valid sha256 value.")
-			return "", false
+			return "", authErr("InvalidArgument", "x-amz-content-sha256 must be UNSIGNED-PAYLOAD, a STREAMING-* value or a valid sha256 value.")
 		}
-		return header, true
+		return header, nil
 	}
 
-	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize))
-	if err != nil {
-		o.WriteError(w, "InternalError", "Failed to read request body for signature verification.")
-		o.Log.Warningf("failed to read body for SigV4 verification: %v", err)
-		return "", false
+	limit := o.MaxBodyBytes
+	if limit <= 0 {
+		limit = maxBodySize
+	}
+	var bodyBytes []byte
+	if r.Body != nil {
+		var err error
+		bodyBytes, err = io.ReadAll(io.LimitReader(r.Body, limit))
+		if err != nil {
+			o.warnf("failed to read body for SigV4 verification: %v", err)
+			return "", authErr("InternalError", "Failed to read request body for signature verification.")
+		}
 	}
 	// Restore the body so the downstream handler can read it.
 	r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 	actual := hashSHA256(bodyBytes)
 	if header != "" && header != actual {
 		// The header must match the body: this prevents body tampering.
-		o.WriteError(w, "XAmzContentSHA256Mismatch",
-			"The provided 'x-amz-content-sha256' header does not match the SHA256 hash of the request body.")
-		o.Log.Warningf("X-Amz-Content-Sha256 mismatch for access key ID %q, request %s %s",
+		o.warnf("X-Amz-Content-Sha256 mismatch for access key ID %q, request %s %s",
 			accessKeyID, r.Method, r.URL.Path)
-		return "", false
+		return "", authErr("XAmzContentSHA256Mismatch",
+			"The provided 'x-amz-content-sha256' header does not match the SHA256 hash of the request body.")
 	}
-	return actual, true
+	return actual, nil
 }
 
 // verifyingBody checks the SHA-256 of a streamed body against the signed
@@ -719,64 +793,60 @@ func isHexSHA256(s string) bool {
 // presignMaxExpires is the longest validity of a presigned URL (7 days).
 const presignMaxExpires = 7 * 24 * 60 * 60
 
-// verifyPresigned verifies SigV4 query-string authentication (presigned
+// verifyPresigned verifies SigV4 query-string authentication
+// (checkPresigned) and serves the request.
+func (o AuthOptions) verifyPresigned(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	r, cred, identity, err := o.checkPresigned(r)
+	if err != nil {
+		o.writeVerifyError(w, r, err)
+		return
+	}
+	o.serveAuthenticated(w, r, next, cred, identity)
+}
+
+// checkPresigned verifies SigV4 query-string authentication (presigned
 // URLs). The payload is not signed (UNSIGNED-PAYLOAD) unless the URL carries
 // X-Amz-Content-Sha256.
-func (o AuthOptions) verifyPresigned(w http.ResponseWriter, r *http.Request, next http.Handler) {
+func (o AuthOptions) checkPresigned(r *http.Request) (*http.Request, *credentials.Credential, *iampolicy.Identity, error) {
 	q := r.URL.Query()
 	if q.Get("X-Amz-Algorithm") != sigV4Algorithm {
-		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Algorithm only supports \"AWS4-HMAC-SHA256\"")
-		return
+		return r, nil, nil, authErr("AuthorizationQueryParametersError", "X-Amz-Algorithm only supports \"AWS4-HMAC-SHA256\"")
 	}
 	credential, amzDate, signedHeaders, signature := q.Get("X-Amz-Credential"), q.Get("X-Amz-Date"), q.Get("X-Amz-SignedHeaders"), q.Get("X-Amz-Signature")
 	expires, err := strconv.Atoi(q.Get("X-Amz-Expires"))
 	if credential == "" || amzDate == "" || signedHeaders == "" || signature == "" || err != nil {
-		o.WriteError(w, "AuthorizationQueryParametersError",
+		return r, nil, nil, authErr("AuthorizationQueryParametersError",
 			"Query-string authentication version 4 requires the X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, X-Amz-Date, X-Amz-SignedHeaders, and X-Amz-Expires parameters.")
-		return
 	}
 	if expires < 1 || expires > presignMaxExpires {
-		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Expires must be between 1 and 604800 seconds.")
-		return
+		return r, nil, nil, authErr("AuthorizationQueryParametersError", "X-Amz-Expires must be between 1 and 604800 seconds.")
 	}
 	parts, err := parseSigV4AuthHeader(fmt.Sprintf("%s Credential=%s, SignedHeaders=%s, Signature=%s", sigV4Algorithm, credential, signedHeaders, signature))
 	if err != nil {
-		o.WriteError(w, "AuthorizationQueryParametersError", err.Error())
-		return
+		return r, nil, nil, authErr("AuthorizationQueryParametersError", err.Error())
 	}
-	if parts.Service != o.Service && !containsString(o.AdditionalServices, parts.Service) {
-		o.WriteError(w, "InvalidSignatureException",
-			fmt.Sprintf("Credential should be scoped to service %q, but got %q", o.Service, parts.Service))
-		return
-	}
-	if o.ExpectedRegion != "" && parts.Region != o.ExpectedRegion {
-		o.WriteError(w, "InvalidSignatureException",
-			fmt.Sprintf("Credential should be scoped to region %q, but got %q", o.ExpectedRegion, parts.Region))
-		return
+	if err := o.checkScope(r, parts); err != nil {
+		return r, nil, nil, err
 	}
 	signedAt, err := time.Parse(amzDateFormat, amzDate)
 	if err != nil || amzDate[:8] != parts.Date {
-		o.WriteError(w, "AuthorizationQueryParametersError", "X-Amz-Date must be in ISO8601 basic format and match the credential scope date.")
-		return
+		return r, nil, nil, authErr("AuthorizationQueryParametersError", "X-Amz-Date must be in ISO8601 basic format and match the credential scope date.")
 	}
 	now := time.Now()
 	if signedAt.After(now.Add(maxClockSkew)) {
-		o.WriteError(w, "AccessDenied", "Request is not valid yet.")
-		return
+		return r, nil, nil, authErr("AccessDenied", "Request is not valid yet.")
 	}
 	if now.After(signedAt.Add(time.Duration(expires) * time.Second)) {
-		o.WriteError(w, "AccessDenied", "Request has expired.")
-		o.Log.Warningf("expired presigned URL for access key ID %q, request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
-		return
+		o.warnf("expired presigned URL for access key ID %q, request %s %s", parts.AccessKeyID, r.Method, r.URL.Path)
+		return r, nil, nil, authErr("AccessDenied", "Request has expired.")
 	}
 	if !containsString(strings.Split(strings.ToLower(signedHeaders), ";"), "host") {
-		o.WriteError(w, "InvalidSignatureException", `Header "host" must be included in SignedHeaders.`)
-		return
+		return r, nil, nil, authErr("InvalidSignatureException", `Header "host" must be included in SignedHeaders.`)
 	}
 
-	signingKey, cred, identity, ok := o.resolveSigningKey(w, r, parts)
-	if !ok {
-		return
+	signingKey, cred, identity, err := o.resolveSigningKey(r, parts)
+	if err != nil {
+		return r, nil, nil, err
 	}
 	payloadHash := UnsignedPayload
 	if v := q.Get("X-Amz-Content-Sha256"); v != "" {
@@ -792,12 +862,11 @@ func (o AuthOptions) verifyPresigned(w http.ResponseWriter, r *http.Request, nex
 	stringToSign := fmt.Sprintf("%s\n%s\n%s\n%s", sigV4Algorithm, amzDate, parts.credentialStr, hashSHA256([]byte(canonicalReq)))
 	computed := hex.EncodeToString(hmacSHA256(signingKey, []byte(stringToSign)))
 	if !hmac.Equal([]byte(computed), []byte(parts.Signature)) {
-		o.WriteError(w, "SignatureDoesNotMatch",
+		o.warnf("presigned URL signature mismatch for access key ID %q, request %s %s",
+			parts.AccessKeyID, r.Method, r.URL.Path)
+		return r, nil, nil, authErr("SignatureDoesNotMatch",
 			"The request signature we calculated does not match the signature you provided. "+
 				"Check your key and signing method.")
-		o.Log.Warningf("presigned URL signature mismatch for access key ID %q, request %s %s",
-			parts.AccessKeyID, r.Method, r.URL.Path)
-		return
 	}
 	if o.StreamingBody {
 		r = r.WithContext(WithSigV4(r.Context(), &SigV4Info{
@@ -805,7 +874,7 @@ func (o AuthOptions) verifyPresigned(w http.ResponseWriter, r *http.Request, nex
 			Signature: parts.Signature, PayloadHash: payloadHash, Presigned: true,
 		}))
 	}
-	o.serveAuthenticated(w, r, next, cred, identity)
+	return r, cred, identity, nil
 }
 
 func containsString(list []string, v string) bool {

@@ -1,6 +1,10 @@
 // Package otlpgrpc serves the OTLP/gRPC MetricsService (default port 4317).
 // Requests are authenticated with the same API keys as OTLP/HTTP (gRPC
-// metadata "authorization: Bearer <key>" or "api-key").
+// metadata "authorization: Bearer <key>" or "api-key", plus
+// "x-amz-security-token" for temporary credentials), or with AWS SigV4 in
+// the metadata: "authorization: AWS4-HMAC-SHA256 ...", "x-amz-date" and
+// "x-amz-security-token", signing POST <authority>/<gRPC method> with the
+// UNSIGNED-PAYLOAD payload hash (see SigV4Request).
 package otlpgrpc
 
 import (
@@ -8,6 +12,8 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"strings"
 
 	collectorpb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
@@ -66,14 +72,7 @@ func recoverPanics(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handle
 
 // Export implements MetricsServiceServer.
 func (s *Server) Export(ctx context.Context, req *collectorpb.ExportMetricsServiceRequest) (*collectorpb.ExportMetricsServiceResponse, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
-	key := intake.OTLPKey(func(name string) string {
-		if v := md.Get(strings.ToLower(name)); len(v) > 0 {
-			return v[0]
-		}
-		return ""
-	})
-	account, err := s.auth.Account(key)
+	account, err := s.authenticate(ctx)
 	if err != nil {
 		cwmetrics.IntakeRequests.WithLabelValues(intake.OTLPGRPC, "unauthorized").Inc()
 		return nil, status.Error(codes.Unauthenticated, err.Error())
@@ -85,6 +84,49 @@ func (s *Server) Export(ctx context.Context, req *collectorpb.ExportMetricsServi
 	}
 	cwmetrics.IntakeRequests.WithLabelValues(intake.OTLPGRPC, "success").Inc()
 	return resp, nil
+}
+
+// ExportMethod is the full gRPC method name of the OTLP metrics export.
+const ExportMethod = "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export"
+
+// authenticate resolves the account of an Export call from its metadata:
+// SigV4 (see SigV4Request) or an API key.
+func (s *Server) authenticate(ctx context.Context) (string, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	get := func(name string) string {
+		if v := md.Get(strings.ToLower(name)); len(v) > 0 {
+			return v[0]
+		}
+		return ""
+	}
+	if strings.HasPrefix(get("authorization"), "AWS4-HMAC-SHA256") {
+		return s.auth.SigV4Unsigned(SigV4Request(ctx, md, ExportMethod), intake.WriteAction)
+	}
+	r := &http.Request{Method: http.MethodPost, Header: http.Header{}, URL: &url.URL{Path: ExportMethod}}
+	if t := get("x-amz-security-token"); t != "" {
+		r.Header.Set("X-Amz-Security-Token", t)
+	}
+	_, account, err := s.auth.Request(r.WithContext(ctx), intake.WriteAction, false, intake.OTLPKey(get))
+	return account, err
+}
+
+// SigV4Request rebuilds the HTTP request a SigV4 signature of a gRPC call
+// covers: POST to the gRPC method path on the ":authority" host, with the
+// metadata as headers (pseudo-headers excluded).
+func SigV4Request(ctx context.Context, md metadata.MD, method string) *http.Request {
+	r := &http.Request{Method: http.MethodPost, Header: http.Header{}, URL: &url.URL{Path: method}, Body: http.NoBody}
+	for k, vs := range md {
+		if strings.HasPrefix(k, ":") {
+			continue
+		}
+		for _, v := range vs {
+			r.Header.Add(k, v)
+		}
+	}
+	if v := md.Get(":authority"); len(v) > 0 {
+		r.Host = v[0]
+	}
+	return r.WithContext(ctx)
 }
 
 // Start listens and serves until Stop.

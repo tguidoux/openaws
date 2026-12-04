@@ -1,0 +1,76 @@
+# Grafana Alloy pushing to OpenCloudWatch with IRSA-style temporary credentials
+# (AssumeRoleWithWebIdentity on OpenIAM). See README.md for the role setup.
+#
+#   kubectl apply -f examples/cloudwatch/alloy-irsa/alloy.yaml
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy
+  namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+  namespace: monitoring
+data:
+  config.alloy: |
+    prometheus.exporter.self "alloy" { }
+
+    prometheus.scrape "self" {
+      targets    = prometheus.exporter.self.alloy.targets
+      forward_to = [prometheus.remote_write.opencloudwatch.receiver]
+    }
+
+    prometheus.remote_write "opencloudwatch" {
+      endpoint {
+        url = "http://openaws-cloudwatch.openaws:9340/api/v1/write"
+        // Signed with the temporary credentials of AWS_ROLE_ARN (SigV4 + X-Amz-Security-Token).
+        sigv4 {
+          region       = "us-east-1"
+          service_name = "monitoring"
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: alloy}
+  template:
+    metadata:
+      labels: {app: alloy}
+    spec:
+      serviceAccountName: alloy
+      containers:
+        - name: alloy
+          image: grafana/alloy:latest
+          args: ["run", "/etc/alloy/config.alloy", "--server.http.listen-addr=0.0.0.0:12345"]
+          env:
+            # IRSA: the AWS SDK exchanges the ServiceAccount token for role credentials.
+            - {name: AWS_ROLE_ARN, value: arn:aws:iam::123456789012:role/alloy-metrics}
+            - {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/openaws/token}
+            - {name: AWS_ENDPOINT_URL_STS, value: http://openaws-iam.openaws:9380}
+            - {name: AWS_REGION, value: us-east-1}
+            - {name: AWS_ROLE_SESSION_NAME, value: alloy}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy}
+            - {name: openaws-token, mountPath: /var/run/secrets/openaws, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: alloy-config}
+        - name: openaws-token
+          projected:
+            sources:
+              - serviceAccountToken: {audience: sts.amazonaws.com, expirationSeconds: 3600, path: token}

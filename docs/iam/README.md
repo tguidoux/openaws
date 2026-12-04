@@ -77,6 +77,25 @@ sequenceDiagram
   OpenIAM enabled, a service's *own* credential store is no longer used for authentication, so
   create keys in OpenIAM.
 
+### Where temporary credentials are accepted
+
+Temporary credentials (`ASIA...` access key + secret + session token, from `AssumeRole`,
+`AssumeRoleWithWebIdentity`, `GetSessionToken`, ...) work everywhere a user's access key does, with the
+same rules: expiry, the role's policies, session policies and the role's account.
+
+| Service | Route | How the session token is sent |
+|---------|-------|-------------------------------|
+| every service | AWS API (SigV4 middleware), incl. S3 presigned URLs | `X-Amz-Security-Token` header or query parameter |
+| every service | web UI sign-in | *Session token* field of the sign-in form (the sign-in ends when the credentials expire) |
+| cloudwatch | remote_write, OTLP/HTTP, Datadog, Prometheus query API | SigV4 (`monitoring` or `aps`) with `X-Amz-Security-Token`, or API key + `X-Amz-Security-Token` header |
+| cloudwatch | OTLP/gRPC (4317) | SigV4 in the gRPC metadata, or API key + `x-amz-security-token` metadata |
+| ecr | registry `/v2/` | `GetAuthorizationToken` token (carries the session token), or basic auth + `X-Amz-Security-Token` header (`ecr.registryBasicAuth`) |
+| shared | `iamauth.Enforcement.CheckKey`, `iamauth.SigV4Verifier` | the session token argument / SigV4 headers |
+
+Routes that never take access keys: the SSM agent API (`/agent/`, `/v1/data-channel/`, agent tokens),
+the OpenFlags SDK data plane (SDK keys), StatsD (UDP, unauthenticated), the console (its own password),
+and OpenS3 browser POST uploads (not implemented).
+
 ## IRSA for Kubernetes (k3s, kind, ...)
 
 Pods get role credentials from their ServiceAccount token with `sts:AssumeRoleWithWebIdentity`, exactly like

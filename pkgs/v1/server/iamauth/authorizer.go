@@ -266,10 +266,11 @@ type Enforcement struct {
 
 // CheckKey authenticates an access key and its secret with OpenIAM and
 // authorizes one action on resource for it, for endpoints authenticated by
-// API keys instead of SigV4 (metric intakes). r may be nil (gRPC). It
-// returns the caller identity.
-func (e *Enforcement) CheckKey(ctx context.Context, r *http.Request, accessKeyID, secret, action, resource string, extra iampolicy.Context) (*iampolicy.Identity, error) {
-	id, err := e.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, "")
+// API keys instead of SigV4 (metric intakes). sessionToken is the session
+// token of temporary credentials ("" for long-term keys; see
+// SessionTokenHeader). r may be nil (gRPC). It returns the caller identity.
+func (e *Enforcement) CheckKey(ctx context.Context, r *http.Request, accessKeyID, secret, sessionToken, action, resource string, extra iampolicy.Context) (*iampolicy.Identity, error) {
+	id, err := e.Resolver.AuthenticateSecret(ctx, accessKeyID, secret, sessionToken)
 	if err != nil {
 		return nil, err
 	}
