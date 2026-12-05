@@ -2,8 +2,8 @@ apiVersion: v2
 name: tickets
 description: OpenTickets - a self-hosted AWS-compatible Linear-style issue tracking (workspaces, teams, issues, projects, cycles) with an AWS-style API server
 type: application
-version: "0.9.0"
-appVersion: "v0.9.0"
+version: "0.10.0"
+appVersion: "v0.10.0"
 keywords:
   - tickets
   - aws
