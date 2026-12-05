@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,6 +57,11 @@ type Store interface {
 	// ApproximateNumberOfMessagesDelayed returns the approximate number of delayed messages.
 	ApproximateNumberOfMessagesDelayed() int
 
+	// MessageCounts returns the available, in-flight and delayed counts taken
+	// at the same instant, in one pass. Prefer it over the three
+	// ApproximateNumberOf* methods when more than one count is needed.
+	MessageCounts() MessageCounts
+
 	// Purge removes all messages from the queue.
 	// Returns an error if the store fails to purge messages.
 	Purge(ctx context.Context) error
@@ -64,6 +70,17 @@ type Store interface {
 	// Returns an error if cleanup fails (e.g. database close error).
 	Close() error
 }
+
+// MessageCounts holds the approximate message counts of a queue.
+type MessageCounts struct {
+	Available int // visible, ready to be received
+	InFlight  int // received, visibility timeout not expired yet
+	Delayed   int // sent with a delay that has not elapsed yet
+}
+
+// MaintenanceInterval is how often stores run their full-queue housekeeping
+// (retention expiry) from ReceiveMessages, instead of on every call.
+const MaintenanceInterval = 30 * time.Second
 
 // StoreFactory creates a new Store instance for a queue.
 // It receives the queue name, visibility timeout, server secret, and queue attributes
@@ -156,6 +173,66 @@ func GenerateReceiptHandle(queueName, messageID string, now time.Time, serverSec
 		return "", fmt.Errorf("failed to marshal receipt handle: %w", err)
 	}
 	return base64.StdEncoding.EncodeToString(encoded), nil
+}
+
+// MessageIDFromReceiptHandle verifies a receipt handle produced by
+// GenerateReceiptHandle and returns the message ID it was issued for, so
+// stores can look the message up directly instead of scanning the queue.
+// ok is false for a malformed, foreign or tampered handle.
+func MessageIDFromReceiptHandle(handle, queueName string, serverSecret []byte) (string, bool) {
+	raw, err := base64.StdEncoding.DecodeString(handle)
+	if err != nil {
+		return "", false
+	}
+	var parts map[string]string
+	if err := json.Unmarshal(raw, &parts); err != nil {
+		return "", false
+	}
+	data, err := base64.StdEncoding.DecodeString(parts["data"])
+	if err != nil {
+		return "", false
+	}
+	signature, err := hex.DecodeString(parts["signature"])
+	if err != nil {
+		return "", false
+	}
+	mac := hmac.New(sha256.New, serverSecret)
+	mac.Write(data)
+	if !hmac.Equal(signature, mac.Sum(nil)) {
+		return "", false
+	}
+	var info types.ReceiptHandleInfo
+	if err := json.Unmarshal(data, &info); err != nil || info.QueueName != queueName || info.MessageID == "" {
+		return "", false
+	}
+	return info.MessageID, true
+}
+
+// Notifier wakes long-polling receivers when messages may have become
+// available. Wait returns a channel closed by the next Notify.
+type Notifier struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// Wait returns a channel that is closed on the next Notify call.
+func (n *Notifier) Wait() <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ch == nil {
+		n.ch = make(chan struct{})
+	}
+	return n.ch
+}
+
+// Notify wakes every receiver currently waiting.
+func (n *Notifier) Notify() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ch != nil {
+		close(n.ch)
+		n.ch = nil
+	}
 }
 
 // GenerateNonce creates a random hex string.

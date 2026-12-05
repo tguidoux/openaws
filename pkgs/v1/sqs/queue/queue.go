@@ -162,6 +162,12 @@ func (q *Queue) ApproximateNumberOfMessagesDelayed() int {
 	return q.store.ApproximateNumberOfMessagesDelayed()
 }
 
+// MessageCounts returns the available, in-flight and delayed counts from a
+// single store read.
+func (q *Queue) MessageCounts() store.MessageCounts {
+	return q.store.MessageCounts()
+}
+
 // GetAttribute returns a specific attribute or a computed one.
 func (q *Queue) GetAttribute(name string) (string, bool) {
 	switch name {

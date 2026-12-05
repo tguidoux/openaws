@@ -275,7 +275,7 @@ type Store interface {
 | Backend | Package | Notes |
 |---------|---------|-------|
 | Memory | `kv/memory` | Single RWMutex; buffered writes give rollback semantics |
-| SQLite | `kv/sqlite` | One `kv(bucket, key, value)` table, WAL mode, byte-range prefix scans |
+| SQLite | `kv/sqlite` | One `kv(bucket, key, value)` table, byte-range prefix scans. `OpenDB` (used by `Open` and by OpenSQS) sets `busy_timeout`, WAL, `synchronous=NORMAL` and `_txlock=immediate` on every pooled connection |
 | Badger | `kv/badger` | `kv:<bucket>\x00<key>` keys, retries on `ErrConflict` |
 | Postgres | `kv/postgres` | Same schema as SQLite via `database/sql` + pgx |
 

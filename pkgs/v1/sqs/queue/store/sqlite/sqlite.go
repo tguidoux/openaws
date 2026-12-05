@@ -52,6 +52,11 @@ type SQLiteStore struct {
 
 	// Message retention (seconds); 0 means use default
 	messageRetentionPeriod int
+
+	// lastMaintenance is when retention expiry last ran (throttled).
+	lastMaintenance time.Time
+	// notifier wakes long-polling receivers when messages become available.
+	notifier store.Notifier
 }
 
 // NewSQLiteStore creates a new SQLite-backed message store.
@@ -114,11 +119,87 @@ func (s *SQLiteStore) initSchema() error {
 			message_dedup_id TEXT NOT NULL DEFAULT '',
 			message_group_id TEXT NOT NULL DEFAULT ''
 		);
-		CREATE INDEX IF NOT EXISTS idx_%s_visible_at ON %s (queue_name, visible_at);
-		CREATE INDEX IF NOT EXISTS idx_%s_receipt_handle ON %s (receipt_handle);
-		CREATE INDEX IF NOT EXISTS idx_%s_group_id ON %s (message_group_id);
-	`, tableName, tableName, tableName, tableName, tableName, tableName, tableName))
+		CREATE INDEX IF NOT EXISTS idx_%[1]s_receipt_handle ON %[1]s (receipt_handle);
+		CREATE INDEX IF NOT EXISTS idx_%[1]s_group_id ON %[1]s (message_group_id);
+		-- The legacy (queue_name, visible_at) index cannot serve visible_at
+		-- filters (queue_name is never constrained): every query was a full scan.
+		DROP INDEX IF EXISTS idx_%[1]s_visible_at;
+		-- Covering (visible_at, sent_timestamp): counts and the next-visible
+		-- lookup never read the table rows.
+		CREATE INDEX IF NOT EXISTS idx_%[1]s_visible ON %[1]s (visible_at, sent_timestamp);
+		CREATE INDEX IF NOT EXISTS idx_%[1]s_sent ON %[1]s (sent_timestamp);
+		-- Received messages only: in-flight counts, FIFO group locks and redrive.
+		CREATE INDEX IF NOT EXISTS idx_%[1]s_received ON %[1]s (visible_at, sent_timestamp) WHERE receipt_handle != '';
+	`, tableName))
 	return err
+}
+
+// messageColumns is the column list read by scanMessage.
+const messageColumns = `id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
+	sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id`
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+// scanMessage reads one row selected with messageColumns. It returns the
+// message, its receive count and its first receive time (zero if never received).
+func (s *SQLiteStore) scanMessage(rows rowScanner) (*types.Message, int, time.Time, error) {
+	var (
+		id, body, md5OfBody, md5OfMsgAttrs, msgAttrsJSON, sysAttrsJSON string
+		sentTs, receiveCount, firstReceived                            int64
+		sequenceNumber, dedupID, groupID                               string
+	)
+	if err := rows.Scan(&id, &body, &md5OfBody, &md5OfMsgAttrs, &msgAttrsJSON, &sysAttrsJSON,
+		&sentTs, &receiveCount, &firstReceived, &sequenceNumber, &dedupID, &groupID); err != nil {
+		return nil, 0, time.Time{}, err
+	}
+	msg := &types.Message{
+		MessageID:              id,
+		Body:                   body,
+		MD5OfBody:              md5OfBody,
+		MD5OfMessageAttributes: md5OfMsgAttrs,
+		SentTimestamp:          time.UnixMilli(sentTs),
+		SequenceNumber:         sequenceNumber,
+		MessageDeduplicationID: dedupID,
+		MessageGroupID:         groupID,
+	}
+	if msgAttrsJSON != "" && msgAttrsJSON != "{}" {
+		var attrs map[string]types.MessageAttribute
+		if err := json.Unmarshal([]byte(msgAttrsJSON), &attrs); err != nil {
+			s.logErrorf("sqlite: failed to unmarshal message attributes for message %s: %v", id, err)
+		} else {
+			msg.MessageAttributes = attrs
+		}
+	}
+	if sysAttrsJSON != "" && sysAttrsJSON != "{}" {
+		var sysAttrs map[string]types.MessageSystemAttribute
+		if err := json.Unmarshal([]byte(sysAttrsJSON), &sysAttrs); err != nil {
+			s.logErrorf("sqlite: failed to unmarshal system attributes for message %s: %v", id, err)
+		} else {
+			msg.SystemAttributes = sysAttrs
+		}
+	}
+	var first time.Time
+	if firstReceived > 0 {
+		first = time.UnixMilli(firstReceived)
+	}
+	return msg, int(receiveCount), first, nil
+}
+
+func (s *SQLiteStore) logErrorf(format string, args ...any) {
+	if s.log != nil {
+		s.log.Errorf(format, args...)
+	}
+}
+
+// retentionCutoff returns the send time before which messages are expired.
+func (s *SQLiteStore) retentionCutoff(now time.Time) int64 {
+	retention := s.messageRetentionPeriod
+	if retention <= 0 {
+		retention = types.DefaultMessageRetentionPeriod
+	}
+	return now.Add(-time.Duration(retention) * time.Second).UnixMilli()
 }
 
 // loadSequenceCounter queries the database for the highest sequence number
@@ -223,26 +304,32 @@ func (s *SQLiteStore) SendMessage(ctx context.Context, msg *types.Message, delay
 		"", 0, 0,
 		msg.SequenceNumber, msg.MessageDeduplicationID, msg.MessageGroupID,
 	)
-
+	if err == nil {
+		// Delayed sends too: waiters re-read when the next message becomes visible.
+		s.notifier.Notify()
+	}
 	return err
 }
 
-// deleteExpiredMessages removes messages older than the retention period.
-// Called lazily during ReceiveMessages to avoid a background goroutine.
-func (s *SQLiteStore) deleteExpiredMessages(ctx context.Context) {
-	retention := s.messageRetentionPeriod
-	if retention <= 0 {
-		retention = types.DefaultMessageRetentionPeriod
+// deleteExpiredMessagesLocked removes messages older than the retention
+// period. Called lazily from ReceiveMessages, at most once per
+// store.MaintenanceInterval: expired messages are already hidden from
+// receives, peeks and counts in between. The caller must hold the mutex.
+func (s *SQLiteStore) deleteExpiredMessagesLocked(ctx context.Context, now time.Time) {
+	if now.Sub(s.lastMaintenance) < store.MaintenanceInterval {
+		return
 	}
-	cutoff := store.Now().Add(-time.Duration(retention) * time.Second).UnixMilli()
-	tableName := s.tableName()
-	_, _ = s.db.ExecContext(ctx, fmt.Sprintf(
-		`DELETE FROM %s WHERE sent_timestamp < ?`, tableName,
-	), cutoff)
+	s.lastMaintenance = now
+	if _, err := s.db.ExecContext(ctx, fmt.Sprintf(
+		`DELETE FROM %s WHERE sent_timestamp < ?`, s.tableName(),
+	), s.retentionCutoff(now)); err != nil {
+		s.logErrorf("sqlite: failed to delete expired messages: %v", err)
+	}
 }
 
 // ReceiveMessages retrieves up to maxMessages visible messages.
-// Long polling is implemented via a polling loop with short sleeps.
+// Long polling waits for a send (or visibility change) on this store, or for
+// the next delayed/in-flight message to become visible, whichever is first.
 func (s *SQLiteStore) ReceiveMessages(ctx context.Context, maxMessages int, visibilityTimeout int, waitTimeSeconds int) ([]*types.Message, error) {
 	if visibilityTimeout <= 0 {
 		visibilityTimeout = s.visibilityTimeout
@@ -254,278 +341,197 @@ func (s *SQLiteStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 	}
 
 	for {
-		s.mu.Lock()
-		if s.closed {
-			s.mu.Unlock()
-			return nil, fmt.Errorf("store is closed")
-		}
+		// Subscribe before looking so a send between the query and the wait
+		// is not missed.
+		wake := s.notifier.Wait()
 
-		// Check for messages that need to be redrived to a DLQ
-		s.redriveIfNeededLocked(ctx)
-
-		// Lazily delete messages that have exceeded their retention period
-		s.deleteExpiredMessages(ctx)
-
-		now := store.Now()
-		tableName := s.tableName()
-
-		// Select visible messages (visible_at <= now), ordered by sent_timestamp
-		// For FIFO: need to handle one in-flight per message group
-		// Note: messages whose visibility timeout expired still have an old receipt_handle,
-		// so we only check visible_at, not receipt_handle.
-		var query string
-		var args []interface{}
-		args = append(args, now.UnixMilli(), maxMessages)
-
-		if s.isFifo {
-			// Single query with subquery: exclude groups that have in-flight messages
-			query = fmt.Sprintf(`
-				SELECT id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
-				       sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id
-				FROM %s
-				WHERE visible_at <= ?
-				  AND message_group_id NOT IN (
-				      SELECT message_group_id FROM %s
-				      WHERE receipt_handle != '' AND visible_at > ?
-				  )
-				ORDER BY sent_timestamp ASC
-				LIMIT ?
-			`, tableName, tableName)
-			// Insert the "now" for the subquery before maxMessages
-			args = args[:1] // keep now.UnixMilli()
-			args = append(args, now.UnixMilli(), maxMessages)
-		} else {
-			query = fmt.Sprintf(`
-				SELECT id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
-				       sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id
-				FROM %s
-				WHERE visible_at <= ?
-				ORDER BY sent_timestamp ASC
-				LIMIT ?
-			`, tableName)
-		}
-
-		rows, err := s.db.QueryContext(ctx, query, args...)
+		result, nextVisibleAt, err := s.receiveOnce(ctx, maxMessages, visibilityTimeout)
 		if err != nil {
-			s.mu.Unlock()
-			return nil, fmt.Errorf("failed to query messages: %w", err)
+			return nil, err
 		}
-
-		type candidate struct {
-			msg           *types.Message
-			receiveCount  int
-			firstReceived time.Time
-		}
-		var candidates []candidate
-		// Track which groups are already selected (for FIFO single-message-per-group)
-		inFlightGroups := make(map[string]bool)
-
-		for rows.Next() {
-			var (
-				id, body, md5OfBody, md5OfMsgAttrs, msgAttrsJSON, sysAttrsJSON string
-				sentTs, receiveCount, firstReceived                            int64
-				sequenceNumber, dedupID, groupID                               string
-			)
-
-			if err := rows.Scan(&id, &body, &md5OfBody, &md5OfMsgAttrs, &msgAttrsJSON, &sysAttrsJSON,
-				&sentTs, &receiveCount, &firstReceived, &sequenceNumber, &dedupID, &groupID); err != nil {
-				rows.Close()
-				s.mu.Unlock()
-				return nil, fmt.Errorf("failed to scan message: %w", err)
-			}
-
-			// FIFO: skip if this group was already selected in this batch
-			if s.isFifo && groupID != "" {
-				if inFlightGroups[groupID] {
-					continue
-				}
-				inFlightGroups[groupID] = true
-			}
-
-			msg := &types.Message{
-				MessageID:              id,
-				Body:                   body,
-				MD5OfBody:              md5OfBody,
-				MD5OfMessageAttributes: md5OfMsgAttrs,
-				SentTimestamp:          time.UnixMilli(sentTs),
-				SequenceNumber:         sequenceNumber,
-				MessageDeduplicationID: dedupID,
-				MessageGroupID:         groupID,
-			}
-
-			// Deserialize message attributes
-			if msgAttrsJSON != "" && msgAttrsJSON != "{}" {
-				var attrs map[string]types.MessageAttribute
-				if err := json.Unmarshal([]byte(msgAttrsJSON), &attrs); err != nil {
-					s.log.Errorf("sqlite: failed to unmarshal message attributes for message %s: %v", id, err)
-				} else {
-					msg.MessageAttributes = attrs
-				}
-			}
-
-			// Deserialize system attributes
-			if sysAttrsJSON != "" && sysAttrsJSON != "{}" {
-				var sysAttrs map[string]types.MessageSystemAttribute
-				if err := json.Unmarshal([]byte(sysAttrsJSON), &sysAttrs); err != nil {
-					s.log.Errorf("sqlite: failed to unmarshal system attributes for message %s: %v", id, err)
-				} else {
-					msg.SystemAttributes = sysAttrs
-				}
-			}
-
-			candidates = append(candidates, candidate{
-				msg:           msg,
-				receiveCount:  int(receiveCount),
-				firstReceived: time.UnixMilli(firstReceived),
-			})
-		}
-		rows.Close()
-
-		if len(candidates) == 0 {
-			// No messages available
-			if waitTimeSeconds <= 0 {
-				s.mu.Unlock()
-				return []*types.Message{}, nil
-			}
-
-			s.mu.Unlock()
-			remaining := time.Until(deadline)
-			if remaining <= 0 {
-				return []*types.Message{}, nil
-			}
-
-			// Poll every 200ms
-			sleepDur := 200 * time.Millisecond
-			if remaining < sleepDur {
-				sleepDur = remaining
-			}
-			select {
-			case <-time.After(sleepDur):
-				continue
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-		}
-
-		// Process candidates: update visibility, assign receipt handles
-		var result []*types.Message
-		newVisibleAt := now.Add(time.Duration(visibilityTimeout) * time.Second)
-
-		for _, c := range candidates {
-			newReceiveCount := c.receiveCount + 1
-			firstReceived := c.firstReceived
-			if firstReceived.IsZero() {
-				firstReceived = now
-			}
-
-			receiptHandle := s.generateReceiptHandle(c.msg.MessageID, now)
-
-			// Update the row with new receipt handle and visibility
-			_, err := s.db.ExecContext(ctx, fmt.Sprintf(`
-				UPDATE %s SET receipt_handle = ?, visible_at = ?, receive_count = ?, first_received_at = ?
-				WHERE id = ?
-			`, tableName), receiptHandle, newVisibleAt.UnixMilli(), newReceiveCount, firstReceived.UnixMilli(), c.msg.MessageID)
-			if err != nil {
-				continue
-			}
-
-			c.msg.ReceiptHandle = receiptHandle
-			c.msg.IsVisible = false
-			c.msg.ApproximateReceiveCount = newReceiveCount
-			c.msg.ReceivedTimestamp = now
-			c.msg.ApproximateFirstReceiveTimestamp = firstReceived
-
-			result = append(result, c.msg)
-
-			if len(result) >= maxMessages {
-				break
-			}
-		}
-
-		s.mu.Unlock()
-
-		if len(result) > 0 {
+		if len(result) > 0 || waitTimeSeconds <= 0 {
 			return result, nil
 		}
 
-		// All candidates were claimed by another receiver — retry
-		if waitTimeSeconds <= 0 {
-			return []*types.Message{}, nil
-		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			return []*types.Message{}, nil
 		}
+		if nextVisibleAt > 0 {
+			if untilVisible := time.Until(time.UnixMilli(nextVisibleAt)); untilVisible < remaining {
+				remaining = max(untilVisible, 10*time.Millisecond)
+			}
+		}
+		timer := time.NewTimer(remaining)
 		select {
-		case <-time.After(100 * time.Millisecond):
-			continue
+		case <-wake:
+		case <-timer.C:
 		case <-ctx.Done():
+			timer.Stop()
 			return nil, ctx.Err()
 		}
+		timer.Stop()
 	}
 }
 
-// PeekMessages returns up to maxMessages visible messages without changing
-// their state.
-func (s *SQLiteStore) PeekMessages(ctx context.Context, maxMessages int) ([]*types.Message, error) {
+// receiveOnce claims up to maxMessages visible messages in one transaction.
+// When none is available it returns the next time (Unix ms) a message becomes
+// visible, or 0 when no message is pending.
+func (s *SQLiteStore) receiveOnce(ctx context.Context, maxMessages, visibilityTimeout int) ([]*types.Message, int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
+		return nil, 0, fmt.Errorf("store is closed")
+	}
+
+	now := store.Now()
+	s.redriveIfNeededLocked(ctx)
+	s.deleteExpiredMessagesLocked(ctx, now)
+
+	tableName := s.tableName()
+	nowMilli := now.UnixMilli()
+	cutoff := s.retentionCutoff(now)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to begin receive transaction: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	// Messages whose visibility timeout expired keep their old receipt_handle,
+	// so only visible_at decides visibility.
+	var rows *sql.Rows
+	if s.isFifo {
+		// Exclude groups that have an in-flight message.
+		rows, err = tx.QueryContext(ctx, fmt.Sprintf(`
+			SELECT %s FROM %s
+			WHERE visible_at <= ? AND sent_timestamp >= ?
+			  AND message_group_id NOT IN (
+			      SELECT message_group_id FROM %s
+			      WHERE receipt_handle != '' AND visible_at > ?
+			  )
+			ORDER BY sent_timestamp ASC
+			LIMIT ?
+		`, messageColumns, tableName, tableName), nowMilli, cutoff, nowMilli, maxMessages)
+	} else {
+		rows, err = tx.QueryContext(ctx, fmt.Sprintf(`
+			SELECT %s FROM %s
+			WHERE visible_at <= ? AND sent_timestamp >= ?
+			ORDER BY sent_timestamp ASC
+			LIMIT ?
+		`, messageColumns, tableName), nowMilli, cutoff, maxMessages)
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to query messages: %w", err)
+	}
+
+	type candidate struct {
+		msg           *types.Message
+		receiveCount  int
+		firstReceived time.Time
+	}
+	var candidates []candidate
+	// FIFO: a single message per group in a batch.
+	selectedGroups := make(map[string]bool)
+	for rows.Next() {
+		msg, receiveCount, firstReceived, err := s.scanMessage(rows)
+		if err != nil {
+			rows.Close()
+			return nil, 0, fmt.Errorf("failed to scan message: %w", err)
+		}
+		if s.isFifo && msg.MessageGroupID != "" {
+			if selectedGroups[msg.MessageGroupID] {
+				continue
+			}
+			selectedGroups[msg.MessageGroupID] = true
+		}
+		candidates = append(candidates, candidate{msg: msg, receiveCount: receiveCount, firstReceived: firstReceived})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to read messages: %w", err)
+	}
+
+	if len(candidates) == 0 {
+		var next sql.NullInt64
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(
+			`SELECT MIN(visible_at) FROM %s WHERE visible_at > ?`, tableName,
+		), nowMilli).Scan(&next); err != nil {
+			return nil, 0, fmt.Errorf("failed to query next visible message: %w", err)
+		}
+		return []*types.Message{}, next.Int64, nil
+	}
+
+	update, err := tx.PrepareContext(ctx, fmt.Sprintf(`
+		UPDATE %s SET receipt_handle = ?, visible_at = ?, receive_count = ?, first_received_at = ?
+		WHERE id = ?
+	`, tableName))
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to prepare receive update: %w", err)
+	}
+	defer update.Close()
+
+	newVisibleAt := now.Add(time.Duration(visibilityTimeout) * time.Second)
+	result := make([]*types.Message, 0, len(candidates))
+	for _, c := range candidates {
+		newReceiveCount := c.receiveCount + 1
+		firstReceived := c.firstReceived
+		if firstReceived.IsZero() {
+			firstReceived = now
+		}
+		receiptHandle := s.generateReceiptHandle(c.msg.MessageID, now)
+		if _, err := update.ExecContext(ctx, receiptHandle, newVisibleAt.UnixMilli(), newReceiveCount,
+			firstReceived.UnixMilli(), c.msg.MessageID); err != nil {
+			return nil, 0, fmt.Errorf("failed to update received message: %w", err)
+		}
+		c.msg.ReceiptHandle = receiptHandle
+		c.msg.IsVisible = false
+		c.msg.ApproximateReceiveCount = newReceiveCount
+		c.msg.ReceivedTimestamp = now
+		c.msg.ApproximateFirstReceiveTimestamp = firstReceived
+		result = append(result, c.msg)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, 0, fmt.Errorf("failed to commit receive: %w", err)
+	}
+	return result, 0, nil
+}
+
+// PeekMessages returns up to maxMessages visible messages without changing
+// their state. It only reads, so it does not wait for in-progress writes.
+func (s *SQLiteStore) PeekMessages(ctx context.Context, maxMessages int) ([]*types.Message, error) {
+	if s.isClosed() {
 		return nil, fmt.Errorf("store is closed")
 	}
+	now := store.Now()
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
-		       sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id
-		FROM %s
-		WHERE visible_at <= ?
+		SELECT %s FROM %s
+		WHERE visible_at <= ? AND sent_timestamp >= ?
 		ORDER BY sent_timestamp ASC
 		LIMIT ?
-	`, s.tableName()), store.Now().UnixMilli(), maxMessages)
+	`, messageColumns, s.tableName()), now.UnixMilli(), s.retentionCutoff(now), maxMessages)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query messages: %w", err)
 	}
 	defer rows.Close()
 	result := []*types.Message{}
 	for rows.Next() {
-		var (
-			id, body, md5OfBody, md5OfMsgAttrs, msgAttrsJSON, sysAttrsJSON string
-			sentTs, receiveCount, firstReceived                            int64
-			sequenceNumber, dedupID, groupID                               string
-		)
-		if err := rows.Scan(&id, &body, &md5OfBody, &md5OfMsgAttrs, &msgAttrsJSON, &sysAttrsJSON,
-			&sentTs, &receiveCount, &firstReceived, &sequenceNumber, &dedupID, &groupID); err != nil {
+		msg, receiveCount, firstReceived, err := s.scanMessage(rows)
+		if err != nil {
 			return nil, fmt.Errorf("failed to scan message: %w", err)
 		}
-		msg := &types.Message{
-			MessageID:               id,
-			Body:                    body,
-			MD5OfBody:               md5OfBody,
-			MD5OfMessageAttributes:  md5OfMsgAttrs,
-			SentTimestamp:           time.UnixMilli(sentTs),
-			SequenceNumber:          sequenceNumber,
-			MessageDeduplicationID:  dedupID,
-			MessageGroupID:          groupID,
-			IsVisible:               true,
-			ApproximateReceiveCount: int(receiveCount),
-		}
-		if firstReceived > 0 {
-			msg.ApproximateFirstReceiveTimestamp = time.UnixMilli(firstReceived)
-		}
-		if msgAttrsJSON != "" && msgAttrsJSON != "{}" {
-			var attrs map[string]types.MessageAttribute
-			if json.Unmarshal([]byte(msgAttrsJSON), &attrs) == nil {
-				msg.MessageAttributes = attrs
-			}
-		}
-		if sysAttrsJSON != "" && sysAttrsJSON != "{}" {
-			var sysAttrs map[string]types.MessageSystemAttribute
-			if json.Unmarshal([]byte(sysAttrsJSON), &sysAttrs) == nil {
-				msg.SystemAttributes = sysAttrs
-			}
-		}
+		msg.IsVisible = true
+		msg.ApproximateReceiveCount = receiveCount
+		msg.ApproximateFirstReceiveTimestamp = firstReceived
 		result = append(result, msg)
 	}
 	return result, rows.Err()
+}
+
+func (s *SQLiteStore) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
 }
 
 // DeleteMessageByID removes a message by its message ID.
@@ -564,13 +570,14 @@ func (s *SQLiteStore) DeleteMessage(ctx context.Context, receiptHandle string) e
 
 	rows, err := result.RowsAffected()
 	if err != nil {
-		s.log.Errorf("sqlite: failed to get rows affected for delete: %v", err)
+		s.logErrorf("sqlite: failed to get rows affected for delete: %v", err)
 		return nil
 	}
 	if rows == 0 {
 		return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 	}
-
+	// Deleting an in-flight message unblocks the rest of its FIFO group.
+	s.notifier.Notify()
 	return nil
 }
 
@@ -597,12 +604,13 @@ func (s *SQLiteStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 		}
 		rows, err := result.RowsAffected()
 		if err != nil {
-			s.log.Errorf("sqlite: failed to get rows affected for visibility change: %v", err)
+			s.logErrorf("sqlite: failed to get rows affected for visibility change: %v", err)
 			return nil
 		}
 		if rows == 0 {
 			return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 		}
+		s.notifier.Notify()
 		return nil
 	}
 
@@ -617,62 +625,57 @@ func (s *SQLiteStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 
 	rows, err := result.RowsAffected()
 	if err != nil {
-		s.log.Errorf("sqlite: failed to get rows affected for visibility change: %v", err)
+		s.logErrorf("sqlite: failed to get rows affected for visibility change: %v", err)
 		return nil
 	}
 	if rows == 0 {
 		return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 	}
-
+	// A shorter timeout moves the next visibility earlier than waiters expect.
+	s.notifier.Notify()
 	return nil
 }
 
 // ApproximateNumberOfMessages returns the count of visible messages.
 func (s *SQLiteStore) ApproximateNumberOfMessages() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := store.Now().UnixMilli()
-	tableName := s.tableName()
-	var count int
-	if err := s.db.QueryRow(fmt.Sprintf(
-		`SELECT COUNT(*) FROM %s WHERE visible_at <= ?`, tableName,
-	), now).Scan(&count); err != nil {
-		return 0
-	}
-	return count
+	return s.MessageCounts().Available
 }
 
 // ApproximateNumberOfMessagesNotVisible returns the count of in-flight messages.
 func (s *SQLiteStore) ApproximateNumberOfMessagesNotVisible() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := store.Now().UnixMilli()
-	tableName := s.tableName()
-	var count int
-	if err := s.db.QueryRow(fmt.Sprintf(
-		`SELECT COUNT(*) FROM %s WHERE visible_at > ? AND receipt_handle != ''`, tableName,
-	), now).Scan(&count); err != nil {
-		return 0
-	}
-	return count
+	return s.MessageCounts().InFlight
 }
 
 // ApproximateNumberOfMessagesDelayed returns the count of delayed messages.
 func (s *SQLiteStore) ApproximateNumberOfMessagesDelayed() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.MessageCounts().Delayed
+}
 
-	now := store.Now().UnixMilli()
-	tableName := s.tableName()
-	var count int
-	if err := s.db.QueryRow(fmt.Sprintf(
-		`SELECT COUNT(*) FROM %s WHERE visible_at > ? AND receipt_handle = ''`, tableName,
-	), now).Scan(&count); err != nil {
-		return 0
+// MessageCounts returns the three counts from one read, without taking the
+// store mutex (WAL readers never wait for the writer). Messages past their
+// retention period are not counted, even before they are deleted.
+func (s *SQLiteStore) MessageCounts() store.MessageCounts {
+	now := store.Now()
+	nowMilli := now.UnixMilli()
+	var available, pending, inFlight sql.NullInt64
+	// available: index range on visible_at; pending (in-flight + delayed):
+	// rows with visible_at > now only; in-flight: the partial index of
+	// received messages.
+	err := s.db.QueryRow(fmt.Sprintf(`
+		SELECT
+			(SELECT COUNT(*) FROM %[1]s WHERE visible_at <= ?1 AND sent_timestamp >= ?2),
+			(SELECT COUNT(*) FROM %[1]s WHERE visible_at > ?1 AND sent_timestamp >= ?2),
+			(SELECT COUNT(*) FROM %[1]s WHERE visible_at > ?1 AND receipt_handle != '' AND sent_timestamp >= ?2)
+	`, s.tableName()), nowMilli, s.retentionCutoff(now)).Scan(&available, &pending, &inFlight)
+	if err != nil {
+		s.logErrorf("sqlite: failed to count messages: %v", err)
+		return store.MessageCounts{}
 	}
-	return count
+	return store.MessageCounts{
+		Available: int(available.Int64),
+		InFlight:  int(inFlight.Int64),
+		Delayed:   int(pending.Int64 - inFlight.Int64),
+	}
 }
 
 // Purge removes all messages from the store.
@@ -733,81 +736,45 @@ func (s *SQLiteStore) redriveIfNeededLocked(ctx context.Context) {
 	tableName := s.tableName()
 
 	// Find messages that have become visible again (visibility expired) and
-	// whose receive count exceeds maxReceiveCount
+	// whose receive count exceeds maxReceiveCount (partial index of received messages).
 	query := fmt.Sprintf(`
-		SELECT id, body, md5_of_body, md5_of_message_attributes, message_attributes, system_attributes,
-		       sent_timestamp, receive_count, first_received_at, sequence_number, message_dedup_id, message_group_id
-		FROM %s
-		WHERE visible_at <= ? AND receipt_handle != '' AND receive_count >= ?
-	`, tableName)
+		SELECT %s FROM %s
+		WHERE receipt_handle != '' AND visible_at <= ? AND receive_count >= ?
+	`, messageColumns, tableName)
 
 	rows, err := s.db.QueryContext(ctx, query, now.UnixMilli(), s.maxReceiveCount)
 	if err != nil {
-		s.log.Errorf("sqlite: failed to query messages for redrive: %v", err)
+		s.logErrorf("sqlite: failed to query messages for redrive: %v", err)
 		return
 	}
-	defer rows.Close()
 
 	var toRedrive []*types.Message
 	var idsToDelete []string
-
 	for rows.Next() {
-		var (
-			id, body, md5OfBody, md5OfMsgAttrs, msgAttrsJSON, sysAttrsJSON string
-			sentTs, receiveCount, firstReceived                            int64
-			sequenceNumber, dedupID, groupID                               string
-		)
-
-		if err := rows.Scan(&id, &body, &md5OfBody, &md5OfMsgAttrs, &msgAttrsJSON, &sysAttrsJSON,
-			&sentTs, &receiveCount, &firstReceived, &sequenceNumber, &dedupID, &groupID); err != nil {
-			s.log.Errorf("sqlite: failed to scan redrive row: %v", err)
+		msg, _, _, err := s.scanMessage(rows)
+		if err != nil {
+			s.logErrorf("sqlite: failed to scan redrive row: %v", err)
 			continue
 		}
-
-		msg := &types.Message{
-			MessageID:              id,
-			Body:                   body,
-			MD5OfBody:              md5OfBody,
-			MD5OfMessageAttributes: md5OfMsgAttrs,
-			SentTimestamp:          time.UnixMilli(sentTs),
-			SequenceNumber:         sequenceNumber,
-			MessageDeduplicationID: dedupID,
-			MessageGroupID:         groupID,
-		}
-
-		if msgAttrsJSON != "" && msgAttrsJSON != "{}" {
-			var attrs map[string]types.MessageAttribute
-			if err := json.Unmarshal([]byte(msgAttrsJSON), &attrs); err != nil {
-				s.log.Errorf("sqlite: failed to unmarshal message attributes during redrive for message %s: %v", id, err)
-			} else {
-				msg.MessageAttributes = attrs
-			}
-		}
-
-		if sysAttrsJSON != "" && sysAttrsJSON != "{}" {
-			var sysAttrs map[string]types.MessageSystemAttribute
-			if err := json.Unmarshal([]byte(sysAttrsJSON), &sysAttrs); err != nil {
-				s.log.Errorf("sqlite: failed to unmarshal system attributes during redrive for message %s: %v", id, err)
-			} else {
-				msg.SystemAttributes = sysAttrs
-			}
-		}
-
 		toRedrive = append(toRedrive, msg)
-		idsToDelete = append(idsToDelete, id)
+		idsToDelete = append(idsToDelete, msg.MessageID)
+	}
+	rows.Close()
+	if len(toRedrive) == 0 {
+		return
 	}
 
 	// Redrive messages and delete from this queue atomically
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		s.log.Errorf("sqlite: failed to begin redrive transaction: %v", err)
+		s.logErrorf("sqlite: failed to begin redrive transaction: %v", err)
 		return
 	}
 	defer tx.Rollback() //nolint:errcheck
 
 	deleteStmt, err := tx.PrepareContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, tableName))
 	if err != nil {
-		s.log.Errorf("sqlite: failed to prepare redrive delete statement: %v", err)
+		s.logErrorf("sqlite: failed to prepare redrive delete statement: %v", err)
 		return
 	}
 	defer deleteStmt.Close()
@@ -816,14 +783,14 @@ func (s *SQLiteStore) redriveIfNeededLocked(ctx context.Context) {
 	// to avoid deadlock if redriveFunc accesses the same DB connection.
 	for i, msg := range toRedrive {
 		if _, err := deleteStmt.ExecContext(ctx, idsToDelete[i]); err != nil {
-			s.log.Errorf("sqlite: failed to delete redrived message %s: %v", idsToDelete[i], err)
+			s.logErrorf("sqlite: failed to delete redrived message %s: %v", idsToDelete[i], err)
 			return
 		}
 		store.PrepareForRedrive(msg)
 	}
 
 	if err := tx.Commit(); err != nil {
-		s.log.Errorf("sqlite: failed to commit redrive transaction: %v", err)
+		s.logErrorf("sqlite: failed to commit redrive transaction: %v", err)
 		return
 	}
 

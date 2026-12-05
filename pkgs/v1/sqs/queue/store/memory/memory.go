@@ -16,9 +16,13 @@ import (
 type MemoryStore struct {
 	mu                        sync.Mutex
 	messages                  []*memoryMessage
+	byID                      map[string]*memoryMessage
+	byHandle                  map[string]*memoryMessage
+	removed                   int // removed entries still in messages, compacted lazily
+	lastMaintenance           time.Time
 	queueName                 string
 	visibilityTimeout         int
-	notify                    chan struct{}
+	notifier                  store.Notifier
 	serverSecret              []byte
 	closed                    bool
 	isFifo                    bool
@@ -39,15 +43,17 @@ type memoryMessage struct {
 	receiveCount    int
 	firstReceived   time.Time
 	visibilityTimer *time.Timer
+	removed         bool
 }
 
 // NewMemoryStore creates a new in-memory message store.
 func NewMemoryStore(queueName string, visibilityTimeout int, serverSecret []byte, cfg store.StoreConfig) *MemoryStore {
 	return &MemoryStore{
 		messages:                  []*memoryMessage{},
+		byID:                      make(map[string]*memoryMessage),
+		byHandle:                  make(map[string]*memoryMessage),
 		queueName:                 queueName,
 		visibilityTimeout:         visibilityTimeout,
-		notify:                    make(chan struct{}, 1),
 		serverSecret:              serverSecret,
 		isFifo:                    cfg.IsFifo,
 		contentBasedDeduplication: cfg.ContentBasedDeduplication,
@@ -60,26 +66,51 @@ func NewMemoryStore(queueName string, visibilityTimeout int, serverSecret []byte
 	}
 }
 
-// deleteExpiredMessagesLocked removes messages older than the retention period.
-// Must be called with s.mu held. Called lazily during ReceiveMessages.
-func (s *MemoryStore) deleteExpiredMessagesLocked(now time.Time) {
+// retentionCutoff returns the send time before which messages are expired.
+func (s *MemoryStore) retentionCutoff(now time.Time) time.Time {
 	retention := s.messageRetentionPeriod
 	if retention <= 0 {
 		retention = types.DefaultMessageRetentionPeriod
 	}
-	cutoff := now.Add(-time.Duration(retention) * time.Second)
+	return now.Add(-time.Duration(retention) * time.Second)
+}
 
-	var kept []*memoryMessage
+// deleteExpiredMessagesLocked removes messages older than the retention
+// period, at most once per store.MaintenanceInterval (expired messages are
+// skipped by receives, peeks and counts in between), and compacts removed
+// entries. Must be called with s.mu held. Called lazily during ReceiveMessages.
+func (s *MemoryStore) deleteExpiredMessagesLocked(now time.Time) {
+	if now.Sub(s.lastMaintenance) < store.MaintenanceInterval {
+		return
+	}
+	s.lastMaintenance = now
+	cutoff := s.retentionCutoff(now)
 	for _, mm := range s.messages {
-		if mm.msg.SentTimestamp.Before(cutoff) {
-			if mm.visibilityTimer != nil {
-				mm.visibilityTimer.Stop()
-			}
-			continue
+		if !mm.removed && mm.msg.SentTimestamp.Before(cutoff) {
+			s.removeMessage(mm)
 		}
-		kept = append(kept, mm)
+	}
+	s.compactLocked()
+}
+
+// compactLocked drops removed entries from the messages slice.
+func (s *MemoryStore) compactLocked() {
+	if s.removed == 0 {
+		return
+	}
+	kept := make([]*memoryMessage, 0, len(s.messages)-s.removed)
+	for _, mm := range s.messages {
+		if !mm.removed {
+			kept = append(kept, mm)
+		}
 	}
 	s.messages = kept
+	s.removed = 0
+}
+
+// live reports whether mm is still stored and within its retention period.
+func (s *MemoryStore) live(mm *memoryMessage, cutoff time.Time) bool {
+	return !mm.removed && !mm.msg.SentTimestamp.Before(cutoff)
 }
 
 // SendMessage adds a message to the queue with an optional delay.
@@ -127,21 +158,22 @@ func (s *MemoryStore) SendMessage(ctx context.Context, msg *types.Message, delay
 	msg.IsVisible = delaySeconds == 0
 
 	mm := &memoryMessage{
-		msg:          msg,
+		// Own a copy: the caller keeps reading msg after SendMessage returns.
+		msg:          copyMessage(msg),
 		visibleAt:    visibleAt,
 		receiveCount: 0,
 	}
 
 	s.messages = append(s.messages, mm)
+	s.byID[msg.MessageID] = mm
 
 	// Track message group for FIFO
 	if s.isFifo && msg.MessageGroupID != "" {
 		s.messageGroups[msg.MessageGroupID] = append(s.messageGroups[msg.MessageGroupID], mm)
 	}
 
-	if delaySeconds == 0 {
-		s.notifyWaiters()
-	}
+	// Delayed sends too: waiters re-compute when the next message becomes visible.
+	s.notifyWaiters()
 
 	return nil
 }
@@ -171,9 +203,18 @@ func (s *MemoryStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 		s.deleteExpiredMessagesLocked(now)
 
 		var result []*types.Message
+		cutoff := s.retentionCutoff(now)
+		// Earliest time a delayed or in-flight message becomes visible.
+		var nextVisible time.Time
 
 		for _, mm := range s.messages {
+			if !s.live(mm, cutoff) {
+				continue
+			}
 			if mm.visibleAt.After(now) {
+				if nextVisible.IsZero() || mm.visibleAt.Before(nextVisible) {
+					nextVisible = mm.visibleAt
+				}
 				continue
 			}
 
@@ -201,20 +242,31 @@ func (s *MemoryStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 			return []*types.Message{}, nil
 		}
 
-		// Wait for new messages or timeout
+		// Wait for new messages or timeout. Subscribe while still holding
+		// the lock so a send right after the unlock is not missed.
+		wake := s.notifier.Wait()
 		s.mu.Unlock()
 
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			return []*types.Message{}, nil
 		}
+		// Delayed messages become visible without a notify: wake up for them.
+		if !nextVisible.IsZero() {
+			if untilVisible := nextVisible.Sub(now); untilVisible < remaining {
+				remaining = max(untilVisible, 10*time.Millisecond)
+			}
+		}
 
+		timer := time.NewTimer(remaining)
 		select {
-		case <-s.notify:
+		case <-wake:
+			timer.Stop()
 			continue
-		case <-time.After(remaining):
-			return []*types.Message{}, nil
+		case <-timer.C:
+			continue
 		case <-ctx.Done():
+			timer.Stop()
 			return nil, ctx.Err()
 		}
 	}
@@ -227,7 +279,11 @@ func (s *MemoryStore) receiveMessage(mm *memoryMessage, visibilityTimeout int, n
 	}
 
 	mm.visibleAt = now.Add(time.Duration(visibilityTimeout) * time.Second)
+	if mm.receiptHandle != "" {
+		delete(s.byHandle, mm.receiptHandle)
+	}
 	mm.receiptHandle = s.generateReceiptHandle(mm.msg.MessageID, now)
+	s.byHandle[mm.receiptHandle] = mm
 
 	// Mark message group as in-flight for FIFO queues
 	if s.isFifo && mm.msg.MessageGroupID != "" {
@@ -267,6 +323,7 @@ func (s *MemoryStore) receiveMessage(mm *memoryMessage, visibilityTimeout int, n
 
 		// Normal visibility timeout expiry — make message visible again
 		mm.msg.IsVisible = true
+		delete(s.byHandle, mm.receiptHandle)
 		mm.receiptHandle = ""
 		mm.visibilityTimer = nil
 		// Clear in-flight group for FIFO queues
@@ -295,9 +352,10 @@ func (s *MemoryStore) PeekMessages(_ context.Context, maxMessages int) ([]*types
 		return nil, fmt.Errorf("store is closed")
 	}
 	now := store.Now()
+	cutoff := s.retentionCutoff(now)
 	result := []*types.Message{}
 	for _, mm := range s.messages {
-		if mm.visibleAt.After(now) {
+		if mm.visibleAt.After(now) || !s.live(mm, cutoff) {
 			continue
 		}
 		m := copyMessage(mm.msg)
@@ -320,12 +378,10 @@ func (s *MemoryStore) DeleteMessageByID(_ context.Context, messageID string) err
 	if s.closed {
 		return fmt.Errorf("store is closed")
 	}
-	for _, mm := range s.messages {
-		if mm.msg.MessageID == messageID {
-			s.removeMessage(mm)
-			s.notifyWaiters()
-			return nil
-		}
+	if mm, ok := s.byID[messageID]; ok {
+		s.removeMessage(mm)
+		s.notifyWaiters()
+		return nil
 	}
 	return fmt.Errorf("message %s not found", messageID)
 }
@@ -335,12 +391,10 @@ func (s *MemoryStore) DeleteMessage(ctx context.Context, receiptHandle string) e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, mm := range s.messages {
-		if mm.receiptHandle == receiptHandle && mm.receiptHandle != "" {
-			s.removeMessage(mm)
-			s.notifyWaiters()
-			return nil
-		}
+	if mm, ok := s.byHandle[receiptHandle]; ok && receiptHandle != "" {
+		s.removeMessage(mm)
+		s.notifyWaiters()
+		return nil
 	}
 
 	return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
@@ -351,55 +405,55 @@ func (s *MemoryStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, mm := range s.messages {
-		if mm.receiptHandle == receiptHandle && mm.receiptHandle != "" {
-			if mm.visibilityTimer != nil {
-				mm.visibilityTimer.Stop()
-			}
+	if mm, ok := s.byHandle[receiptHandle]; ok && receiptHandle != "" {
+		if mm.visibilityTimer != nil {
+			mm.visibilityTimer.Stop()
+		}
 
-			if visibilityTimeout == 0 {
-				// Immediately make visible
-				mm.visibleAt = store.Now()
+		if visibilityTimeout == 0 {
+			// Immediately make visible
+			mm.visibleAt = store.Now()
+			delete(s.byHandle, mm.receiptHandle)
+			mm.receiptHandle = ""
+			mm.msg.IsVisible = true
+			mm.visibilityTimer = nil
+			// Clear in-flight group for FIFO queues
+			if s.isFifo && mm.msg.MessageGroupID != "" {
+				delete(s.inFlightGroups, mm.msg.MessageGroupID)
+			}
+			s.notifyWaiters()
+		} else {
+			mm.visibleAt = store.Now().Add(time.Duration(visibilityTimeout) * time.Second)
+			currentReceiptHandle := mm.receiptHandle
+			mm.visibilityTimer = time.AfterFunc(time.Duration(visibilityTimeout)*time.Second, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+
+				// Skip if the receipt handle has changed (message was received again or deleted)
+				if mm.receiptHandle != currentReceiptHandle {
+					return
+				}
+
+				// Check if message should be redrived to a dead-letter queue
+				if s.maxReceiveCount > 0 && mm.receiveCount >= s.maxReceiveCount && s.redriveFunc != nil {
+					s.removeMessage(mm)
+					store.PrepareForRedrive(mm.msg)
+					s.redriveFunc(mm.msg)
+				} else {
+					mm.msg.IsVisible = true
+				}
+
+				delete(s.byHandle, mm.receiptHandle)
 				mm.receiptHandle = ""
-				mm.msg.IsVisible = true
 				mm.visibilityTimer = nil
 				// Clear in-flight group for FIFO queues
 				if s.isFifo && mm.msg.MessageGroupID != "" {
 					delete(s.inFlightGroups, mm.msg.MessageGroupID)
 				}
 				s.notifyWaiters()
-			} else {
-				mm.visibleAt = store.Now().Add(time.Duration(visibilityTimeout) * time.Second)
-				currentReceiptHandle := mm.receiptHandle
-				mm.visibilityTimer = time.AfterFunc(time.Duration(visibilityTimeout)*time.Second, func() {
-					s.mu.Lock()
-					defer s.mu.Unlock()
-
-					// Skip if the receipt handle has changed (message was received again or deleted)
-					if mm.receiptHandle != currentReceiptHandle {
-						return
-					}
-
-					// Check if message should be redrived to a dead-letter queue
-					if s.maxReceiveCount > 0 && mm.receiveCount >= s.maxReceiveCount && s.redriveFunc != nil {
-						s.removeMessage(mm)
-						store.PrepareForRedrive(mm.msg)
-						s.redriveFunc(mm.msg)
-					} else {
-						mm.msg.IsVisible = true
-					}
-
-					mm.receiptHandle = ""
-					mm.visibilityTimer = nil
-					// Clear in-flight group for FIFO queues
-					if s.isFifo && mm.msg.MessageGroupID != "" {
-						delete(s.inFlightGroups, mm.msg.MessageGroupID)
-					}
-					s.notifyWaiters()
-				})
-			}
-			return nil
+			})
 		}
+		return nil
 	}
 
 	return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
@@ -407,47 +461,39 @@ func (s *MemoryStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 
 // ApproximateNumberOfMessages returns the count of visible messages.
 func (s *MemoryStore) ApproximateNumberOfMessages() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := store.Now()
-	count := 0
-	for _, mm := range s.messages {
-		if !mm.visibleAt.After(now) {
-			count++
-		}
-	}
-	return count
+	return s.MessageCounts().Available
 }
 
 // ApproximateNumberOfMessagesNotVisible returns the count of in-flight messages.
 func (s *MemoryStore) ApproximateNumberOfMessagesNotVisible() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := store.Now()
-	count := 0
-	for _, mm := range s.messages {
-		if mm.visibleAt.After(now) && mm.receiptHandle != "" {
-			count++
-		}
-	}
-	return count
+	return s.MessageCounts().InFlight
 }
 
 // ApproximateNumberOfMessagesDelayed returns the count of delayed messages.
 func (s *MemoryStore) ApproximateNumberOfMessagesDelayed() int {
+	return s.MessageCounts().Delayed
+}
+
+// MessageCounts returns the three counts in a single pass.
+func (s *MemoryStore) MessageCounts() store.MessageCounts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := store.Now()
-	count := 0
+	cutoff := s.retentionCutoff(now)
+	var c store.MessageCounts
 	for _, mm := range s.messages {
-		if mm.visibleAt.After(now) && mm.receiptHandle == "" {
-			count++
+		switch {
+		case !s.live(mm, cutoff):
+		case !mm.visibleAt.After(now):
+			c.Available++
+		case mm.receiptHandle != "":
+			c.InFlight++
+		default:
+			c.Delayed++
 		}
 	}
-	return count
+	return c
 }
 
 // Purge removes all messages from the store.
@@ -462,6 +508,9 @@ func (s *MemoryStore) Purge(ctx context.Context) error {
 	}
 
 	s.messages = []*memoryMessage{}
+	s.byID = make(map[string]*memoryMessage)
+	s.byHandle = make(map[string]*memoryMessage)
+	s.removed = 0
 	s.dedupCache = make(map[string]time.Time)
 	s.messageGroups = make(map[string][]*memoryMessage)
 	s.inFlightGroups = make(map[string]bool)
@@ -486,10 +535,7 @@ func (s *MemoryStore) Close() error {
 }
 
 func (s *MemoryStore) notifyWaiters() {
-	select {
-	case s.notify <- struct{}{}:
-	default:
-	}
+	s.notifier.Notify()
 }
 
 // generateReceiptHandle creates a signed, base64-encoded receipt handle.
@@ -579,11 +625,20 @@ func (s *MemoryStore) removeMessage(mm *memoryMessage) {
 		delete(s.inFlightGroups, mm.msg.MessageGroupID)
 		s.removeFromMessageGroup(mm)
 	}
-	for i, m := range s.messages {
-		if m == mm {
-			s.messages = append(s.messages[:i], s.messages[i+1:]...)
-			break
-		}
+	if mm.removed {
+		return
+	}
+	mm.removed = true
+	s.removed++
+	if s.byID[mm.msg.MessageID] == mm {
+		delete(s.byID, mm.msg.MessageID)
+	}
+	if mm.receiptHandle != "" {
+		delete(s.byHandle, mm.receiptHandle)
+	}
+	// Compact once removed entries outnumber live ones: amortized O(1).
+	if s.removed > 64 && s.removed*2 > len(s.messages) {
+		s.compactLocked()
 	}
 }
 

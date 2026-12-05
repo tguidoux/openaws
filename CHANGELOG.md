@@ -83,6 +83,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `iamauth.Authorizer.CheckAnonymous`.
 
 ### Fixed
+- **sqs**: OpenSQS stays fast with many messages, and its message counts are right (#75). The web UI no longer
+  times out ("The sqs service UI is unreachable: EOF") while workers poll.
+  - SQLite: the `visible_at` index never matched (it was `(queue_name, visible_at)`), so every receive, count and
+    peek scanned the whole table; it is replaced by covering `visible_at`, `sent_timestamp` and received-message
+    indexes. A receive claims its messages in one transaction. Every connection now gets `busy_timeout`, WAL,
+    `synchronous=NORMAL` (commits no longer wait for an fsync, which took 200-800 ms per request on slow disks)
+    and `_txlock=immediate` (only the first connection had WAL before). Counts and peeks no longer wait behind
+    receives.
+  - All stores: `DeleteMessage` and `ChangeMessageVisibility` find the message from its receipt handle instead of
+    scanning the queue (badger, memory), the three counts come from one read (`GetQueueAttributes`, web UI),
+    retention expiry runs at most every 30s instead of on every receive, and a send wakes every long-polling
+    receiver (the memory store woke one, SQLite and badger polled every 200 ms); a long poll also returns a delayed
+    message as soon as it becomes visible, and a FIFO group as soon as its in-flight message is deleted.
+  - Counts: messages past their retention period are no longer counted (nor received or peeked) before they are
+    deleted, and the memory store no longer shares the sent message with the caller (data race).
+  - `kvsqlite.OpenDB` applies the same pragmas for every service on SQLite.
 - **all UIs**: long values (CloudWatch dimensions, ARNs, S3 keys, ECR digests, SSM values, SQS bodies, CodeDeploy
   revisions, flag values) no longer make the whole page scroll sideways (#70). Every table scrolls inside its own
   box with a sticky header, and the content panel never grows past the viewport. Long cells wrap (`.cell-wrap`),

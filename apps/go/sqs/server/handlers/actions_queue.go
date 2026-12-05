@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue"
+	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/store"
 	"github.com/tguidoux/openaws/pkgs/v1/sqs/queue/types"
 )
 
@@ -119,7 +121,13 @@ func (h *Handler) handleGetQueueAttributes(ctx context.Context, req Request) (*R
 
 	if len(attrNames) == 0 || slices.Contains(attrNames, AllAttributes) {
 		// Return all attributes; like AWS, optional attributes that are not set are omitted.
+		// The three message counts come from one store read.
+		counts := q.MessageCounts()
 		for _, name := range queryableAttributeNames() {
+			if v, ok := countAttribute(name, counts); ok {
+				attrs[name] = v
+				continue
+			}
 			if v, ok := q.GetAttribute(name); ok && v != "" {
 				attrs[name] = v
 			}
@@ -128,7 +136,16 @@ func (h *Handler) handleGetQueueAttributes(ctx context.Context, req Request) (*R
 			delete(attrs, types.AttributeKmsDataKeyReusePeriodSeconds)
 		}
 	} else {
+		var counts *store.MessageCounts
 		for _, name := range attrNames {
+			if _, isCount := countAttribute(name, store.MessageCounts{}); isCount {
+				if counts == nil {
+					c := q.MessageCounts()
+					counts = &c
+				}
+				attrs[name], _ = countAttribute(name, *counts)
+				continue
+			}
 			if v, ok := q.GetAttribute(name); ok {
 				attrs[name] = v
 			}
@@ -211,4 +228,17 @@ func (h *Handler) handlePurgeQueue(ctx context.Context, req Request) (*Response,
 		Action:    types.ActionPurgeQueue,
 		RequestID: newRequestID(),
 	}, nil
+}
+
+// countAttribute returns the value of a message-count attribute from counts.
+func countAttribute(name string, counts store.MessageCounts) (string, bool) {
+	switch name {
+	case types.AttributeApproximateNumberOfMessages:
+		return strconv.Itoa(counts.Available), true
+	case types.AttributeApproximateNumberOfMessagesNotVisible:
+		return strconv.Itoa(counts.InFlight), true
+	case types.AttributeApproximateNumberOfMessagesDelayed:
+		return strconv.Itoa(counts.Delayed), true
+	}
+	return "", false
 }

@@ -641,7 +641,7 @@ sqs:
 
 #### SQLite
 
-Durable persistence using the pure-Go `modernc.org/sqlite` driver (no CGO). Uses lazy visibility timeout evaluation (no goroutines). WAL mode enabled for concurrent reads.
+Durable persistence using the pure-Go `modernc.org/sqlite` driver (no CGO). Uses lazy visibility timeout evaluation (no goroutines). Every connection runs in WAL mode with `synchronous=NORMAL` (a commit does not wait for an fsync; a power loss can only drop the last commits, never corrupt the database) and a 5s `busy_timeout`. Receives, deletes and message counts use indexes, so they stay fast with large queues.
 
 ```yaml
 sqs:
