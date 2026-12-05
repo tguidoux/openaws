@@ -8,6 +8,7 @@ openaws_go_library(
         "json.go",
         "metrics.go",
         "notfound.go",
+        "refresh.go",
         "server.go",
         "shell.go",
         "terraform.go",

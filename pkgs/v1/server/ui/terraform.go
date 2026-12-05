@@ -81,7 +81,7 @@ func TerraformTemplate() string {
 func TerraformRoutes(mux *http.ServeMux, opts TerraformOptions, render func(http.ResponseWriter, *TerraformPage)) {
 	view := NewTerraformView(opts)
 	mux.HandleFunc("GET /terraform", func(w http.ResponseWriter, r *http.Request) {
-		render(w, &TerraformPage{Page: &Page{Title: "Terraform", Nav: "terraform"}, Terraform: view})
+		render(w, &TerraformPage{Page: &Page{Title: "Terraform", Nav: "terraform", HideRefreshControl: true}, Terraform: view})
 	})
 }
 

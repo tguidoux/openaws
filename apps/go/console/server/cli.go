@@ -62,6 +62,7 @@ const secretPlaceholder = "<secret-access-key>"
 // region and access key ID into the snippets.
 func (a *app) handleCLISetup(w http.ResponseWriter, r *http.Request) {
 	d := a.newPage(r, "CLI setup", "cli")
+	d.HideRefreshControl = true // generated from the settings, nothing live
 	st := a.state.snapshot().Settings
 	q := r.URL.Query()
 	profile := strings.TrimSpace(q.Get("profile"))

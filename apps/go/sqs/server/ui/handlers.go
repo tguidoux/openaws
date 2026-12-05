@@ -171,9 +171,10 @@ func buildCLIEnvVars(endpointURL, region, accountID string) string {
 
 // sqsBase is the service identity and navigation of every page.
 var sqsBase = sharedui.Base{
-	ServiceName:       "OpenSQS",
-	ShowRefreshToggle: true,
-	NavLinks:          []sharedui.NavLink{{Key: "queues", Href: "/", Text: "Queues"}},
+	ServiceName: "OpenSQS",
+	// Queue counts change constantly: auto-refresh every 5s by default.
+	DefaultRefresh: 5,
+	NavLinks:       []sharedui.NavLink{{Key: "queues", Href: "/", Text: "Queues"}},
 }
 
 // newPage returns a page with the service identity, flash messages and CLI
@@ -217,9 +218,9 @@ func (h *handler) handleCreateQueueForm(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	h.renderTemplate(w, "create_queue.html", pageData{
-		Page: h.newPage(r, "Create Queue"),
-	})
+	page := h.newPage(r, "Create Queue")
+	page.HideRefreshControl = true // a form, no data to refresh
+	h.renderTemplate(w, "create_queue.html", pageData{Page: page})
 }
 
 // handleCreateQueue handles POST /queues/create. A validation error

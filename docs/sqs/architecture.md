@@ -247,4 +247,4 @@ HTML templates use Go's `html/template` with a layout + content block pattern. E
 
 **Static Assets:**
 
-CSS (`style.css`) and JavaScript (`app.js`) are embedded via `//go:embed` and served at `/static/`. The JavaScript handles theme toggling (dark/light) and auto-refresh polling for queue/message tables.
+CSS (`style.css`) and JavaScript (`app.js`) are embedded via `//go:embed` and served at `/static/`. The JavaScript handles theme toggling (dark/light) and the panel header's Refresh control: the queue list updates its counts in place from `/api/queues` (auto-refresh every 5s by default, `Base.DefaultRefresh`), other pages are re-rendered in place (see [server components](../server-components.md#refresh-control)).

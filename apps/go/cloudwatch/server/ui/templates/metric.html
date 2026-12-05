@@ -42,8 +42,12 @@
 </form>
 
 <script>
-// app.js (uiPath) is loaded at the end of the layout: start once the DOM is ready.
-document.addEventListener('DOMContentLoaded', function () {
+// app.js (uiPath) is loaded at the end of the layout: start once the DOM is
+// ready. The panel header's Refresh control reloads the chart in place.
+(function (start) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})(function () {
     const el = document.getElementById('chart');
     const rangeSel = document.getElementById('chart-range');
     const statSel = document.getElementById('chart-stat');
@@ -128,11 +132,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         dataBox.hidden = false;
     }
-    function load() {
+    function load(refreshing) {
         el.setAttribute('aria-busy', 'true');
+        // Auto-refresh redraws silently; the Refresh control announces it.
+        summary.setAttribute('aria-live', refreshing ? 'off' : 'polite');
         const q = new URLSearchParams({range: rangeSel.value, stat: statSel.value, account: el.dataset.account});
-        fetch(uiPath('/api/series/' + encodeURIComponent(el.dataset.series) + '/data?' + q))
-            .then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(t)))
+        return fetch(uiPath('/api/series/' + encodeURIComponent(el.dataset.series) + '/data?' + q), {headers: {'X-OpenAWS-Partial': '1'}})
+            .then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(r.status === 401 ? {status: 401, toString: () => t} : t)))
             .then(data => {
                 last = data;
                 info.textContent = `${data.stat} per ${data.period}s · ${data.timestamps.length} points · ${data.unit}`;
@@ -148,9 +154,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 p.textContent = 'Could not load the data: ' + String(err).trim() + ' ';
                 const retry = document.createElement('button');
                 retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = 'Try again';
-                retry.addEventListener('click', load);
+                retry.addEventListener('click', () => load());
                 p.appendChild(retry);
                 el.appendChild(p);
+                if (refreshing) throw err;
             })
             .finally(() => el.removeAttribute('aria-busy'));
     }
@@ -165,6 +172,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }).observe(el);
     // Follow the theme's accent when the theme is switched.
     new MutationObserver(() => { if (last) draw(last); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+    window.openawsRefresh = () => load(true);
     load();
 });
 </script>

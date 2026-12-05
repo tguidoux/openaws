@@ -1,6 +1,8 @@
 // openaws Web UI JavaScript — shared progressive enhancement; every page
 // works without it. Service pages may rely on the helpers exposed here:
-// window.copyToClipboard, window.toggleCreateForm, window.toggleFifoHint.
+// window.copyToClipboard, window.toggleCreateForm, window.toggleFifoHint,
+// window.openawsRefreshPage and the optional window.openawsRefresh hook
+// (see the Refresh control below).
 // uiPath prefixes an absolute UI path with the base path the page is served
 // under (set by the openaws console proxy, e.g. /services/sqs), so the same
 // UI works standalone and embedded in the console.
@@ -84,13 +86,14 @@ function announce(text) {
 }
 window.openawsAnnounce = announce;
 
-// Copy buttons: <button data-copy="element-id">
-document.querySelectorAll('[data-copy]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-        const el = document.getElementById(btn.getAttribute('data-copy'));
-        if (!el || !navigator.clipboard) return;
-        navigator.clipboard.writeText(el.textContent).then(function() { copiedFeedback(btn); });
-    });
+// Copy buttons: <button data-copy="element-id">. Delegated so content
+// swapped in by the Refresh control is covered too.
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (!btn) return;
+    const el = document.getElementById(btn.getAttribute('data-copy'));
+    if (!el || !navigator.clipboard) return;
+    navigator.clipboard.writeText(el.textContent).then(function() { copiedFeedback(btn); });
 });
 
 // copiedFeedback swaps the button label for "Copied" without changing its
@@ -112,160 +115,326 @@ function copiedFeedback(btn) {
     }, 1600);
 }
 
-// Auto-refresh (services with dynamic tables set the refresh toggle in the layout).
-let refreshInterval = 5000;
-let refreshTimer = null;
-const refreshStates = [
-    {label: '2s', ms: 2000},
-    {label: '5s', ms: 5000},
-    {label: '10s', ms: 10000},
-    {label: 'Off', ms: 0},
-];
-let refreshStateIdx = 1;
+// ---------------------------------------------------------------------------
+// Refresh control (the layout's "oa-refresh" in the panel header): a Refresh
+// button, an auto-refresh interval (Off/5s/10s/30s/1m, remembered per service)
+// and a "Last updated" status. A refresh fetches the current URL with the
+// X-OpenAWS-Partial header and swaps in the new #main .oa-page content,
+// keeping scroll, focus, open <details> and the values of forms being edited.
+// A page may instead register window.openawsRefresh (optionally returning a
+// Promise) to update its data in place; it can call
+// window.openawsRefreshPage() to fall back to the swap. After a swap,
+// 'openaws:refresh' is dispatched on document with detail.root (the new
+// content) so page scripts can re-bind. Auto-refresh pauses while the tab is
+// hidden or the user is editing (typing, a dirty or invalid form, an open
+// create form or dialog, a selection or a submit in flight).
+// ---------------------------------------------------------------------------
+const REFRESH_KEY = 'openaws-refresh:';
+const REFRESH_OPTIONS = [0, 5, 10, 30, 60];
+const refreshCtl = document.querySelector('[data-oa-refresh]');
 
-function updateRefreshUI() {
-    const state = refreshStates[refreshStateIdx];
-    const label = document.querySelector('.refresh-label');
-    const dot = document.querySelector('.refresh-dot');
-    if (label) label.textContent = state.label;
-    if (dot) dot.classList.toggle('active', state.ms > 0);
-}
+function pageRoot() { return document.querySelector('#main .oa-page'); }
 
-function startRefresh() {
-    if (refreshTimer) clearInterval(refreshTimer);
-    const state = refreshStates[refreshStateIdx];
-    if (state.ms === 0) return;
-    refreshTimer = setInterval(doRefresh, state.ms);
-}
-
-function doRefresh() {
-    // Refresh dynamic content when the page registers handler tables.
-    // Services provide their own refresh logic by defining
-    // window.openawsRefresh; the shared credential and metrics refresh run
-    // everywhere.
-    if (typeof window.openawsRefresh === 'function') {
-        window.openawsRefresh();
-    }
-    refreshCredentialTable();
-    refreshMetricsDashboard();
-}
-
-// refreshMetricsDashboard updates the shared metrics page's family tables
-// from /api/metrics ([]{Name, Help, Rows:[{Labels, Value}]}).
-function refreshMetricsDashboard() {
-    const dashboard = document.getElementById('metrics-dashboard');
-    if (!dashboard) return;
-    fetch(uiPath('/api/metrics'))
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(families => {
-            if (!Array.isArray(families)) return;
-            families.forEach(fam => {
-                const card = dashboard.querySelector('[data-family-name="' + CSS.escape(fam.Name) + '"]');
-                if (!card) return;
-                const tbody = card.querySelector('tbody');
-                if (!tbody) return;
-                if (!fam.Rows || fam.Rows.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="2" class="empty-state">No data yet.</td></tr>';
-                    return;
-                }
-                tbody.innerHTML = '';
-                fam.Rows.forEach(row => {
-                    const tr = document.createElement('tr');
-                    const tdLabels = document.createElement('td');
-                    tdLabels.className = 'mono small';
-                    tdLabels.textContent = row.Labels;
-                    const tdValue = document.createElement('td');
-                    tdValue.className = 'num';
-                    tdValue.textContent = row.Value;
-                    tr.appendChild(tdLabels);
-                    tr.appendChild(tdValue);
-                    tbody.appendChild(tr);
-                });
-            });
-        })
-        .catch(() => {});
-}
-
-function refreshCredentialTable() {
-    const credTable = document.getElementById('credential-table');
-    if (credTable && !document.querySelector('.credential-created-card')) {
-        fetch(uiPath('/api/credentials'))
-            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(creds => {
-                const tbody = credTable.querySelector('tbody');
-                if (!tbody) return;
-                if (!creds || creds.length === 0) {
-                    tbody.innerHTML = '';
-                    return;
-                }
-                tbody.innerHTML = '';
-                creds.forEach(c => {
-                    const tr = document.createElement('tr');
-                    const encodedID = encodeURIComponent(c.ID);
-                    tr.innerHTML = `
-                        <td data-label="Label">${escapeHtml(c.Label)}</td>
-                        <td data-label="Access Key ID" class="mono">${escapeHtml(c.AccessKeyID)}</td>
-                        <td data-label="Region">${escapeHtml(c.Region)}</td>
-                        <td data-label="Account ID">${escapeHtml(c.AccountID)}</td>
-                        <td data-label="Created">${escapeHtml(c.CreatedAt)}</td>
-                        <td data-label="Actions" class="action-cell">
-                            <form method="POST" action="${uiPath('/credentials/' + encodedID + '/delete')}" class="inline" data-confirm="Delete credential ${escapeJsString(c.Label)}? This cannot be undone.">
-                                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                            </form>
-                        </td>
-                    `;
-                    const deleteForm = tr.querySelector('form');
-                    if (deleteForm) attachConfirmOnSubmit(deleteForm, 'Delete credential ' + c.Label + '? This cannot be undone.');
-                    tbody.appendChild(tr);
-                });
-            })
-            .catch(() => {});
+// POST forms the user typed into are "dirty" until they are submitted or
+// the page is left (GET filter forms only pause while focused).
+document.addEventListener('input', markDirty);
+document.addEventListener('change', markDirty);
+function markDirty(e) {
+    const form = e.target && e.target.form;
+    const root = pageRoot();
+    if (form && root && root.contains(form) && form.method.toLowerCase() === 'post' &&
+        !e.target.matches('[data-autosubmit], [data-autosubmit-change]')) {
+        form.setAttribute('data-oa-dirty', '');
     }
 }
+// Create forms the user opened (not the ones open by default on an empty list).
+document.addEventListener('toggle', function(e) {
+    const d = e.target;
+    if (!d.matches || !d.matches('details.oa-create')) return;
+    if (d.open) d.setAttribute('data-oa-opened', ''); else d.removeAttribute('data-oa-opened');
+}, true);
 
-function attachConfirmOnSubmit(form, message) {
-    form.addEventListener('submit', function(e) {
-        if (!confirm(message)) {
-            e.preventDefault();
+// isEditing reports why auto-refresh should wait ('' when it may run).
+function isEditing() {
+    const root = pageRoot();
+    if (!root) return 'no content';
+    const a = document.activeElement;
+    if (a && root.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return 'typing';
+    if (root.querySelector('form[data-oa-dirty], details.oa-create[open][data-oa-opened], dialog[open], [aria-busy="true"]')) return 'editing';
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed && sel.anchorNode && root.contains(sel.anchorNode)) return 'selecting';
+    return '';
+}
+
+// nodePath / fromPath locate an element in the old and new content by its
+// child indexes (the same template renders the same structure).
+function nodePath(root, el) {
+    const path = [];
+    while (el && el !== root) {
+        const parent = el.parentElement;
+        if (!parent) return null;
+        path.unshift(Array.prototype.indexOf.call(parent.children, el));
+        el = parent;
+    }
+    return el === root ? path : null;
+}
+function fromPath(root, path, tag) {
+    let el = root;
+    for (let i = 0; path && el && i < path.length; i++) el = el.children[path[i]];
+    return el && el !== root && (!tag || el.tagName === tag) ? el : null;
+}
+function detailsKey(d, i) {
+    const s = d.querySelector(':scope > summary');
+    return d.id ? '#' + d.id : (s ? s.textContent.trim() : '') + '|' + i;
+}
+function fieldKeys(root) {
+    const out = [];
+    root.querySelectorAll('form').forEach(function(form, fi) {
+        const seen = {};
+        Array.prototype.forEach.call(form.elements, function(el) {
+            if (!el.name || el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+            const n = seen[el.name] = (seen[el.name] || 0) + 1;
+            out.push({ key: fi + ':' + el.name + ':' + n, el: el, dirty: form.hasAttribute('data-oa-dirty') });
+        });
+    });
+    return out;
+}
+
+function captureState(root) {
+    const st = { x: window.scrollX, y: window.scrollY, details: {}, fields: {}, scrolls: [], focus: null };
+    root.querySelectorAll('details').forEach(function(d, i) { st.details[detailsKey(d, i)] = { open: d.open, opened: d.hasAttribute('data-oa-opened') }; });
+    fieldKeys(root).forEach(function(f) {
+        if (f.dirty) st.fields[f.key] = (f.el.type === 'checkbox' || f.el.type === 'radio') ? { checked: f.el.checked } : { value: f.el.value };
+    });
+    root.querySelectorAll('.table-wrap, pre, [data-scroll-keep]').forEach(function(el) {
+        if (el.scrollTop || el.scrollLeft) st.scrolls.push({ path: nodePath(root, el), top: el.scrollTop, left: el.scrollLeft });
+    });
+    const a = document.activeElement;
+    if (a && a !== root && root.contains(a)) {
+        st.focus = { id: a.id, path: nodePath(root, a), tag: a.tagName };
+        try { st.focus.start = a.selectionStart; st.focus.end = a.selectionEnd; } catch (e) { /* not a text field */ }
+    }
+    return st;
+}
+
+function restoreState(root, st) {
+    root.querySelectorAll('details').forEach(function(d, i) {
+        const k = detailsKey(d, i);
+        if (!(k in st.details)) return;
+        d.open = st.details[k].open;
+        if (st.details[k].opened) d.setAttribute('data-oa-opened', '');
+    });
+    fieldKeys(root).forEach(function(f) {
+        const v = st.fields[f.key];
+        if (!v) return;
+        if ('checked' in v) f.el.checked = v.checked; else f.el.value = v.value;
+        if (f.el.form) f.el.form.setAttribute('data-oa-dirty', '');
+    });
+    st.scrolls.forEach(function(s) {
+        const el = fromPath(root, s.path);
+        if (el) { el.scrollTop = s.top; el.scrollLeft = s.left; }
+    });
+    if (st.focus) {
+        const el = (st.focus.id && document.getElementById(st.focus.id)) || fromPath(root, st.focus.path, st.focus.tag);
+        if (el && root.contains(el)) {
+            el.focus({ preventScroll: true });
+            if (st.focus.start != null) { try { el.setSelectionRange(st.focus.start, st.focus.end); } catch (e) { /* not a text field */ } }
         }
+    }
+    window.scrollTo(st.x, st.y);
+}
+
+// runScripts executes the inline scripts of swapped-in content (innerHTML
+// does not); scripts with a src are already loaded by the page.
+function runScripts(root) {
+    root.querySelectorAll('script').forEach(function(old) {
+        if (old.src) return;
+        const s = document.createElement('script');
+        s.textContent = old.textContent;
+        old.replaceWith(s);
     });
 }
 
-function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+// hoistStylesheets moves the page's stylesheets (e.g. a service's own CSS
+// linked from its content) to <head> and drops them from the new content, so
+// a swap never unloads and reloads them (no unstyled flash).
+function hoistStylesheets(root, fresh) {
+    root.querySelectorAll('link[rel="stylesheet"]').forEach(function(l) { document.head.appendChild(l); });
+    fresh.querySelectorAll('link[rel="stylesheet"]').forEach(function(l) {
+        const href = l.getAttribute('href');
+        if (Array.prototype.some.call(document.head.querySelectorAll('link[rel="stylesheet"]'), function(h) { return h.getAttribute('href') === href; })) l.remove();
+    });
 }
 
-function escapeJsString(str) {
-    if (str == null) return '';
-    return String(str)
-        .replace(/\\/g, '\\\\')
-        .replace(/'/g, "\\'")
-        .replace(/"/g, '\\"')
-        .replace(/\n/g, '\\n')
-        .replace(/\r/g, '\\r');
+function SessionExpired() { this.message = 'session expired'; }
+// A page hook signals an expired session by rejecting with {status: 401}.
+function isExpired(err) { return err instanceof SessionExpired || (err != null && err.status === 401); }
+
+// swapPage re-renders the page in place from the server.
+function swapPage() {
+    return fetch(location.href, {
+        headers: { 'X-OpenAWS-Partial': '1', 'Accept': 'text/html' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+    }).then(function(r) {
+        if (r.status === 401 || (r.redirected && /\/login$/.test(new URL(r.url).pathname))) throw new SessionExpired();
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+    }).then(function(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const fresh = doc.querySelector('#main .oa-page');
+        if (!fresh) throw doc.querySelector('form[action$="/login"]') ? new SessionExpired() : new Error('unexpected page');
+        const root = pageRoot();
+        if (!root) throw new Error('no content');
+        hoistStylesheets(root, fresh);
+        const st = captureState(root);
+        window.openawsRefresh = undefined;
+        root.innerHTML = fresh.innerHTML;
+        runScripts(root);
+        restoreState(root, st);
+        if (window.openawsMotion) window.openawsMotion.initFluid(root);
+        // A live page (e.g. a deployment in progress) may stop asking for refresh.
+        const ctl = doc.querySelector('[data-oa-refresh]');
+        if (ctl && refreshCtl) refreshCtl.setAttribute('data-page', ctl.getAttribute('data-page') || '0');
+        document.dispatchEvent(new CustomEvent('openaws:refresh', { detail: { root: root } }));
+    });
 }
 
-document.getElementById('refresh-toggle')?.addEventListener('click', function() {
-    refreshStateIdx = (refreshStateIdx + 1) % refreshStates.length;
-    updateRefreshUI();
-    startRefresh();
-});
+// refreshPage runs one refresh: the page's in-place hook when it has one,
+// else the swap. It never overlaps another refresh.
+let refreshing = null;
+function refreshPage() {
+    if (refreshing) return refreshing;
+    let p;
+    try {
+        p = Promise.resolve(typeof window.openawsRefresh === 'function' ? window.openawsRefresh() : swapPage());
+    } catch (e) {
+        p = Promise.reject(e);
+    }
+    refreshing = p.finally(function() { refreshing = null; });
+    return refreshing;
+}
+window.openawsRefreshPage = swapPage;
 
-updateRefreshUI();
-// Only pages with something to refresh (credential table, metrics dashboard
-// or a service-registered handler) show the toggle and auto-refresh; elsewhere
-// the toggle would promise live data that never comes.
-const refreshToggle = document.getElementById('refresh-toggle');
-if (typeof window.openawsRefresh === 'function' || document.getElementById('credential-table') || document.getElementById('metrics-dashboard')) {
-    startRefresh();
-} else if (refreshToggle) {
-    refreshToggle.hidden = true;
+if (refreshCtl && !document.querySelector('#main .credential-created-card')) {
+    // Pages showing a one-time secret keep no control: a refresh would drop it.
+    refreshCtl.hidden = false;
+    const btn = refreshCtl.querySelector('[data-refresh-now]');
+    const select = refreshCtl.querySelector('[data-refresh-interval]');
+    const dot = refreshCtl.querySelector('[data-refresh-dot]');
+    const status = refreshCtl.querySelector('[data-refresh-status]');
+    const storeKey = REFRESH_KEY + (refreshCtl.getAttribute('data-service') || location.pathname);
+    let lastUpdated = new Date();
+    let timer = null;
+    let expired = false;
+
+    const snap = function(sec) {
+        sec = parseInt(sec, 10) || 0;
+        if (sec <= 0) return 0;
+        return REFRESH_OPTIONS.slice(1).reduce(function(best, o) { return Math.abs(o - sec) < Math.abs(best - sec) ? o : best; }, 5);
+    };
+    const stored = function() {
+        try { return localStorage.getItem(storeKey); } catch (e) { return null; }
+    };
+    // The user's choice wins, else the page's live interval, else the service default.
+    const interval = function() {
+        const s = stored();
+        if (s !== null) return snap(s);
+        return snap(refreshCtl.getAttribute('data-page')) || snap(refreshCtl.getAttribute('data-default'));
+    };
+    const relative = function() {
+        const s = Math.round((Date.now() - lastUpdated.getTime()) / 1000);
+        if (s < 5) return 'just now';
+        if (s < 60) return s + ' seconds ago';
+        const m = Math.round(s / 60);
+        return m === 1 ? '1 minute ago' : m + ' minutes ago';
+    };
+    const setStatus = function(content, announce) {
+        // Auto-refresh successes update silently; manual refreshes and errors are announced.
+        status.setAttribute('aria-live', announce ? 'polite' : 'off');
+        status.replaceChildren(content);
+        if (!announce) setTimeout(function() { status.setAttribute('aria-live', 'polite'); }, 50);
+    };
+    const showUpdated = function(announce) {
+        status.classList.remove('is-error');
+        const t = document.createElement('span');
+        t.textContent = 'Last updated ' + lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        setStatus(t, announce);
+    };
+    const showError = function(err) {
+        status.classList.add('is-error');
+        if (isExpired(err)) {
+            const a = document.createElement('a');
+            a.href = location.href;
+            a.textContent = 'Session expired: sign in';
+            setStatus(a, true);
+            return;
+        }
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'oa-refresh-retry';
+        retry.textContent = 'Refresh failed: retry';
+        retry.addEventListener('click', function() { run(true); });
+        setStatus(retry, true);
+    };
+    const syncUI = function() {
+        const sec = interval();
+        select.value = String(sec);
+        dot.classList.toggle('active', sec > 0 && !expired);
+        refreshCtl.classList.toggle('is-auto', sec > 0);
+    };
+    const schedule = function() {
+        clearTimeout(timer);
+        timer = null;
+        const sec = interval();
+        if (sec > 0 && !expired) timer = setTimeout(tick, sec * 1000);
+    };
+    function run(manual) {
+        btn.setAttribute('aria-busy', 'true');
+        refreshCtl.classList.add('is-loading');
+        return refreshPage().then(function() {
+            lastUpdated = new Date();
+            showUpdated(manual);
+        }, function(err) {
+            if (isExpired(err)) expired = true;
+            showError(err);
+        }).finally(function() {
+            btn.removeAttribute('aria-busy');
+            refreshCtl.classList.remove('is-loading');
+            syncUI();
+            schedule();
+        });
+    }
+    function tick() {
+        const why = document.hidden ? 'hidden' : isEditing();
+        refreshCtl.classList.toggle('is-paused', !!why);
+        dot.title = why ? 'Auto-refresh paused while you are ' + (why === 'hidden' ? 'away' : why) : '';
+        if (why) { schedule(); return; }
+        run(false);
+    }
+
+    btn.addEventListener('click', function() { expired = false; run(true); });
+    select.addEventListener('change', function() {
+        try { localStorage.setItem(storeKey, select.value); } catch (e) { /* storage disabled */ }
+        expired = false;
+        syncUI();
+        schedule();
+    });
+    status.addEventListener('pointerenter', function() { status.title = 'Updated ' + relative(); });
+    status.addEventListener('focusin', function() { status.title = 'Updated ' + relative(); });
+    // Coming back to the tab refreshes at once when an update is overdue.
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden || expired) return;
+        const sec = interval();
+        if (sec > 0 && Date.now() - lastUpdated.getTime() >= sec * 1000) tick();
+    });
+    // Another tab of the same service changed the interval.
+    window.addEventListener('storage', function(e) {
+        if (e.key === storeKey) { syncUI(); schedule(); }
+    });
+    showUpdated(false);
+    syncUI();
+    schedule();
 }
 
 // Create forms collapsed in <details class="oa-create" id="create">: the
@@ -280,14 +449,18 @@ function openCreate() {
     if (field) field.focus({ preventScroll: true });
     return true;
 }
-document.querySelectorAll('[data-open-create]').forEach(function(a) {
-    a.addEventListener('click', function(e) { if (openCreate()) e.preventDefault(); });
+document.addEventListener('click', function(e) {
+    const a = e.target.closest ? e.target.closest('[data-open-create]') : null;
+    if (a && openCreate()) e.preventDefault();
 });
 if (location.hash === '#create') openCreate();
 // A create form re-rendered with an error stays open.
-document.querySelectorAll('details.oa-create').forEach(function(d) {
-    if (d.querySelector('[aria-invalid="true"]')) d.open = true;
-});
+function openInvalidCreateForms(root) {
+    root.querySelectorAll('details.oa-create').forEach(function(d) {
+        if (d.querySelector('[aria-invalid="true"]')) d.open = true;
+    });
+}
+openInvalidCreateForms(document);
 
 // --- Global helpers for inline onclick handlers ---
 
@@ -315,12 +488,18 @@ window.toggleFifoHint = function() {
 };
 
 // Show the KMS key picker only for SecureString parameters (SSM).
-const typeSelect = document.getElementById('type');
-const kmsGroup = document.getElementById('kms-group');
-if (typeSelect && kmsGroup) {
-    const sync = function() { kmsGroup.hidden = typeSelect.value !== 'SecureString'; };
-    typeSelect.addEventListener('change', sync);
-    sync();
+function syncKmsGroup() {
+    const typeSelect = document.getElementById('type');
+    const kmsGroup = document.getElementById('kms-group');
+    if (typeSelect && kmsGroup) kmsGroup.hidden = typeSelect.value !== 'SecureString';
 }
+document.addEventListener('change', function(e) { if (e.target.id === 'type') syncKmsGroup(); });
+syncKmsGroup();
+
+// Content swapped in by the Refresh control: re-run the per-page setup.
+document.addEventListener('openaws:refresh', function(e) {
+    openInvalidCreateForms(e.detail.root);
+    syncKmsGroup();
+});
 
 })();

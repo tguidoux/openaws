@@ -8,7 +8,6 @@
     <meta name="theme-color" content="#18191b">
     <link rel="stylesheet" href="/static/style.css">
     <script src="/static/theme.js"></script>
-    {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 </head>
 <body class="oa-app{{if not .ShowSideNav}} oa-app-bare{{end}}">
     <aside class="oa-side" data-oa-bar-slot>
@@ -17,13 +16,6 @@
         <nav class="oa-sidenav" aria-label="{{.ServiceName}}">
             {{if .ShowNavTitle}}<a class="oa-sidenav-title" href="/">{{.ServiceName}}</a>{{end}}
             {{template "oa-navlists" .}}
-            {{if .ShowRefreshToggle}}
-            <button id="refresh-toggle" type="button" class="btn btn-secondary btn-sm oa-refresh" title="Auto-refresh interval" aria-label="Auto-refresh interval">
-                <span class="refresh-dot"></span>
-                <span>Auto-refresh</span>
-                <span class="refresh-label">5s</span>
-            </button>
-            {{end}}
         </nav>
         {{end}}
     </aside>
@@ -38,6 +30,7 @@
                 {{range .Crumbs}}<span class="oa-crumb-sep" aria-hidden="true">/</span><a href="{{.Href}}">{{.Text}}</a>{{end}}
                 {{if ne .Title .ServiceName}}<span class="oa-crumb-sep" aria-hidden="true">/</span><span aria-current="page">{{.Title}}</span>{{end}}
             </nav>
+            {{if .ShowRefreshControl}}{{template "oa-refresh" .}}{{end}}
         </header>
         {{end}}
         <div class="container">
@@ -68,6 +61,25 @@
 </body>
 </html>
 {{end}}
+{{define "oa-refresh"}}<div class="oa-refresh" data-oa-refresh data-service="{{.ServiceName}}" data-default="{{.DefaultRefresh}}" data-page="{{.Refresh}}" hidden>
+                <span class="oa-refresh-status" data-refresh-status role="status" aria-live="polite" aria-atomic="true"></span>
+                <div class="oa-refresh-group">
+                    <button type="button" class="btn btn-secondary btn-sm oa-refresh-btn" data-refresh-now aria-label="Refresh now" title="Refresh now">
+                        <svg class="oa-icon oa-refresh-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M13 2.5V5h-2.5"/></svg>
+                        <span>Refresh</span>
+                    </button>
+                    <span class="oa-refresh-auto">
+                        <span class="oa-refresh-dot" data-refresh-dot aria-hidden="true"></span>
+                        <select class="oa-refresh-select" data-refresh-interval aria-label="Auto-refresh interval" title="Auto-refresh interval">
+                            <option value="0">Off</option>
+                            <option value="5">5s</option>
+                            <option value="10">10s</option>
+                            <option value="30">30s</option>
+                            <option value="60">1m</option>
+                        </select>
+                    </span>
+                </div>
+            </div>{{end}}
 {{define "oa-navlists"}}<div class="oa-sidenav-list" data-fluid>
                 {{range .NavLinks}}<a href="{{.Href}}" class="nav-link{{if eq $.Nav .Key}} active{{end}}" data-cmd="{{.Text}}" data-cmd-group="{{$.ServiceName}}"{{if eq $.Nav .Key}} aria-current="page"{{end}}><span class="oa-weight" data-text="{{.Text}}">{{.Text}}</span></a>
                 {{end}}</div>

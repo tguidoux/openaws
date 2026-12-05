@@ -18,7 +18,9 @@ import (
 var indexHTML string
 
 // base is the service identity rendered by the shared layout. Add a NavLink
-// for every page you add.
+// for every page you add. Every page gets the panel header's Refresh control;
+// set DefaultRefresh (seconds) for live data and Page.HideRefreshControl on
+// static pages.
 var base = sharedui.Base{
 	ServiceName: "{{.Title}}",
 	NavLinks:    []sharedui.NavLink{{"{{"}}Key: "home", Href: "/", Text: "Home"{{"}}"}},

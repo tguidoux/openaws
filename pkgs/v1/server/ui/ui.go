@@ -30,8 +30,8 @@ var assetsFS embed.FS
 //
 // The layout executes the page's "content" definition and expects the page
 // data to expose: ServiceName, Title, Nav, NavLinks, MetricsEnabled, Error,
-// Success and optionally Refresh and ShowRefreshToggle — satisfied by
-// embedding ui.Page (and its ui.Base). Services that need a different chrome
+// Success and optionally Refresh, DefaultRefresh and HideRefreshControl —
+// satisfied by embedding ui.Page (and its ui.Base). Services that need a different chrome
 // can keep their own layout instead.
 func Layout() string {
 	return mustRead(assetsFS, "templates/layout.html")
@@ -69,9 +69,10 @@ type NavLink struct {
 type Base struct {
 	ServiceName string
 	NavLinks    []NavLink
-	// ShowRefreshToggle shows the auto-refresh button in the nav bar
-	// (services with live-updating tables).
-	ShowRefreshToggle bool
+	// DefaultRefresh is the service's default auto-refresh interval in
+	// seconds for the panel header's Refresh control (0 = Off). The user's
+	// choice, remembered per service in the browser, overrides it.
+	DefaultRefresh int
 	// HideBuiltinLinks hides the built-in Credentials, Metrics and Terraform nav links
 	// (used by the openaws console, which has its own pages).
 	HideBuiltinLinks bool
@@ -91,8 +92,14 @@ type Page struct {
 	Success        string
 	MetricsEnabled bool
 	CLIEnvVars     string
-	// Refresh, when > 0, reloads the page every N seconds (live status pages).
+	// Refresh, when > 0, auto-refreshes this page every N seconds (live
+	// status pages, e.g. a deployment in progress) unless the user picked an
+	// interval in the Refresh control. The content is swapped in place, never
+	// reloaded.
 	Refresh int
+	// HideRefreshControl hides the panel header's Refresh control on static
+	// pages (Terraform, CLI setup, forms) where there is no data to refresh.
+	HideRefreshControl bool
 	Data    any
 	// Crumbs are the ancestor pages between the service home and this page
 	// (e.g. a metric's namespace), rendered in the breadcrumb.
@@ -103,6 +110,13 @@ type Page struct {
 	// FieldErrors maps a form field name to its error, rendered under the
 	// field by the shared "fieldError" template.
 	FieldErrors map[string]string
+}
+
+// ShowRefreshControl reports whether the panel header shows the Refresh
+// control: every page with a panel header unless HideRefreshControl is set or
+// the page re-renders a submitted form (its URL only accepts the POST).
+func (p Page) ShowRefreshControl() bool {
+	return !p.HideRefreshControl && p.Form == nil && len(p.FieldErrors) == 0 && p.ShowSideNav() && p.Title != ""
 }
 
 // FormValue returns the re-rendered value of a form field, or def.
@@ -230,6 +244,8 @@ func (h *CredentialHandler) page(r *http.Request, created *credentials.Credentia
 	if created != nil {
 		v := NewCredentialView(created, h.endpointURL, true)
 		p.Created = &v
+		// A refresh would drop the secret, which is shown only once.
+		p.HideRefreshControl = true
 	}
 	p.Error = r.URL.Query().Get("error")
 	p.Success = r.URL.Query().Get("success")

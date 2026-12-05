@@ -232,6 +232,12 @@ func (g *loginGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		if IsPartialRequest(r) {
+			// The Refresh control shows "Session expired" instead of
+			// swapping the sign-in form into the panel.
+			http.Error(w, "sign-in required", http.StatusUnauthorized)
+			return
+		}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return

@@ -187,6 +187,33 @@ line by default; mark the ones that can hold long values:
 
 On narrow screens (stacked `data-label` cards) every cell wraps, and chips and clamped values go under their label.
 
+### Refresh control
+
+Every page with a panel header shows a **Refresh** control on the right of the breadcrumb: a *Refresh* button, an
+auto-refresh interval (Off, 5s, 10s, 30s, 1m) with a dot while it is on, and a "Last updated HH:MM:SS" status
+(`aria-live="polite"`, relative time on hover). It is built into the shared layout and `static/app.js`, so a page
+needs no JavaScript for it:
+
+- A refresh fetches the current URL with the `X-OpenAWS-Partial: 1` header (`ui.PartialHeader`) and swaps the new
+  `#main .oa-page` content in place: no navigation, and scroll position, focus, open `<details>`, scrolled tables and
+  values typed into forms are kept. Inline scripts of the new content run again, and `openaws:refresh` is dispatched
+  on `document` (`event.detail.root` is the new content) so page scripts can re-bind; prefer delegated listeners.
+- The interval is remembered per service in `localStorage` (`openaws-refresh:<ServiceName>`). Without a saved choice
+  it is the page's `Page.Refresh` (live pages such as a deployment in progress) or else the service's
+  `Base.DefaultRefresh` (seconds, 0 = Off; OpenSQS uses 5).
+- Auto-refresh pauses while the tab is hidden and while the user is editing: focus in a field, a POST form with
+  unsaved input, a create form they opened, an open dialog, a text selection or a submit in flight.
+- Errors show "Refresh failed: retry". The sign-in gates answer partial requests without a session with 401 (not a
+  redirect, `ui.IsPartialRequest`), shown as "Session expired: sign in" instead of a login form in the panel.
+- Through the openaws console the request goes to the proxied service URL, so only the service's panel is swapped.
+- Opt in to in-place updates: a page may set `window.openawsRefresh` to a function (returning a Promise; reject
+  with `{status: 401}` for an expired session) that updates cells from a JSON endpoint, as the OpenSQS queue list
+  does with `/api/queues`; it can call `window.openawsRefreshPage()` to fall back to the swap. The hook is reset on
+  every swap.
+- Opt out: set `Page.HideRefreshControl` on static pages (Terraform, the console's CLI setup and Settings, create and
+  edit forms). Pages that re-render a submitted form (`Page.Form`) and pages showing a secret only once (a
+  `.credential-created-card`) hide it automatically.
+
 ### Terraform tab
 
 `ui.TerraformRoutes` serves `GET /terraform`: how to manage the service with the `hashicorp/aws` provider. It takes
