@@ -383,6 +383,9 @@ func Funcs() template.FuncMap {
 		"serviceGlyph":    ServiceGlyph,
 		"serviceCategory": ServiceCategory,
 		"categorySlug":    CategorySlug,
+		"copyCell":        CopyCell,
+		"copyLink":        CopyLink,
+		"middle":          MiddleEllipsis,
 	}
 }
 
@@ -418,9 +421,12 @@ var icons = map[string]string{
 	"back":  `<path d="M9.5 4L5.5 8l4 4"/>`,
 	"up":    `<path d="M4 9.5L8 5.5l4 4"/>`,
 	"down":  `<path d="M4 6.5l4 4 4-4"/>`,
+	"copy":  `<rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M3.5 10.5v-6a1 1 0 0 1 1-1h6"/>`,
+	"check": `<path d="M3.5 8.5l3 3 6-7"/>`,
 }
 
-// Icon renders a shared stroke icon (plus, close, back) sized to the text.
+// Icon renders a shared stroke icon (plus, close, back, up, down, copy, check)
+// sized to the text.
 func Icon(name string) template.HTML {
 	return template.HTML(`<svg class="oa-icon" viewBox="0 0 16 16" aria-hidden="true">` + icons[name] + `</svg>`)
 }

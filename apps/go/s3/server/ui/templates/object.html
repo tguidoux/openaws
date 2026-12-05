@@ -1,22 +1,22 @@
 {{define "content"}}
 {{template "s3styles"}}
-<h1>{{.V.Object.Key}}</h1>
+<h1 class="h1-mono">{{.V.Object.Key}}</h1>
 
 <div class="card">
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <tbody>
-        <tr><th>S3 URI</th><td class="mono">{{.V.URI}}</td></tr>
+        <tr><th>S3 URI</th><td>{{copyCell .V.URI 60}}</td></tr>
         <tr><th>Size</th><td>{{bytes .V.Object.Size}} ({{.V.Object.Size}} bytes)</td></tr>
         <tr><th>Last modified</th><td>{{fmtTime .V.Object.LastModified}}</td></tr>
-        <tr><th>ETag</th><td class="mono">{{.V.Object.ETag}}</td></tr>
+        <tr><th>ETag</th><td>{{copyCell .V.Object.ETag 40}}</td></tr>
         <tr><th>Content type</th><td>{{.V.Object.Meta.ContentType}}</td></tr>
         <tr><th>Storage class</th><td>{{.V.Object.StorageClassOrDefault}}</td></tr>
-        <tr><th>Version ID</th><td class="mono">{{.V.Object.VersionID}}</td></tr>
-        {{if .V.Object.Checksum.Value}}<tr><th>Checksum ({{.V.Object.Checksum.Algorithm}})</th><td class="mono">{{.V.Object.Checksum.Value}}</td></tr>{{end}}
-        {{range $k, $v := .V.Object.Meta.Metadata}}<tr><th>x-amz-meta-{{$k}}</th><td>{{$v}}</td></tr>{{end}}
-        {{range $k, $v := .V.Object.Tags}}<tr><th>Tag {{$k}}</th><td>{{$v}}</td></tr>{{end}}
+        <tr><th>Version ID</th><td>{{copyCell .V.Object.VersionID 40}}</td></tr>
+        {{if .V.Object.Checksum.Value}}<tr><th>Checksum ({{.V.Object.Checksum.Algorithm}})</th><td>{{copyCell .V.Object.Checksum.Value 48}}</td></tr>{{end}}
+        {{range $k, $v := .V.Object.Meta.Metadata}}<tr><th class="cell-wrap">x-amz-meta-{{$k}}</th><td class="cell-wrap">{{$v}}</td></tr>{{end}}
+        {{range $k, $v := .V.Object.Tags}}<tr><th class="cell-wrap">Tag {{$k}}</th><td class="cell-wrap">{{$v}}</td></tr>{{end}}
         </tbody>
-    </table>
+    </table></div>
     <div class="actions-bar" style="margin:16px 0 0">
         <a class="btn btn-primary" href="/buckets/{{pathEscape .V.Bucket}}/download?key={{.V.Object.Key}}">Download</a>
         <form method="POST" action="/buckets/{{pathEscape .V.Bucket}}/object/delete" class="inline" data-confirm="Delete this object?">
@@ -29,12 +29,12 @@
 {{if gt (len .V.Versions) 1}}
 <div class="card">
     <h2>Versions</h2>
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Version ID</th><th>Size</th><th>Last modified</th><th></th></tr></thead>
         <tbody>
         {{range .V.Versions}}
         <tr>
-            <td class="mono">{{.VersionID}}{{if .IsLatest}} <span class="badge">latest</span>{{end}}{{if .DeleteMarker}} <span class="badge">delete marker</span>{{end}}</td>
+            <td>{{copyCell .VersionID 24}}{{if .IsLatest}} <span class="badge">latest</span>{{end}}{{if .DeleteMarker}} <span class="badge">delete marker</span>{{end}}</td>
             <td class="num">{{if not .DeleteMarker}}{{bytes .Size}}{{end}}</td>
             <td>{{fmtTime .LastModified}}</td>
             <td>
@@ -47,7 +47,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 {{end}}

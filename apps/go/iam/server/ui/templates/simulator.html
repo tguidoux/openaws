@@ -26,19 +26,19 @@
 {{if .V.Results}}
 <div class="card">
     <h2>Results</h2>
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Action</th><th>Resource</th><th>Decision</th><th>Matched statements</th></tr></thead>
         <tbody>
         {{range .V.Results}}
         <tr>
             <td data-label="Action" class="mono">{{.Action}}</td>
-            <td data-label="Resource" class="mono small">{{.Resource}}</td>
+            <td data-label="Resource" class="small">{{copyCell .Resource 40}}</td>
             <td data-label="Decision" class="decision-{{.Decision}}">{{.Decision}}</td>
             <td data-label="Matched" class="small">{{range .Matched}}{{.}}<br>{{end}}</td>
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 {{end}}

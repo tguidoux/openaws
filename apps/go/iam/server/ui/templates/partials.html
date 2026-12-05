@@ -16,13 +16,13 @@ textarea.doc-input { min-height: 180px; }
 <div class="card">
     <h2>Permissions policies</h2>
     {{if .Attached}}
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Managed policy</th><th>ARN</th><th></th></tr></thead>
         <tbody>
         {{range .Attached}}
         <tr>
-            <td data-label="Policy"><a href="/policy?arn={{.PolicyArn}}">{{.PolicyName}}</a></td>
-            <td data-label="ARN" class="mono small">{{.PolicyArn}}</td>
+            <td data-label="Policy" class="cell-wrap"><a href="/policy?arn={{.PolicyArn}}">{{.PolicyName}}</a></td>
+            <td data-label="ARN" class="small">{{copyCell .PolicyArn 40}}</td>
             <td class="action-cell">
                 <form method="POST" action="/{{$.Kind}}/{{pathEsc $.Name}}/detach" class="inline">
                     <input type="hidden" name="arn" value="{{.PolicyArn}}">
@@ -32,7 +32,7 @@ textarea.doc-input { min-height: 180px; }
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}<p class="empty-state">No managed policies attached.</p>{{end}}
     <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/attach" class="inline-form">
         <select name="arn" aria-label="Managed policy to attach">

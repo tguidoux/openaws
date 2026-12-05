@@ -1,19 +1,19 @@
 {{define "content"}}
 <div class="oa-page-head"><h1>Users</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create user</a></div>
     {{if .V}}
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
         <tbody>
         {{range .V}}
         <tr>
-            <td data-label="Name"><a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></td>
-            <td data-label="Path" class="mono">{{.Path}}</td>
-            <td data-label="ARN" class="mono small">{{.Arn}}</td>
+            <td data-label="Name" class="cell-wrap"><a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></td>
+            <td data-label="Path" class="mono cell-wrap">{{.Path}}</td>
+            <td data-label="ARN" class="small">{{copyCell .Arn 40}}</td>
             <td data-label="Created">{{fmtTime .CreateDate}}</td>
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}<p class="empty-state">No users yet.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V}} open{{end}}>
     <summary>Create user</summary>

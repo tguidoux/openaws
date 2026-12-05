@@ -32,12 +32,12 @@
     <div class="card">
         <h2>Parameters</h2>
         {{if .Doc.Parameters}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Name</th><th>Type</th><th>Default</th></tr></thead>
             <tbody>
-            {{range .Doc.Parameters}}<tr><td class="mono">{{.Name}}</td><td>{{.Type}}</td><td class="mono small">{{.DefaultValue}}</td></tr>{{end}}
+            {{range .Doc.Parameters}}<tr><td class="mono">{{.Name}}</td><td>{{.Type}}</td><td class="mono small cell-wrap">{{.DefaultValue}}</td></tr>{{end}}
             </tbody>
-        </table>
+        </table></div>
         {{else}}<p class="muted">This document has no parameters.</p>{{end}}
     </div>
 </div>
@@ -50,7 +50,7 @@
 
 <div class="card">
     <h2>Versions</h2>
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Version</th><th>Name</th><th>Created</th><th>Format</th><th></th></tr></thead>
         <tbody>
         {{range .Versions}}
@@ -76,7 +76,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 {{end}}

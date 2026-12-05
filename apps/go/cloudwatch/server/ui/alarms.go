@@ -17,6 +17,7 @@ type alarmRow struct {
 	Badge          string
 	ActionsEnabled bool
 	Condition      string
+	Dimensions     DimensionChips
 	Reason         string
 	Updated        string
 }
@@ -34,11 +35,7 @@ var operatorSymbols = map[string]string{
 func alarmCondition(a cloudwatch.Alarm) string {
 	subject := ""
 	if a.MetricName != "" {
-		subject = fmt.Sprintf("%s(%s/%s", a.Statistic+a.ExtendedStatistic, a.Namespace, a.MetricName)
-		if len(a.Dimensions) > 0 {
-			subject += " " + dimString(a.Dimensions)
-		}
-		subject += fmt.Sprintf(", %ds)", a.Period)
+		subject = fmt.Sprintf("%s(%s/%s, %ds)", a.Statistic+a.ExtendedStatistic, a.Namespace, a.MetricName, a.Period)
 	} else {
 		for _, q := range a.Metrics {
 			if (q.ReturnData == nil || *q.ReturnData) && q.ID != a.ThresholdMetricID {
@@ -81,7 +78,8 @@ func (s *server) alarms(w http.ResponseWriter, r *http.Request) {
 	for _, a := range all {
 		rows = append(rows, alarmRow{
 			Name: a.Name, Description: a.Description, State: a.StateValue, Badge: stateBadge(a.StateValue),
-			ActionsEnabled: a.ActionsEnabled, Condition: alarmCondition(a), Reason: a.StateReason, Updated: ago(a.StateUpdated),
+			ActionsEnabled: a.ActionsEnabled, Condition: alarmCondition(a),
+			Dimensions: NewDimensionChips(a.Dimensions, account, a.Namespace, ""), Reason: a.StateReason, Updated: ago(a.StateUpdated),
 		})
 	}
 	p.Data = map[string]any{"Alarms": rows}

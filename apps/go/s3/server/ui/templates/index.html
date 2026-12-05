@@ -4,12 +4,12 @@
 <p class="muted">S3-compatible object storage. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Buckets}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>Region</th><th>Objects</th><th>Size</th><th>Versioning</th><th>Created</th></tr></thead>
     <tbody>
     {{range .V.Buckets}}
     <tr>
-        <td data-label="Name"><a href="/buckets/{{pathEscape .Name}}">{{.Name}}</a></td>
+        <td data-label="Name" class="cell-wrap"><a href="/buckets/{{pathEscape .Name}}">{{.Name}}</a></td>
         <td data-label="Region">{{.Region}}</td>
         <td data-label="Objects" class="num">{{.ObjectCount}}</td>
         <td data-label="Size" class="num">{{bytes .Size}}</td>
@@ -18,7 +18,7 @@
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No buckets yet. Create one below, or run <code>aws s3 mb s3://my-bucket</code>.</p>
 {{end}}

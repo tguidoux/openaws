@@ -19,12 +19,12 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
 </div>
 
 {{if .Sessions}}
-<table class="table" id="session-table">
+<div class="table-wrap"><table class="table" id="session-table">
     <thead><tr><th>Session ID</th><th>Target</th><th>Status</th><th>Document</th><th>Owner</th><th>Started</th><th>Ended</th><th></th></tr></thead>
     <tbody>
     {{range .Sessions}}
     <tr>
-        <td data-label="Session ID" class="mono small">{{.SessionID}}</td>
+        <td data-label="Session ID" class="small">{{copyCell .SessionID 20}}</td>
         <td data-label="Target" class="mono">{{.Target}}</td>
         <td data-label="Status"><span class="badge {{statusClass .Status}}">{{.Status}}</span></td>
         <td data-label="Document">{{.DocumentName}}</td>
@@ -42,7 +42,7 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No {{if eq .State "Active"}}active{{else}}past{{end}} sessions.</p>
 {{end}}

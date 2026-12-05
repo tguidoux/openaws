@@ -5,7 +5,7 @@
 
 {{$ns := index .Data "Namespaces"}}
 {{if $ns}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Namespace</th><th>Metrics</th><th>Series</th><th>Last write</th></tr></thead>
     <tbody>
     {{range $ns}}
@@ -17,7 +17,7 @@
         </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No metrics yet. See <a href="/intake">Intake setup</a> to send metrics from the AWS CLI, a Datadog agent, an OpenTelemetry collector, Prometheus or StatsD.</p>
 {{end}}

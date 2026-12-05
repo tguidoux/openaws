@@ -30,7 +30,7 @@
         {{range .Deployments}}
         <tr>
             <td data-label="{{if $showApp}}Application / group{{else}}Group{{end}}">{{if $showApp}}<a href="/apps/{{pathEscape .ApplicationName}}">{{.ApplicationName}}</a> / {{end}}<a href="/apps/{{pathEscape .ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}">{{.DeploymentGroupName}}</a></td>
-            <td data-label="Deployment / revision"><a class="mono" href="/apps/{{pathEscape .ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a><br><span class="mono">{{revision .Revision}}</span>{{if .Description}}<br><span class="muted">{{.Description}}</span>{{end}}</td>
+            <td data-label="Deployment / revision" class="cell-wrap"><a class="mono" href="/apps/{{pathEscape .ApplicationName}}/groups/{{pathEscape .DeploymentGroupName}}/deployments/{{pathEscape .DeploymentId}}">{{.DeploymentId}}</a><br><span class="cell-truncate mono small" style="--cell-max: 48ch" title="{{revision .Revision}}">{{revision .Revision}}</span>{{if .Description}}<br><span class="muted">{{.Description}}</span>{{end}}</td>
             <td data-label="Creator" class="small">{{if .CreatedBy}}{{.CreatedBy}}{{else}}{{.Creator}}{{end}}<br><span class="muted">{{fmtTime .CreateTime}}</span></td>
             <td data-label="Time left / decision" class="action-cell" style="white-space:normal"><span class="badge badge-warning"{{if .ReadyUntil}} title="Stops at {{fmtTime .ReadyUntil}}"{{end}}>{{if .ReadyUntil}}{{timeLeft .ReadyUntil}} left{{else}}no time limit{{end}}</span><br>{{template "decisionButtons" (decision . $ret)}}</td>
         </tr>

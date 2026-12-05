@@ -82,6 +82,9 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
   `SetLLMDoc(llmDoc)` on the UI server. Update it in the same change as any API change. The console serves its own.
 - UI templates use root-relative links (`/queues/...`): the console proxy rewrites them. In JS, build URLs with
   `uiPath('/api/...')` from the shared `app.js`.
+- UI tables sit in `<div class="table-wrap">` (never a bare table) and long values use `cell-wrap`, `{{copyCell}}`
+  or `cell-clamp`, so the page never scrolls sideways. See
+  [docs/server-components.md](docs/server-components.md#long-values).
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
 
 ## The service pattern (every service, enforced by `bazel run //tools/services:check`)

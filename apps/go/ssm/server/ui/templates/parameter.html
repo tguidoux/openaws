@@ -24,7 +24,7 @@
             {{if .Meta.AllowedPattern}}<dt>Allowed pattern</dt><dd class="mono">{{.Meta.AllowedPattern}}</dd>{{end}}
             <dt>Last modified</dt><dd>{{fmtTime .Meta.LastModifiedDate}}</dd>
             <dt>Modified by</dt><dd class="mono small">{{.Meta.LastModifiedUser}}</dd>
-            <dt>ARN</dt><dd class="mono small">{{.Meta.ARN}}</dd>
+            <dt>ARN</dt><dd class="small">{{copyCell .Meta.ARN 48}}</dd>
         </dl>
     </div>
     <div class="card">
@@ -44,12 +44,12 @@
 <div class="card">
     <h2>Tags</h2>
     {{if .Tags}}
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
         <tbody>
         {{range .Tags}}
         <tr>
-            <td class="mono">{{.Key}}</td><td>{{.Value}}</td>
+            <td class="mono cell-wrap">{{.Key}}</td><td class="cell-wrap">{{.Value}}</td>
             <td class="action-cell">
                 <form method="POST" action="/parameter/tags" class="inline">
                     <input type="hidden" name="name" value="{{$.Data.Meta.Name}}">
@@ -61,7 +61,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}<p class="muted">No tags.</p>{{end}}
     <form method="POST" action="/parameter/tags" class="form-row inline-form">
         <input type="hidden" name="name" value="{{.Meta.Name}}">
@@ -73,13 +73,13 @@
 
 <div class="card">
     <h2>History</h2>
-    <table class="table table-compact" id="history-table">
+    <div class="table-wrap"><table class="table table-compact" id="history-table">
         <thead><tr><th>Version</th><th>Value</th><th>Labels</th><th>Last modified</th><th>Add label</th></tr></thead>
         <tbody>
         {{range $h := .History}}
         <tr>
             <td data-label="Version" class="num">{{.Version}}</td>
-            <td data-label="Value" class="body-cell mono">{{if and (eq .Type "SecureString") (not $.Data.Reveal)}}••••••••{{else}}{{.Value}}{{end}}</td>
+            <td data-label="Value" class="cell-wrap">{{if and (eq .Type "SecureString") (not $.Data.Reveal)}}<span class="mono">••••••••</span>{{else}}<span class="mono small cell-clamp" title="{{.Value}}">{{.Value}}</span>{{end}}</td>
             <td data-label="Labels">
                 {{range .Labels}}
                 <form method="POST" action="/parameter/label" class="inline">
@@ -103,7 +103,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 {{end}}

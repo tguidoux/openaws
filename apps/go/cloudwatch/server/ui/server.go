@@ -43,10 +43,10 @@ var base = sharedui.Base{
 
 var templates = sharedui.ParsePages(map[string]string{
 	"index.html":       indexHTML,
-	"namespace.html":   namespaceHTML,
-	"metric.html":      metricHTML,
+	"namespace.html":   namespaceHTML + dimChipsTemplate,
+	"metric.html":      metricHTML + dimChipsTemplate,
 	"intake.html":      intakeHTML,
-	"alarms.html":      alarmsHTML,
+	"alarms.html":      alarmsHTML + dimChipsTemplate,
 	"credentials.html": sharedui.CredentialsTemplate(),
 	"metrics.html":     sharedui.MetricsTemplate(),
 	"terraform.html":   sharedui.TerraformTemplate(),

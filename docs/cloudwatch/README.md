@@ -39,8 +39,8 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
 - **Storage** on the shared kv backends (memory, SQLite, BadgerDB, PostgreSQL) with three resolutions: 1-second
   buckets (24 h), 1-minute rollups (15 days) and 1-hour rollups (63 days), all configurable. Percentiles survive
   rollups (mergeable sketches, ~1% relative accuracy).
-- **Web UI**: namespace/metric browser, chart with statistic and range selection, alarms and their state, intake setup
-  snippets, access keys.
+- **Web UI**: namespace/metric browser (dimensions as `name=value` chips: click one to filter on it), chart with
+  statistic and range selection, alarms and their state, intake setup snippets, access keys.
 
 ## Quick Start
 

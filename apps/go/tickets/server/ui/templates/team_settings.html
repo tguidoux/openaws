@@ -18,7 +18,7 @@
 
     <section class="card">
         <h2>Workflow</h2>
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th></th><th>Name</th><th>Category</th><th>Color</th><th>Position</th><th></th></tr></thead>
             <tbody>
             {{range index $app.StatesByTeam $t.TeamId}}
@@ -32,7 +32,7 @@
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
         <form method="POST" action="{{$base}}/states" class="inline-form ot-add-row">
             <input type="color" name="Color" value="#95a2b3" aria-label="Color">
             <input name="Name" class="input-sm" placeholder="Status name" required aria-label="Status name">

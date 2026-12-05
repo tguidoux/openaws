@@ -27,7 +27,7 @@ export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
 <div class="card">
     <h2>Access keys</h2>
     {{if .V.Keys}}
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Access key ID</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead>
         <tbody>
         {{range .V.Keys}}
@@ -47,7 +47,7 @@ export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}<p class="empty-state">No access keys.</p>{{end}}
     <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/keys"><button type="submit" class="btn btn-primary">Create access key</button></form>
 </div>

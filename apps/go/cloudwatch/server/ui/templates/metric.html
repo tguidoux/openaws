@@ -3,9 +3,9 @@
 {{$s := index . "Series"}}
 <a class="back-link" href="/namespaces/{{pathEscape $s.Metric.Namespace}}?account={{$.Account}}">{{icon "back"}}{{$s.Metric.Namespace}}</a>
 <h1>{{$s.Metric.MetricName}}</h1>
+{{template "dimChips" (index . "Dimensions")}}
 <p class="muted">
-    {{range $s.Metric.Dimensions}}<span class="badge badge-standard">{{.Name}}={{.Value}}</span> {{end}}
-    {{if $s.Metric.Dimensions}}&middot; {{end}}unit <strong>{{index . "Unit"}}</strong> &middot; {{index . "Kind"}}
+    unit <strong>{{index . "Unit"}}</strong> &middot; {{index . "Kind"}}
     &middot; first write {{index . "FirstSeen"}} &middot; last write {{index . "LastSeen"}}
 </p>
 

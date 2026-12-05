@@ -14,31 +14,31 @@
 <div class="grid two-col">
     <div class="card">
         <h2>Attributes</h2>
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <tbody>
                 {{range .Attrs}}
                 <tr>
                     <th>{{.Name}}</th>
-                    <td>{{.Value}}</td>
+                    <td class="cell-wrap">{{.Value}}</td>
                 </tr>
                 {{end}}
                 <tr><th>Available</th><td class="num">{{.Available}}</td></tr>
                 <tr><th>In-flight</th><td class="num">{{.InFlight}}</td></tr>
                 <tr><th>Delayed</th><td class="num">{{.Delayed}}</td></tr>
             </tbody>
-        </table>
+        </table></div>
     </div>
 
     <div class="card">
         <h2>Tags</h2>
         {{if .Tags}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <tbody>
                 {{range $key, $val := .Tags}}
-                <tr><th>{{$key}}</th><td>{{$val}}</td></tr>
+                <tr><th class="cell-wrap">{{$key}}</th><td class="cell-wrap">{{$val}}</td></tr>
                 {{end}}
             </tbody>
-        </table>
+        </table></div>
         {{else}}
         <p class="muted">No tags set.</p>
         {{end}}
@@ -76,7 +76,7 @@
     <h2>Messages</h2>
     <p class="hint" style="margin:-6px 0 12px">Up to 10 visible messages. Viewing them here does not receive them.</p>
     {{if .Messages}}
-    <table class="table" id="message-table">
+    <div class="table-wrap"><table class="table" id="message-table">
         <thead>
             <tr>
                 <th>Message ID</th>
@@ -89,8 +89,8 @@
         <tbody>
             {{range .Messages}}
             <tr>
-                <td data-label="Message ID" class="mono">{{.MessageID}}</td>
-                <td data-label="Body" class="body-cell">{{.Body}}</td>
+                <td data-label="Message ID">{{copyCell .MessageID 14}}</td>
+                <td data-label="Body" class="cell-wrap"><span class="mono small cell-clamp" title="{{.Body}}">{{.Body}}</span></td>
                 <td data-label="Receive count" class="num">{{.ReceiveCount}}</td>
                 <td data-label="Sent">{{.SentTimestamp}}</td>
                 <td data-label="Actions" class="action-cell">
@@ -101,7 +101,7 @@
             </tr>
             {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}
     <p class="empty-state">No messages available.</p>
     {{end}}

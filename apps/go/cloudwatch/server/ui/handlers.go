@@ -62,7 +62,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 type seriesRow struct {
 	ID         string
 	MetricName string
-	Dimensions string
+	Dimensions DimensionChips
 	Unit       string
 	Kind       string
 	Last       string
@@ -86,16 +86,16 @@ func (s *server) namespace(w http.ResponseWriter, r *http.Request) {
 		if ser.Metric.Namespace != ns {
 			continue
 		}
-		dims := dimString(ser.Metric.Dimensions)
-		if filter != "" && !strings.Contains(strings.ToLower(ser.Metric.MetricName+" "+dims), strings.ToLower(filter)) {
+		if !matchesFilter(ser.Metric.MetricName, ser.Metric.Dimensions, filter) {
 			continue
 		}
 		if len(rows) >= maxNamespaceRows {
 			truncated = true
 			break
 		}
-		rows = append(rows, seriesRow{ID: ser.ID, MetricName: ser.Metric.MetricName, Dimensions: dims,
-			Unit: orNone(ser.Unit), Kind: kindLabel(ser.Kind), Last: ago(ser.LastSeen)})
+		rows = append(rows, seriesRow{ID: ser.ID, MetricName: ser.Metric.MetricName,
+			Dimensions: NewDimensionChips(ser.Metric.Dimensions, account, ns, filter),
+			Unit:       orNone(ser.Unit), Kind: kindLabel(ser.Kind), Last: ago(ser.LastSeen)})
 	}
 	p.Data = map[string]any{"Namespace": ns, "Series": rows, "Filter": filter, "Truncated": truncated, "Max": maxNamespaceRows}
 	s.render(w, "namespace.html", p)
@@ -140,6 +140,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Data = map[string]any{
 		"Series":     ser,
+		"Dimensions": NewDimensionChips(ser.Metric.Dimensions, account, ser.Metric.Namespace, ""),
 		"Unit":       orNone(ser.Unit),
 		"Kind":       kindLabel(ser.Kind),
 		"FirstSeen":  ser.FirstSeen.UTC().Format(time.RFC3339),

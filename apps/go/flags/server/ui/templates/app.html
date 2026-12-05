@@ -20,18 +20,18 @@
     <div class="card">
         <h2>Configuration profiles</h2>
         {{if .V.Profiles}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Name</th><th>Type</th><th>ID</th></tr></thead>
             <tbody>
             {{range .V.Profiles}}
             <tr>
                 <td data-label="Name"><a href="/apps/{{$.V.App.Id}}/profiles/{{.Id}}">{{.Name}}</a></td>
                 <td data-label="Type">{{if eq .Type "AWS.AppConfig.FeatureFlags"}}<span class="badge badge-success">Feature flags</span>{{else}}<span class="badge badge-standard">Freeform</span>{{end}}</td>
-                <td data-label="ID" class="mono">{{.Id}}</td>
+                <td data-label="ID">{{copyCell .Id 12}}</td>
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
         {{else}}<p class="empty-state">No configuration profiles.</p>{{end}}
         <form method="POST" action="/apps/{{.V.App.Id}}/profiles">
             <div class="form-row">
@@ -58,14 +58,14 @@
     <div class="card">
         <h2>Environments</h2>
         {{if .V.Environments}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Name</th><th>State</th><th>ID</th><th></th></tr></thead>
             <tbody>
             {{range .V.Environments}}
             <tr>
                 <td data-label="Name"><a href="/apps/{{$.V.App.Id}}/environments/{{.Id}}">{{.Name}}</a></td>
                 <td data-label="State"><span class="badge {{stateClass .State}}">{{humanize .State}}</span></td>
-                <td data-label="ID" class="mono">{{.Id}}</td>
+                <td data-label="ID">{{copyCell .Id 12}}</td>
                 <td class="action-cell">
                     <form method="POST" action="/apps/{{$.V.App.Id}}/environments/{{.Id}}/delete" class="inline" data-confirm="Delete environment {{.Name}}?">
                         <button type="submit" class="btn btn-sm btn-danger">Delete</button>
@@ -74,7 +74,7 @@
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
         {{else}}<p class="empty-state">No environments.</p>{{end}}
         <form method="POST" action="/apps/{{.V.App.Id}}/environments" class="form-row inline-form">
             <div class="form-group">

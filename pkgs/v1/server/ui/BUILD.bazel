@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "auth.go",
+        "cells.go",
         "json.go",
         "metrics.go",
         "notfound.go",
@@ -14,6 +15,7 @@ openaws_go_library(
     ],
     embedsrcs = [
         "static/app.js",
+        "static/cells.js",
         "static/motion.js",
         "static/style.css",
         "static/theme.js",

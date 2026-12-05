@@ -5,12 +5,12 @@
     <button type="button" class="btn btn-primary btn-sm" data-open-dialog="new-project">{{icon "plus"}}New project</button>
 </header>
 {{if .Data}}
-<table class="table ot-table">
+<div class="table-wrap"><table class="table ot-table">
     <thead><tr><th>Name</th><th>Status</th><th>Lead</th><th>Teams</th><th>Target</th><th>Progress</th></tr></thead>
     <tbody>
     {{range .Data}}
     <tr>
-        <td data-label="Name"><a href="{{$app.Base}}/project/{{.ProjectId}}" class="ot-project-name"><span class="ot-project-icon" style="color: {{color .Color}}">◆</span>{{.Name}}</a></td>
+        <td data-label="Name" class="cell-wrap"><a href="{{$app.Base}}/project/{{.ProjectId}}" class="ot-project-name"><span class="ot-project-icon" style="color: {{color .Color}}">◆</span>{{.Name}}</a></td>
         <td data-label="Status"><span class="ot-pill ot-pill-{{lower .State}}">{{projectStateName .State}}</span></td>
         <td data-label="Lead">{{with index $app.MemberByID .LeadId}}{{template "avatar" .}} {{.DisplayName}}{{else}}<span class="muted">—</span>{{end}}</td>
         <td data-label="Teams">{{range .TeamIds}}{{with index $app.TeamByID .}}<span class="ot-team-key">{{.Key}}</span> {{end}}{{end}}</td>
@@ -19,7 +19,7 @@
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <div class="ot-empty"><p>No projects yet. Projects group issues across teams toward a target date.</p><button type="button" class="btn btn-primary" data-open-dialog="new-project">Create project</button></div>
 {{end}}

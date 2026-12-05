@@ -1,16 +1,16 @@
 {{define "content"}}
 <h1>Deployment strategies</h1>
 <p class="muted">How fast a deployment reaches all clients. During a gradual deployment, AppConfig clients are split between the old and new version by client; the final bake time lets you roll back before completion.</p>
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>Growth</th><th>Duration</th><th>Bake time</th><th>Description</th><th></th></tr></thead>
     <tbody>
     {{range .V.Strategies}}
     <tr>
-        <td data-label="Name" class="mono">{{.Name}}{{if ne .Id .Name}}<div class="small muted">{{.Id}}</div>{{end}}</td>
+        <td data-label="Name" class="mono cell-wrap">{{.Name}}{{if ne .Id .Name}}<div class="small muted">{{.Id}}</div>{{end}}</td>
         <td data-label="Growth">{{.GrowthType}} {{.GrowthFactor}}%</td>
         <td data-label="Duration" class="num">{{.DeploymentDurationInMinutes}} min</td>
         <td data-label="Bake time" class="num">{{.FinalBakeTimeInMinutes}} min</td>
-        <td data-label="Description" class="small">{{.Description}}</td>
+        <td data-label="Description" class="small cell-wrap">{{.Description}}</td>
         <td class="action-cell">
             {{if ne .Id .Name}}
             <form method="POST" action="/strategies/{{.Id}}/delete" class="inline" data-confirm="Delete strategy {{.Name}}?">
@@ -21,7 +21,7 @@
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 
 <div class="card">
     <h2>Create strategy</h2>

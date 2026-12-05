@@ -61,6 +61,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `iamauth.Authorizer.CheckAnonymous`.
 
 ### Fixed
+- **all UIs**: long values (CloudWatch dimensions, ARNs, S3 keys, ECR digests, SSM values, SQS bodies, CodeDeploy
+  revisions, flag values) no longer make the whole page scroll sideways (#70). Every table scrolls inside its own
+  box with a sticky header, and the content panel never grows past the viewport. Long cells wrap (`.cell-wrap`),
+  clamp to 3 lines (`.cell-clamp`) or are truncated with the full value in their title and a copy button (new
+  `copyCell` / `copyLink` template helpers, replacing `.url-cell` and `.body-cell`); `middle` shortens a value
+  keeping both ends.
+- **cloudwatch**: dimensions are shown as wrapping `name=value` chips on the namespace, alarm and metric pages,
+  long values shortened in the middle (full value on hover), the rest behind "+N more"; clicking a chip adds it to
+  the filter, which now matches every space-separated term.
 - **s3**: the web UI no longer double-encodes the prefix in folder links (`enola/` became `enola%2F`, so every
   folder looked empty), the **Next page** link, the upload form and object/download links; bucket names in links
   are path-escaped (#63).

@@ -7,20 +7,20 @@
 <div class="grid two-col">
     <div class="card">
         <h2>History</h2>
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Version</th><th>Label</th><th>Description</th><th>Created</th><th></th></tr></thead>
             <tbody>
             {{range .V.Versions}}
             <tr>
                 <td data-label="Version" class="num">{{.VersionNumber}}</td>
                 <td data-label="Label">{{.VersionLabel}}</td>
-                <td data-label="Description" class="small">{{.Description}}</td>
+                <td data-label="Description" class="small cell-wrap">{{.Description}}</td>
                 <td data-label="Created" class="small">{{fmtTime .CreatedAt}}{{if .CreatedBy}}<br><span class="muted">{{.CreatedBy}}</span>{{end}}</td>
                 <td><a href="?to={{.VersionNumber}}" class="btn btn-sm btn-secondary">Diff</a></td>
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
     </div>
     <div class="card">
         {{with .V.Diff}}
@@ -31,10 +31,10 @@
             <button type="submit" class="btn btn-secondary">Compare</button>
         </form>
         {{if .Flags}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Flag</th><th>Change</th></tr></thead>
-            <tbody>{{range .Flags}}<tr><td class="mono">{{.Key}}</td><td><span class="badge {{if eq .Change "added"}}badge-success{{else if eq .Change "removed"}}badge-danger{{else}}badge-warning{{end}}">{{.Change}}</span></td></tr>{{end}}</tbody>
-        </table>
+            <tbody>{{range .Flags}}<tr><td class="mono cell-wrap">{{.Key}}</td><td><span class="badge {{if eq .Change "added"}}badge-success{{else if eq .Change "removed"}}badge-danger{{else}}badge-warning{{end}}">{{.Change}}</span></td></tr>{{end}}</tbody>
+        </table></div>
         {{end}}
         <div class="diff">{{range .Lines}}<div class="{{if eq .Op "+"}}add{{else if eq .Op "-"}}del{{end}}">{{.Op}} {{.Text}}</div>{{end}}</div>
         {{end}}
