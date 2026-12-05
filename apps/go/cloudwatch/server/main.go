@@ -19,6 +19,7 @@ import (
 	"github.com/tguidoux/openaws/apps/go/cloudwatch/server/statsdudp"
 	"github.com/tguidoux/openaws/apps/go/cloudwatch/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch"
+	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/dashboard"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/promql"
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
@@ -160,11 +161,14 @@ func main() {
 
 	// Prometheus query API (API keys, like the intakes).
 	rt := &router{cloudwatch: cwHandler, intakes: intakeMux}
+	var dashboardPromQL dashboard.PromQLFunc
 	if cfg.Prometheus.Enabled {
+		promEngine := &promql.Engine{LookbackDelta: time.Duration(cfg.Prometheus.LookbackSeconds) * time.Second}
+		dashboardPromQL = promapi.RangeSeries(engine, promEngine)
 		promMux := http.NewServeMux()
 		(&promapi.API{
 			Engine:  engine,
-			PromQL:  &promql.Engine{LookbackDelta: time.Duration(cfg.Prometheus.LookbackSeconds) * time.Second},
+			PromQL:  promEngine,
 			Account: auth.QueryAccount,
 			Log:     log,
 			Timeout: time.Duration(cfg.Prometheus.QueryTimeoutSeconds) * time.Second,
@@ -239,6 +243,8 @@ func main() {
 			AccountID:      cfg.Cloudwatch.AccountID,
 			MetricsEnabled: cfg.Metrics.Enabled,
 			Intakes:        intakeInfo(cfg),
+			PromQL:         dashboardPromQL,
+			IAM:            iam,
 			Log:            log,
 		}).SetLLMDoc(llmDoc).SetAuth(iamauth.UIAuth(iamauth.UIOptions{Service: "cloudwatch", Title: "OpenCloudWatch", AuthEnabled: cfg.Auth.IsEnabled(), Tokens: cfg.OpenAWS.UITokens(), AllowedHosts: cfg.UI.AllowedHosts, Credentials: credStore, IAM: iam, Log: log}))
 	}

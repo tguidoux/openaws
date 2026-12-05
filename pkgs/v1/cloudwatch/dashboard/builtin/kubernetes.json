@@ -1,0 +1,23 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "auto",
+  "variables": [
+    {"type": "pattern", "pattern": "\\$namespace", "inputType": "input", "id": "namespace", "label": "Namespace (regex)", "defaultValue": ".+", "visible": true}
+  ],
+  "widgets": [
+    {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## Kubernetes\nkube-state-metrics and kubelet / cAdvisor metrics written through Prometheus remote_write or OTLP."}},
+    {"type": "metric", "x": 0, "y": 2, "width": 6, "height": 4, "properties": {"title": "Running pods", "region": "us-east-1", "view": "singleValue", "sparkline": true,
+      "metrics": [[{"expression": "sum(kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"})", "queryLanguage": "PromQL", "label": "Running"}]]}},
+    {"type": "metric", "x": 6, "y": 2, "width": 6, "height": 4, "properties": {"title": "Pending pods", "region": "us-east-1", "view": "singleValue", "sparkline": true,
+      "metrics": [[{"expression": "sum(kube_pod_status_phase{phase=\"Pending\", namespace=~\"$namespace\"})", "queryLanguage": "PromQL", "label": "Pending"}]],
+      "annotations": {"horizontal": [{"label": "Pending", "value": 1}]}}},
+    {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 4, "properties": {"title": "Container restarts (top 10)", "region": "us-east-1", "view": "bar",
+      "metrics": [[{"expression": "topk(10, sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\"}[1h])))", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "CPU by namespace (cores)", "region": "us-east-1", "view": "timeSeries", "stacked": true,
+      "metrics": [[{"expression": "sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=\"\", namespace=~\"$namespace\"}[5m]))", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Memory working set by namespace (bytes)", "region": "us-east-1", "view": "timeSeries", "stacked": true,
+      "metrics": [[{"expression": "sum by (namespace) (container_memory_working_set_bytes{container!=\"\", namespace=~\"$namespace\"})", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 0, "y": 12, "width": 24, "height": 6, "properties": {"title": "Deployments: unavailable replicas", "region": "us-east-1", "view": "table",
+      "metrics": [[{"expression": "kube_deployment_status_replicas_unavailable{namespace=~\"$namespace\"} > 0", "queryLanguage": "PromQL"}]]}}
+  ]
+}

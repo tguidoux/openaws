@@ -5,8 +5,11 @@ openaws_go_library(
     srcs = [
         "alarm_eval.go",
         "alarms.go",
+        "dashboard_shares.go",
+        "dashboards.go",
         "engine.go",
         "getdata.go",
+        "insights_eval.go",
         "list.go",
         "query.go",
         "tiers.go",
@@ -14,6 +17,7 @@ openaws_go_library(
     importpath = "github.com/tguidoux/openaws/pkgs/v1/cloudwatch",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkgs/v1/cloudwatch/insights:go_default_library",
         "//pkgs/v1/cloudwatch/metricmath:go_default_library",
         "//pkgs/v1/cloudwatch/model:go_default_library",
         "//pkgs/v1/cloudwatch/sketch:go_default_library",

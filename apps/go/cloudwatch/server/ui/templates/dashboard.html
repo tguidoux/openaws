@@ -1,0 +1,98 @@
+{{define "content"}}
+<style>{{dashboardCSS}}</style>
+{{with .Data}}
+<div class="cwd" id="cwd" data-body="{{index . "Body"}}" data-info="{{index . "Info"}}">
+    <div class="cwd-head">
+        <h1 class="cwd-title">{{$.Title}}</h1>
+        <div class="cwd-toolbar" role="toolbar" aria-label="Dashboard">
+            <label class="cwd-field">Range
+                <select data-cwd-range aria-label="Time range">
+                    <option value="-PT15M">15m</option><option value="-PT1H">1h</option><option value="-PT3H">3h</option>
+                    <option value="-PT12H">12h</option><option value="-P1D">1d</option><option value="-P7D">7d</option>
+                    <option value="-P30D">30d</option><option value="custom">Custom…</option>
+                </select>
+            </label>
+            <span class="cwd-custom" data-cwd-custom hidden>
+                <input type="datetime-local" data-cwd-from aria-label="From">
+                <input type="datetime-local" data-cwd-to aria-label="To">
+                <button type="button" class="btn btn-sm btn-secondary" data-cwd-apply-range>Apply</button>
+            </span>
+            <span class="cwd-vars" data-cwd-vars></span>
+            {{if not (index . "Shared")}}
+            <span class="cwd-spacer"></span>
+            <span class="cwd-dirty hint" data-cwd-dirty hidden>Unsaved changes</span>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-action="edit" data-cwd-editor-only>Edit</button>
+            <button type="button" class="btn btn-sm btn-primary" data-cwd-action="add" data-cwd-edit-only hidden>{{icon "plus"}}Add widget</button>
+            <button type="button" class="btn btn-sm btn-primary" data-cwd-action="save" data-cwd-edit-only hidden>Save</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-action="cancel" data-cwd-edit-only hidden>Cancel</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-action="json">JSON</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-action="terraform">Export as Terraform</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-action="share" data-cwd-editor-only>Share</button>
+            {{end}}
+        </div>
+        <p class="hint" data-cwd-meta></p>
+        <div class="alert alert-error" role="alert" data-cwd-error hidden></div>
+    </div>
+    <div class="cwd-grid" data-cwd-grid aria-label="Widgets"></div>
+    <p class="empty-state" data-cwd-empty hidden>This dashboard has no widget yet.</p>
+
+    <aside class="cwd-panel" data-cwd-panel hidden aria-label="Widget editor">
+        <div class="cwd-panel-head">
+            <h2 data-cwd-panel-title>Edit widget</h2>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-panel-close>Close</button>
+        </div>
+        <div class="cwd-preview" data-cwd-preview></div>
+        <div class="cwd-panel-body" data-cwd-panel-body></div>
+        <div class="cwd-panel-foot">
+            <button type="button" class="btn btn-sm btn-primary" data-cwd-panel-apply>Apply</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-panel-close>Discard</button>
+        </div>
+    </aside>
+
+    <dialog class="cwd-dialog" data-cwd-dialog="picker" aria-label="Add a widget">
+        <h2>Add a widget</h2>
+        <div class="cwd-picker" data-cwd-picker></div>
+        <div class="cwd-dialog-foot"><button type="button" class="btn btn-sm btn-secondary" data-cwd-dialog-close>Cancel</button></div>
+    </dialog>
+    <dialog class="cwd-dialog cwd-dialog-wide" data-cwd-dialog="json" aria-label="Dashboard JSON">
+        <h2>Dashboard body (JSON)</h2>
+        <p class="hint">The CloudWatch <code>DashboardBody</code>. Validation messages use the same data paths as <code>PutDashboard</code>.</p>
+        <label class="sr-only" for="cwd-json">Dashboard body</label>
+        <textarea id="cwd-json" class="cwd-json" data-cwd-json spellcheck="false"></textarea>
+        <ul class="cwd-messages" data-cwd-json-messages></ul>
+        <div class="cwd-dialog-foot">
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-json-validate>Validate</button>
+            <button type="button" class="btn btn-sm btn-primary" data-cwd-json-apply data-cwd-editor-only>Apply</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-dialog-close>Close</button>
+        </div>
+    </dialog>
+    <dialog class="cwd-dialog cwd-dialog-wide" data-cwd-dialog="terraform" aria-label="Export as Terraform">
+        <h2>Export as Terraform</h2>
+        <p class="hint">An <code>aws_cloudwatch_dashboard</code> resource (hashicorp/aws provider) that recreates this dashboard.</p>
+        <pre class="export-block cwd-tf" id="cwd-tf" data-cwd-tf></pre>
+        <div class="cwd-dialog-foot">
+            <button type="button" class="btn btn-sm btn-secondary btn-copy" data-copy="cwd-tf">Copy</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-cwd-dialog-close>Close</button>
+        </div>
+    </dialog>
+    <dialog class="cwd-dialog cwd-dialog-wide" data-cwd-dialog="share" aria-label="Share links">
+        <h2>Read-only share links</h2>
+        <p class="hint">Anyone with a link can view this dashboard, without signing in and without write access. Links can expire and be revoked; every access is logged.</p>
+        <div class="form-row inline-form">
+            <div class="form-group"><label for="cwd-share-exp">Expires in</label>
+                <select id="cwd-share-exp" data-cwd-share-exp><option value="1">1 hour</option><option value="24" selected>1 day</option><option value="168">7 days</option><option value="720">30 days</option><option value="0">Never</option></select></div>
+            <div class="form-group"><label for="cwd-share-range">Time range</label>
+                <select id="cwd-share-range" data-cwd-share-range><option value="">Viewer's choice</option><option value="current">Fixed: the current range</option></select></div>
+            <div class="form-group"><button type="button" class="btn btn-sm btn-primary" data-cwd-share-create>Create link</button></div>
+        </div>
+        <p class="alert alert-success" data-cwd-share-new hidden></p>
+        <div class="table-wrap"><table class="table table-compact">
+            <thead><tr><th>Link</th><th>Created</th><th>Expires</th><th>Range</th><th class="num">Views</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody data-cwd-shares></tbody>
+        </table></div>
+        <div class="cwd-dialog-foot"><button type="button" class="btn btn-sm btn-secondary" data-cwd-dialog-close>Close</button></div>
+    </dialog>
+</div>
+<script>{{dashboardJS}}</script>
+{{end}}
+{{end}}

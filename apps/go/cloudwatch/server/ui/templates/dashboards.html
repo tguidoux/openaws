@@ -1,0 +1,89 @@
+{{define "content"}}
+<h1>Dashboards</h1>
+<p class="muted">Dashboards of account <code>{{.Account}}</code>. They use the CloudWatch dashboard body format, so <code>aws cloudwatch put-dashboard</code> and the Terraform <code>aws_cloudwatch_dashboard</code> resource manage the same dashboards. Widgets can mix CloudWatch metrics, metric math, Metrics Insights SQL and PromQL.</p>
+{{if gt (len .Accounts) 1}}
+<form method="GET" class="search-form">
+    <label for="account">Account</label>
+    <select id="account" name="account" onchange="this.form.submit()">
+        {{range .Accounts}}<option value="{{.}}"{{if eq . $.Account}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+</form>
+{{end}}
+<div class="cwd-list-bar">
+    <form method="GET" class="search-form">
+        <input type="hidden" name="account" value="{{.Account}}">
+        <input type="search" name="q" value="{{index .Data "Filter"}}" placeholder="Search by name or creator" aria-label="Search dashboards">
+        <button type="submit" class="btn btn-sm btn-secondary">Search</button>
+    </form>
+    {{if index .Data "CanCreate"}}
+    <form method="POST" action="/dashboards?account={{.Account}}" class="search-form">
+        <label for="new-dashboard" class="sr-only">New dashboard name</label>
+        <input id="new-dashboard" type="text" name="name" required maxlength="255" pattern="[A-Za-z0-9_\-]+" placeholder="new-dashboard-name" title="Letters, digits, - and _">
+        <button type="submit" class="btn btn-sm btn-primary">{{icon "plus"}}Create dashboard</button>
+    </form>
+    {{end}}
+</div>
+
+{{$rows := index .Data "Dashboards"}}
+{{if $rows}}
+<div class="table-wrap"><table class="table">
+    <thead><tr><th>Name</th><th>Created by</th><th>Last modified</th><th class="num">Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $rows}}
+        <tr>
+            <td data-label="Name" class="cell-wrap"><a href="/dashboards/{{pathEscape .Name}}?account={{$.Account}}">{{.Name}}</a></td>
+            <td data-label="Created by" class="cell-wrap">{{.CreatedBy}}</td>
+            <td data-label="Last modified">{{.LastModified}}</td>
+            <td data-label="Size" class="num">{{.Size}} B</td>
+            <td data-label="Actions" class="cwd-actions">
+                {{if index $.Data "CanCreate"}}
+                <form method="POST" action="/dashboards/{{pathEscape .Name}}/clone?account={{$.Account}}" class="inline cwd-clone">
+                    <label class="sr-only" for="clone-{{.Name}}">Clone {{.Name}} as</label>
+                    <input id="clone-{{.Name}}" type="text" name="target" required maxlength="255" pattern="[A-Za-z0-9_\-]+" value="{{.CloneName}}" class="input-sm">
+                    <button type="submit" class="btn btn-sm btn-secondary">Clone</button>
+                </form>
+                <form method="POST" action="/dashboards/{{pathEscape .Name}}/delete?account={{$.Account}}" class="inline" data-confirm="Delete dashboard {{.Name}}? This cannot be undone.">
+                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                </form>
+                {{end}}
+            </td>
+        </tr>
+    {{end}}
+    </tbody>
+</table></div>
+{{else}}
+<p class="empty-state">No dashboard{{if index .Data "Filter"}} matches{{else}} yet. Create one above, with <code>aws cloudwatch put-dashboard</code> or the Terraform <code>aws_cloudwatch_dashboard</code> resource, or clone a built-in dashboard below{{end}}.</p>
+{{end}}
+
+{{$builtin := index .Data "Builtin"}}
+{{if $builtin}}
+<h2>Built-in dashboards</h2>
+<p class="muted">Read-only. Clone one to edit it.</p>
+<div class="table-wrap"><table class="table">
+    <thead><tr><th>Name</th><th>Description</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $builtin}}
+        <tr>
+            <td data-label="Name"><a href="/dashboards/{{pathEscape .Name}}?account={{$.Account}}">{{.Title}}</a></td>
+            <td data-label="Description" class="cell-wrap">{{.Description}}</td>
+            <td data-label="Actions" class="cwd-actions">
+                {{if index $.Data "CanCreate"}}
+                <form method="POST" action="/dashboards/{{pathEscape .Name}}/clone?account={{$.Account}}" class="inline cwd-clone">
+                    <label class="sr-only" for="clone-{{.Name}}">Clone {{.Title}} as</label>
+                    <input id="clone-{{.Name}}" type="text" name="target" required maxlength="255" pattern="[A-Za-z0-9_\-]+" value="{{.CloneName}}" class="input-sm">
+                    <button type="submit" class="btn btn-sm btn-secondary">Clone</button>
+                </form>
+                {{end}}
+            </td>
+        </tr>
+    {{end}}
+    </tbody>
+</table></div>
+{{end}}
+<style>
+.cwd-list-bar { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.cwd-list-bar .search-form { margin: 0; }
+.cwd-actions { white-space: nowrap; text-align: right; }
+.cwd-clone .input-sm { width: 160px; }
+</style>
+{{end}}

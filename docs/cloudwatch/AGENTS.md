@@ -26,17 +26,22 @@ apps/go/cloudwatch/server/      # cloudwatch-server binary
 ├── auth_middleware.go          # Shared SigV4 middleware, signing name "monitoring", account in context
 ├── storage.go                  # kv + credential store (memory/sqlite/badger/postgres), initialCredentials
 ├── protocol/                   # CloudWatch wire protocols: Query/XML, JSON 1.0, RPCv2 CBOR, errors
-├── handlers/                   # Metric actions (actions_put/get.go), alarms + tags (actions_alarms.go)
+├── handlers/                   # Metric actions (actions_put/get.go), alarms + tags (actions_alarms.go), dashboards (actions_dashboards.go)
 ├── intake/                     # Datadog, OTLP/HTTP, remote_write routes + API-key Authenticator + Sink
 ├── otlpgrpc/                   # OTLP/gRPC MetricsService listener
 ├── statsdudp/                  # DogStatsD UDP listener + flush loop
 ├── promapi/                    # Prometheus HTTP API (engine -> promql.Storage adapter)
 ├── metrics/                    # opencloudwatch_* Prometheus collectors
-└── ui/                         # Namespaces, metric chart, alarms, intake setup (+ shared credentials/metrics pages);
+└── ui/                         # Namespaces, metric chart, dashboards (dashboards.go + templates/dashboard.{html,js,css}), alarms, intake setup;
                                 #   dimensions.go renders dimensions as filter chips (dimChips template)
 pkgs/v1/cloudwatch/             # Domain: Engine (Put/Query/Samples/List/GetMetricData/Compact) on pkgs/v1/common/kv
 ├── alarms.go                   # Metric alarms: validation, CRUD, tags, history (cw_alarms, cw_alarm_history)
 ├── alarm_eval.go               # Alarm evaluator (EvaluateAlarms): periods, DatapointsToAlarm, TreatMissingData
+├── dashboards.go               # Dashboards: validation (ValidateDashboardBody), CRUD (cw_dashboards), byte-for-byte bodies
+├── dashboard_shares.go         # Read-only share links (cw_dashboard_shares, SHA-256 of tokens)
+├── insights_eval.go            # Metrics Insights evaluation (EvalInsights) used by GetMetricData
+├── insights/                   # Metrics Insights SQL parser
+├── dashboard/                  # Dashboard bodies: rows, variables, widget evaluation (all languages), Terraform export, builtin/
 ├── model/                      # MetricID, Datum, Agg, statistics, units, tag -> dimension rules
 ├── sketch/                     # mergeable quantile sketch (Datadog agent key mapping)
 ├── metricmath/                 # GetMetricData expressions
@@ -84,6 +89,17 @@ examples/cloudwatch/            # quick-start script, compose stack with OTel/Pr
    domain logic goes in `pkgs/v1/cloudwatch`.
 3. Test it in `handlers/tests` over at least the JSON and CBOR protocols (and Query for list members).
 4. Document it in `docs/cloudwatch/api-reference.md`.
+
+## Dashboards
+
+- Bodies are stored as received (`Dashboard.Body` bytes) and only *read* by `pkgs/v1/cloudwatch/dashboard`; never
+  re-marshal a body that goes back to the API, or Terraform will see drift. Unknown properties must stay valid.
+- Widget queries go through `dashboard.Evaluator.Metric`: metric rows, metric math and `SELECT` become one
+  `GetMetricData` call; PromQL rows are evaluated by `promapi.RangeSeries` and passed as `DataQuery.Precomputed`.
+- The UI authorizes the signed-in principal with OpenIAM (`ui.Options.IAM`): `GetDashboard`, `PutDashboard`,
+  `ListDashboards`, `DeleteDashboards` on the dashboard ARN and `GetMetricData` for widget data. Share links
+  (`/shared/<token>`) are served without sign-in through `sharedui.Server.SetPublic`.
+- Built-in dashboards are JSON files in `pkgs/v1/cloudwatch/dashboard/builtin` (validated by a test).
 
 ## Adding an intake
 

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/insights"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/metricmath"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/model"
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
@@ -39,6 +40,10 @@ type DataQuery struct {
 	Expression string
 	// Period applies to expressions (defaults to the period of the referenced metrics).
 	Period time.Duration
+	// Precomputed, when non-nil, is the result of a query evaluated outside
+	// the engine (a PromQL query of a dashboard widget), usable by
+	// expressions like a metric. Several series form an array.
+	Precomputed []metricmath.Series
 }
 
 // DataResult is one GetMetricData result.
@@ -81,7 +86,7 @@ func (e *Engine) GetMetricData(account string, queries []DataQuery, start, end t
 		if _, dup := byID[q.ID]; dup {
 			return nil, invalid("The values for parameter Id in MetricDataQueries are not unique.")
 		}
-		if (q.MetricStat == nil) == (q.Expression == "") {
+		if q.Precomputed == nil && (q.MetricStat == nil) == (q.Expression == "") {
 			return nil, invalid("Exactly one of MetricStat and Expression must be specified for query %q.", q.ID)
 		}
 		if q.MetricStat != nil {
@@ -102,101 +107,184 @@ func (e *Engine) GetMetricData(account string, queries []DataQuery, start, end t
 		byID[q.ID] = q
 	}
 
-	computed := map[string]metricmath.Series{}
+	if defaultPeriod == 0 {
+		defaultPeriod = autoPeriod(start, end)
+	}
+	insightsQueries := map[string]*insights.Query{}
+	for i := range queries {
+		q := &queries[i]
+		if q.Expression == "" || !insights.IsQuery(q.Expression) {
+			continue
+		}
+		iq, err := insights.Parse(q.Expression)
+		if err != nil {
+			return nil, invalid("Error in Metrics Insights query %q: %s", q.ID, err.Error())
+		}
+		period := q.Period
+		if period == 0 {
+			period = defaultPeriod
+		}
+		if err := validatePeriod(period, start, e.now()); err != nil {
+			return nil, err
+		}
+		if n := int64(end.Sub(start) / period); n > MaxDataPointsPerQuery {
+			return nil, invalid("Query %q requests %d datapoints, more than the limit of %d; use a longer Period or a shorter range.", q.ID, n, MaxDataPointsPerQuery)
+		}
+		insightsQueries[q.ID] = iq
+	}
+
+	// evaluated is the result of one query: one series, or an array of
+	// series (Metrics Insights GROUP BY, metric math on arrays).
+	type evaluated struct {
+		series []metricmath.Series
+		array  bool
+	}
+	computed := map[string]evaluated{}
 	results := make([]DataResult, 0, len(queries))
 	var evaluating map[string]bool
-	var evalQuery func(id string) (metricmath.Series, error)
-	evalQuery = func(id string) (metricmath.Series, error) {
-		if s, ok := computed[id]; ok {
-			return s, nil
+	var evalQuery func(id string) (evaluated, error)
+	evalQuery = func(id string) (evaluated, error) {
+		if v, ok := computed[id]; ok {
+			return v, nil
 		}
 		q, ok := byID[id]
 		if !ok {
-			return metricmath.Series{}, invalid("Unknown id %q in expression.", id)
+			return evaluated{}, invalid("Unknown id %q in expression.", id)
 		}
 		if evaluating[id] {
-			return metricmath.Series{}, invalid("Circular dependency on id %q.", id)
+			return evaluated{}, invalid("Circular dependency on id %q.", id)
 		}
 		evaluating[id] = true
 		defer delete(evaluating, id)
-		var s metricmath.Series
-		if q.MetricStat != nil {
-			var err error
-			s, err = e.evalMetricStat(account, q.MetricStat, start, end)
+		var v evaluated
+		period := q.Period
+		if period == 0 {
+			period = defaultPeriod
+		}
+		switch {
+		case q.Precomputed != nil:
+			v.series = append([]metricmath.Series(nil), q.Precomputed...)
+			v.array = len(v.series) != 1
+		case q.MetricStat != nil:
+			s, err := e.evalMetricStat(account, q.MetricStat, start, end)
 			if err != nil {
-				return s, err
+				return v, err
 			}
-		} else {
-			period := q.Period
-			if period == 0 {
-				period = defaultPeriod
+			v.series = []metricmath.Series{s}
+		case insightsQueries[id] != nil:
+			arr, err := e.EvalInsights(account, insightsQueries[id], start, end, period)
+			if err != nil {
+				return v, err
 			}
+			v.series = arr
+			v.array = len(insightsQueries[id].GroupBy) > 0
+		default:
 			var lookupErr error
 			env := metricmath.Env{
 				IDs:    metricIDs,
 				Period: int64(period / time.Second),
+				LookupArray: func(ref string) ([]metricmath.Series, bool, error) {
+					rv, err := evalQuery(ref)
+					if err != nil {
+						return nil, false, err
+					}
+					return rv.series, rv.array, nil
+				},
 				Lookup: func(ref string) (metricmath.Series, bool) {
-					rs, err := evalQuery(ref)
+					rv, err := evalQuery(ref)
 					if err != nil {
 						lookupErr = err
-						return rs, false
+						return metricmath.Series{}, false
 					}
-					return rs, true
+					if len(rv.series) == 0 {
+						return metricmath.Series{}, true
+					}
+					return rv.series[0], true
 				},
 			}
 			out, err := metricmath.Eval(q.Expression, env)
 			if lookupErr != nil {
-				return s, lookupErr
+				return v, lookupErr
 			}
 			if err != nil {
-				return s, invalid("Error in expression %q: %s", q.ID, err.Error())
+				var ve *ValidationError
+				if errors.As(err, &ve) {
+					return v, err
+				}
+				return v, invalid("Error in expression %q: %s", q.ID, err.Error())
 			}
-			if len(out) != 1 {
-				return s, invalid("Expression %q must return a single time series; use SUM/AVG/MIN/MAX to combine an array.", q.ID)
-			}
-			s = out[0]
+			v.series = out
+			v.array = len(out) != 1
 		}
-		s.ID = q.ID
-		computed[id] = s
-		return s, nil
+		if !v.array {
+			for i := range v.series {
+				v.series[i].ID = q.ID
+			}
+		}
+		computed[id] = v
+		return v, nil
 	}
 
 	for i := range queries {
 		q := &queries[i]
 		evaluating = map[string]bool{}
-		s, err := evalQuery(q.ID)
+		v, err := evalQuery(q.ID)
 		if err != nil {
 			return nil, err
 		}
 		if !q.ReturnData {
 			continue
 		}
-		label := q.Label
-		if label == "" {
-			if q.MetricStat != nil {
+		series := v.series
+		if len(series) == 0 && !v.array {
+			series = []metricmath.Series{{}}
+		}
+		for _, s := range series {
+			label := q.Label
+			switch {
+			case v.array && s.Label != "":
+				label = s.Label
+			case label == "" && s.Label != "":
+				label = s.Label
+			case label == "" && q.MetricStat != nil:
 				label = q.MetricStat.Metric.MetricName
-			} else {
+			case label == "":
 				label = q.ID
 			}
+			results = append(results, toResult(q.ID, label, s, ascending))
 		}
-		r := DataResult{ID: q.ID, Label: label, StatusCode: "Complete"}
-		idx := make([]int, len(s.Times))
-		for j := range idx {
-			idx[j] = j
-		}
-		sort.Slice(idx, func(a, b int) bool {
-			if ascending {
-				return s.Times[idx[a]] < s.Times[idx[b]]
-			}
-			return s.Times[idx[a]] > s.Times[idx[b]]
-		})
-		for _, j := range idx {
-			r.Timestamps = append(r.Timestamps, time.Unix(s.Times[j], 0).UTC())
-			r.Values = append(r.Values, s.Values[j])
-		}
-		results = append(results, r)
 	}
 	return results, nil
+}
+
+// toResult sorts a series into a DataResult.
+func toResult(id, label string, s metricmath.Series, ascending bool) DataResult {
+	r := DataResult{ID: id, Label: label, StatusCode: "Complete"}
+	idx := make([]int, len(s.Times))
+	for j := range idx {
+		idx[j] = j
+	}
+	sort.Slice(idx, func(a, b int) bool {
+		if ascending {
+			return s.Times[idx[a]] < s.Times[idx[b]]
+		}
+		return s.Times[idx[a]] > s.Times[idx[b]]
+	})
+	for _, j := range idx {
+		r.Timestamps = append(r.Timestamps, time.Unix(s.Times[j], 0).UTC())
+		r.Values = append(r.Values, s.Values[j])
+	}
+	return r
+}
+
+// autoPeriod picks a period for expressions without one when no MetricStat
+// gives it: 60 seconds, or longer so the range stays under 1,440 points.
+func autoPeriod(start, end time.Time) time.Duration {
+	p := time.Minute
+	for end.Sub(start)/p > 1440 {
+		p *= 5
+	}
+	return p
 }
 
 func (e *Engine) evalMetricStat(account string, ms *MetricStat, start, end time.Time) (metricmath.Series, error) {

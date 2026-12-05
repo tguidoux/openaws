@@ -14,9 +14,13 @@ package promapi
 
 import (
 	"context"
+	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch"
+	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/metricmath"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/model"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/promql"
 )
@@ -117,4 +121,62 @@ func (s storage) Select(ctx context.Context, matchers []*promql.Matcher, mint, m
 		out = append(out, ps)
 	}
 	return out, nil
+}
+
+// RangeSeries runs a PromQL range query for an account and returns one
+// metric math series per result, labelled with its label set, so dashboard
+// widgets can mix PromQL with CloudWatch metrics, metric math and Metrics
+// Insights (see pkgs/v1/cloudwatch/dashboard).
+func RangeSeries(engine *cloudwatch.Engine, pe *promql.Engine) func(ctx context.Context, account, query string, start, end time.Time, step time.Duration) ([]metricmath.Series, error) {
+	return func(ctx context.Context, account, query string, start, end time.Time, step time.Duration) ([]metricmath.Series, error) {
+		res, err := pe.RangeQuery(ctx, storage{engine, account}, query, start, end, step)
+		if err != nil {
+			return nil, err
+		}
+		var src []promql.Series
+		switch res.Type {
+		case promql.ValueMatrix:
+			src = res.Matrix
+		case promql.ValueVector:
+			src = res.Vector
+		case promql.ValueScalar:
+			src = []promql.Series{{Points: []promql.Point{res.Scalar}}}
+		}
+		out := make([]metricmath.Series, 0, len(src))
+		for _, s := range src {
+			ms := metricmath.Series{Label: labelString(s.Labels)}
+			for _, p := range s.Points {
+				// A point covers the step before it: stamp it with the start of
+				// that step, like a CloudWatch period.
+				t := p.T/1000 - int64(step/time.Second)
+				if t < start.Unix() {
+					continue
+				}
+				ms.Times = append(ms.Times, t)
+				ms.Values = append(ms.Values, p.V)
+			}
+			out = append(out, ms)
+		}
+		return out, nil
+	}
+}
+
+func labelString(ls promql.Labels) string {
+	m := ls.Map()
+	name := m[promql.NameLabel]
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		if k != promql.NameLabel {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%q", k, m[k]))
+	}
+	if len(parts) == 0 {
+		return name
+	}
+	return name + "{" + strings.Join(parts, ", ") + "}"
 }

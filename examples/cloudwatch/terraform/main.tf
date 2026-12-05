@@ -90,3 +90,104 @@ resource "aws_cloudwatch_metric_alarm" "error_rate" {
     }
   }
 }
+
+# A dashboard in the CloudWatch dashboard body format. OpenCloudWatch stores the
+# body byte for byte, so `terraform plan` stays clean. One widget can mix every
+# query language: CloudWatch metrics, metric math, Metrics Insights SQL and PromQL
+# (an openaws extension: "queryLanguage" = "PromQL", ignored by the AWS console).
+resource "aws_cloudwatch_dashboard" "service" {
+  dashboard_name = "my-service"
+  dashboard_body = jsonencode({
+    start          = "-PT3H"
+    periodOverride = "auto"
+    variables = [{
+      type         = "property"
+      property     = "Service"
+      inputType    = "select"
+      id           = "service"
+      label        = "Service"
+      defaultValue = "api"
+      visible      = true
+    }]
+    widgets = [
+      {
+        type   = "metric"
+        x      = 0
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Latency and error rate"
+          region = "us-east-1"
+          view   = "timeSeries"
+          period = 60
+          metrics = [
+            ["MyApp", "Latency", "Service", "api", { stat = "p99", label = "p99 latency" }],
+            ["MyApp", "Errors", "Service", "api", { stat = "Sum", id = "errors", visible = false }],
+            ["MyApp", "Requests", "Service", "api", { stat = "Sum", id = "requests", visible = false }],
+            [{ expression = "100 * errors / requests", label = "Error rate (%)", yAxis = "right" }],
+          ]
+          annotations = {
+            horizontal = [{ label = "SLO", value = 500 }]
+            alarms     = [aws_cloudwatch_metric_alarm.high_latency.arn]
+          }
+        }
+      },
+      {
+        type   = "metric"
+        x      = 12
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Top 10 services by latency (Metrics Insights)"
+          region = "us-east-1"
+          view   = "bar"
+          metrics = [
+            [{ expression = "SELECT AVG(Latency) FROM SCHEMA(MyApp, Service) GROUP BY Service ORDER BY AVG() DESC LIMIT 10" }],
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        x      = 0
+        y      = 6
+        width  = 12
+        height = 6
+        properties = {
+          title  = "HTTP requests per second (PromQL)"
+          region = "us-east-1"
+          view   = "timeSeries"
+          metrics = [
+            [{ expression = "sum by (job) (rate(http_requests_total[5m]))", queryLanguage = "PromQL" }],
+          ]
+        }
+      },
+      {
+        type   = "alarm"
+        x      = 12
+        y      = 6
+        width  = 6
+        height = 6
+        properties = {
+          title  = "Alarms"
+          alarms = [aws_cloudwatch_metric_alarm.high_latency.arn, aws_cloudwatch_metric_alarm.error_rate.arn]
+        }
+      },
+      {
+        type   = "text"
+        x      = 18
+        y      = 6
+        width  = 6
+        height = 6
+        properties = {
+          markdown = "## my-service\nRunbook: see the team wiki."
+        }
+      },
+    ]
+  })
+}
+
+output "dashboard_arn" {
+  value = aws_cloudwatch_dashboard.service.dashboard_arn
+}

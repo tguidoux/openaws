@@ -1,12 +1,14 @@
 // Package ui is the OpenCloudWatch web dashboard, built on the shared openaws
 // UI base (pkgs/v1/server/ui): a metric browser (namespaces -> metrics), a
-// metric page with a chart, an alarms page, an intake setup page, plus the shared
+// metric page with a chart, dashboards (list, grid editor, widgets in every
+// query language, read-only share links), an alarms page, an intake setup page, plus the shared
 // credentials and metrics pages. Pages show the account selected with
 // ?account= (default: cloudwatch.accountId).
 package ui
 
 import (
 	_ "embed"
+	"html/template"
 	"net/http"
 	"sort"
 
@@ -14,8 +16,10 @@ import (
 
 	terraform "github.com/tguidoux/openaws/examples/cloudwatch/terraform"
 	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch"
+	"github.com/tguidoux/openaws/pkgs/v1/cloudwatch/dashboard"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
+	"github.com/tguidoux/openaws/pkgs/v1/server/iamauth"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
@@ -30,12 +34,21 @@ var (
 	intakeHTML string
 	//go:embed templates/alarms.html
 	alarmsHTML string
+	//go:embed templates/dashboards.html
+	dashboardsHTML string
+	//go:embed templates/dashboard.html
+	dashboardHTML string
+	//go:embed templates/dashboard.js
+	dashboardJS string
+	//go:embed templates/dashboard.css
+	dashboardCSS string
 )
 
 var base = sharedui.Base{
 	ServiceName: "OpenCloudWatch",
 	NavLinks: []sharedui.NavLink{
 		{Key: "home", Href: "/", Text: "Namespaces"},
+		{Key: "dashboards", Href: "/dashboards", Text: "Dashboards"},
 		{Key: "alarms", Href: "/alarms", Text: "Alarms"},
 		{Key: "intake", Href: "/intake", Text: "Intake setup"},
 	},
@@ -47,10 +60,17 @@ var templates = sharedui.ParsePages(map[string]string{
 	"metric.html":      metricHTML + dimChipsTemplate,
 	"intake.html":      intakeHTML,
 	"alarms.html":      alarmsHTML + dimChipsTemplate,
+	"dashboards.html":  dashboardsHTML,
+	"dashboard.html":   dashboardHTML,
 	"credentials.html": sharedui.CredentialsTemplate(),
 	"metrics.html":     sharedui.MetricsTemplate(),
 	"terraform.html":   sharedui.TerraformTemplate(),
-}, nil)
+}, template.FuncMap{
+	// The dashboard editor's script and styles are inlined so the page
+	// also works for read-only share links (served without sign-in).
+	"dashboardJS":  func() template.JS { return template.JS(dashboardJS) },
+	"dashboardCSS": func() template.CSS { return template.CSS(dashboardCSS) },
+})
 
 // Intakes describes the enabled intakes (setup page).
 type Intakes struct {
@@ -77,7 +97,15 @@ type Options struct {
 	AccountID      string
 	MetricsEnabled bool
 	Intakes        Intakes
-	Log            logger.LoggerInterface
+	// PromQL evaluates the PromQL queries of dashboard widgets (nil when
+	// the Prometheus query API is disabled).
+	PromQL dashboard.PromQLFunc
+	// IAM, when OpenIAM is enforced, authorizes the dashboard actions of
+	// the signed-in principal (cloudwatch:GetDashboard, PutDashboard,
+	// GetMetricData, ...), so the UI never shows or changes more than the
+	// API would allow.
+	IAM *iamauth.Enforcement
+	Log logger.LoggerInterface
 }
 
 // page is the data passed to every template.
@@ -105,6 +133,7 @@ func NewServer(opts Options) *sharedui.Server {
 	mux.HandleFunc("GET /api/series/{id}/data", s.seriesData)
 	mux.HandleFunc("GET /intake", s.intake)
 	mux.HandleFunc("GET /alarms", s.alarms)
+	s.dashboardRoutes(mux)
 	sharedui.NewCredentialHandler(opts.Credentials, opts.Log, opts.EndpointURL, opts.Region, opts.AccountID,
 		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
 			s.render(w, "credentials.html", &page{Page: cp.Page, CredentialsPage: cp})
@@ -118,7 +147,7 @@ func NewServer(opts Options) *sharedui.Server {
 	}, func(w http.ResponseWriter, tp *sharedui.TerraformPage) {
 		s.render(w, "terraform.html", &page{Page: tp.Page, TerraformPage: tp})
 	})
-	return sharedui.NewServer(opts.Port, mux, nil)
+	return sharedui.NewServer(opts.Port, mux, nil).SetPublic("/shared/", SharedHandler(opts))
 }
 
 func (s *server) render(w http.ResponseWriter, name string, p *page) {

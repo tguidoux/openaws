@@ -249,6 +249,10 @@ Misdirected Request` otherwise; entries without a port match any port, `*.exampl
 rebinding, where a page on an attacker's domain re-resolves to the UI's address and passes the `Origin == Host` CSRF
 check. The compose stacks set it to the in-network name.
 
+`ui.Server.SetPublic(prefix, handler)` serves `GET`/`HEAD` requests under a path prefix without sign-in, for pages
+that authenticate themselves with an unguessable token (OpenCloudWatch's read-only dashboard share links under
+`/shared/`). Other methods are rejected; the handler gets the security headers but no principal.
+
 The `/credentials` pages (root access keys on OpenIAM) are limited to root principals: local credential-store keys,
 OpenIAM root keys and the console token. Sign-ins, failures and credential changes are logged with the principal and
 the client address. A `ui.Server` without `SetAuth` denies every request, and `tools/services:check` requires

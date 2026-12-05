@@ -28,12 +28,16 @@ func TestCloudwatchResourceMapperAlarmARNs(t *testing.T) {
 		action, body string
 		want         []string
 	}{
-		"put":     {"PutMetricAlarm", `{"AlarmName":"cpu","Tags":[{"Key":"env","Value":"prod"}]}`, []string{arn + "cpu"}},
-		"delete":  {"DeleteAlarms", `{"AlarmNames":["a","b"]}`, []string{arn + "a", arn + "b"}},
-		"list":    {"DescribeAlarms", `{}`, []string{arn + "*"}},
-		"tags":    {"ListTagsForResource", `{"ResourceARN":"` + arn + `tagged"}`, []string{arn + "tagged"}},
-		"untag":   {"UntagResource", `{"ResourceARN":"` + arn + `tagged","TagKeys":["team"]}`, []string{arn + "tagged"}},
-		"metrics": {"ListMetrics", `{"Namespace":"App"}`, nil},
+		"put":              {"PutMetricAlarm", `{"AlarmName":"cpu","Tags":[{"Key":"env","Value":"prod"}]}`, []string{arn + "cpu"}},
+		"delete":           {"DeleteAlarms", `{"AlarmNames":["a","b"]}`, []string{arn + "a", arn + "b"}},
+		"list":             {"DescribeAlarms", `{}`, []string{arn + "*"}},
+		"tags":             {"ListTagsForResource", `{"ResourceARN":"` + arn + `tagged"}`, []string{arn + "tagged"}},
+		"untag":            {"UntagResource", `{"ResourceARN":"` + arn + `tagged","TagKeys":["team"]}`, []string{arn + "tagged"}},
+		"metrics":          {"ListMetrics", `{"Namespace":"App"}`, nil},
+		"dashboard put":    {"PutDashboard", `{"DashboardName":"ops","DashboardBody":"{}"}`, []string{"arn:aws:cloudwatch::123456789012:dashboard/ops"}},
+		"dashboard get":    {"GetDashboard", `{"DashboardName":"ops"}`, []string{"arn:aws:cloudwatch::123456789012:dashboard/ops"}},
+		"dashboard delete": {"DeleteDashboards", `{"DashboardNames":["a","b"]}`, []string{"arn:aws:cloudwatch::123456789012:dashboard/a", "arn:aws:cloudwatch::123456789012:dashboard/b"}},
+		"dashboard list":   {"ListDashboards", `{"DashboardNamePrefix":"team-"}`, []string{"arn:aws:cloudwatch::123456789012:dashboard/team-*"}},
 	} {
 		r := httptest.NewRequest("POST", "/", strings.NewReader(tc.body))
 		r.Header.Set("Content-Type", "application/x-amz-json-1.0")

@@ -274,3 +274,23 @@ func TestUICredentialStoreRejectsSessionToken(t *testing.T) {
 	form.Set(ui.SessionTokenField, "token")
 	assert.Equal(t, http.StatusUnauthorized, do(h, http.MethodPost, "/login", form, nil).Code, "local keys are long-term")
 }
+
+func TestSetPublicServesGETWithoutSignIn(t *testing.T) {
+	srv := newServer(t, credentials.NewMemoryCredentialStore())
+	srv.SetAuth(ui.Auth{Service: "svc", Authenticate: ui.CredentialStoreAuthenticator(credentials.NewMemoryCredentialStore())})
+	srv.SetPublic("/shared/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, signedIn := ui.PrincipalFromContext(r.Context())
+		assert.False(t, signedIn)
+		_, _ = w.Write([]byte("public " + r.URL.Path))
+	}))
+	rec := do(srv.Handler(), http.MethodGet, "/shared/abc", nil, nil)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "public /shared/abc", rec.Body.String())
+	assert.NotEmpty(t, rec.Header().Get("Content-Security-Policy"))
+
+	rec = do(srv.Handler(), http.MethodPost, "/shared/abc", url.Values{}, nil)
+	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+
+	rec = do(srv.Handler(), http.MethodGet, "/", nil, nil)
+	assert.Equal(t, http.StatusSeeOther, rec.Code, "other pages still require a sign-in")
+}

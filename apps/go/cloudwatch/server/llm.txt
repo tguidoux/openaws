@@ -74,7 +74,8 @@ Three wire protocols (all used by AWS SDKs/CLI); CloudWatch is `awsQueryCompatib
 | `ResourceNotFoundException` | `ResourceNotFoundException` | 404 | tagging a missing alarm ARN |
 | `InvalidFormat` | `InvalidFormatFault` | 400 | SetAlarmState StateReasonData not JSON |
 | `LimitExceeded` | `LimitExceededFault` | 400 | more than 50 tags on an alarm |
-| `InvalidAction` | `InvalidAction` | 400 | action not implemented (dashboards, ...) |
+| `InvalidParameterInput` | `DashboardInvalidInputError` | 400 | invalid PutDashboard body; dashboardValidationMessages[] (DataPath, Message) |
+| `InvalidAction` | `InvalidAction` | 400 | action not implemented (composite alarms, ...) |
 | `InternalServiceError` | `InternalServiceFault` | 500 | storage failure |
 
 ## Actions
@@ -94,10 +95,27 @@ Three wire protocols (all used by AWS SDKs/CLI); CloudWatch is `awsQueryCompatib
   `TimestampAscending`), MaxDatapoints (default 100800), NextToken.
 - Metric math: `+ - * / ^`, parentheses, numbers, query IDs, `METRICS()` / `METRICS("prefix")`, `SUM`, `AVG`,
   `MIN`, `MAX`, `STDDEV`, `ABS`, `CEIL`, `FLOOR`, `SQRT`, `LOG`, `LOG10`, `EXP`, `RATE`, `DIFF`, `DIFF_TIME`,
-  `FILL(m, value)`, `PERIOD(m)`. An expression must return one time series.
+  `FILL(m, value)`, `PERIOD(m)`. An expression returns one time series (or an array for grouped SELECT queries).
+- Metrics Insights in GetMetricData: Expression `SELECT AVG|COUNT|MAX|MIN|SUM(metric) FROM ns | SCHEMA(ns, dim, ...)
+  [WHERE dim = 'v' | != 'v' [AND ...]] [GROUP BY dim, ...] [ORDER BY FUNC() [ASC|DESC]] [LIMIT n<=500]`; one result
+  per group (Label = group values); usable by metric math (`SUM(q1)`).
 - Statistics: `SampleCount`, `Sum`, `Average`, `Minimum`, `Maximum`, `pNN`/`pNN.N`, `tmNN`/`tm(a%:b%)`, `IQM`,
   `wmNN`, `tcNN`, `tsNN`. Percentile-based ones come from sketches (~1% relative accuracy); not available for
   StatisticValues data or OTLP summaries.
+
+### Dashboards (ARN `arn:aws:cloudwatch::<account>:dashboard/<name>`, no region)
+- PutDashboard: DashboardName (1-255, `A-Za-z0-9-_`), DashboardBody (JSON <= 1 MB, CloudWatch dashboard body format:
+  widgets[] {type metric|text|alarm|explorer, x 0-23, y, width 1-24, height, properties}, start, end, periodOverride,
+  variables). Stored and returned byte for byte. Invalid -> `InvalidParameterInput` with DashboardValidationMessages.
+- GetDashboard: DashboardName -> DashboardArn, DashboardBody, DashboardName; missing -> `ResourceNotFound`
+  (`DashboardNotFoundError`, 404).
+- ListDashboards: DashboardNamePrefix, NextToken; pages of 1000 DashboardEntries (DashboardName, DashboardArn,
+  LastModified, Size).
+- DeleteDashboards: DashboardNames (1-100); missing ones -> `ResourceNotFound` (existing ones are still deleted).
+- Metric widget rows: `[ns, metric, dim, value, ..., {stat, id, label, color, visible, yAxis}]`, metric math
+  `[{"expression": "m1 * 100"}]`, Metrics Insights `[{"expression": "SELECT ..."}]`, PromQL (openaws extension)
+  `[{"expression": "rate(x[5m])", "queryLanguage": "PromQL"}]`. Views: timeSeries, singleValue, gauge, bar, pie,
+  table, heatmap (extension). Terraform: `aws_cloudwatch_dashboard`. Details: docs/cloudwatch/dashboards.md.
 
 ### Metric alarms (ARN `arn:aws:cloudwatch:<region>:<account>:alarm:<name>`)
 - PutMetricAlarm: AlarmName (<= 255), EvaluationPeriods, ComparisonOperator, Threshold or ThresholdMetricId (band
@@ -212,18 +230,20 @@ export OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer <secret access k
   (`hourDays`). Data older than the longest retention or more than two weeks ahead is accepted and dropped.
 - Values must be finite with |v| <= 2^360.
 - Not supported: composite alarms (`CompositeAlarm` returns nothing), alarm action delivery (SNS, Auto Scaling,
-  EC2, ...), anomaly detection (`ANOMALY_DETECTION_BAND`), Metrics Insights (`SELECT`) and `SEARCH()`, dashboards,
-  Metric Streams, CloudWatch Logs, cross-account queries (`AccountId` ignored). Unsupported actions -> `InvalidAction`.
+  EC2, ...), anomaly detection (`ANOMALY_DETECTION_BAND`), `SEARCH()`, GetMetricWidgetImage, Logs/custom dashboard
+  widgets, Metric Streams, CloudWatch Logs, cross-account queries (`AccountId` ignored). Unsupported actions -> `InvalidAction`.
 - Prometheus: no remote_write 2.0 / remote_read, native histograms and staleness markers skipped; PromQL has no
   subqueries, `group_left`/`group_right`, `histogram_quantile`, `@` modifier.
 - Intake body limits: `intake.maxBodyBytes` 10485760, `intake.maxDecompressedBytes` 67108864.
 - Prometheus query: `prometheus.lookbackSeconds` 300, `queryTimeoutSeconds` 120.
 - Storage `cloudwatch.storageType`: memory | sqlite (local config.yaml) | badger | postgres; run a single replica.
-- Terraform: `aws_cloudwatch_metric_alarm` (single metric, extended statistics, `metric_query`, tags, import).
+- Terraform: `aws_cloudwatch_metric_alarm` (single metric, extended statistics, `metric_query`, tags, import) and
+  `aws_cloudwatch_dashboard` (byte-for-byte body, import).
 
 ## Documentation
 - https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/README.md
 - https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/api-reference.md
+- https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/dashboards.md
 - https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/intake.md
 - https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/configuration.md
 - https://github.com/tguidoux/openaws/blob/main/docs/cloudwatch/architecture.md

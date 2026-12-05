@@ -37,6 +37,21 @@
     <button type="button" class="btn btn-secondary btn-copy" data-copy="promql-example">Copy</button>
 </div>
 
+<div class="card">
+    <h2>Add to dashboard</h2>
+    <form method="POST" action="/dashboards-add-metric?account={{$.Account}}" class="form-row inline-form" id="add-to-dashboard">
+        <input type="hidden" name="series" value="{{$s.ID}}">
+        <input type="hidden" name="stat" value="" data-add-stat>
+        <div class="form-group">
+            <label for="add-dashboard">Dashboard (existing or new)</label>
+            <input id="add-dashboard" type="text" name="dashboard" required maxlength="255" pattern="[A-Za-z0-9_\-]+" list="dashboard-names" placeholder="my-dashboard">
+            <datalist id="dashboard-names">{{range index . "Dashboards"}}<option value="{{.}}">{{end}}</datalist>
+        </div>
+        <div class="form-group"><button type="submit" class="btn btn-sm btn-secondary">Add a time series</button></div>
+    </form>
+    <p class="hint">Adds this metric, with the selected statistic, as a time series widget.</p>
+</div>
+
 <form method="POST" action="/series/{{$s.ID}}/delete?account={{$.Account}}" class="inline" data-confirm="Delete this metric and all its data points? This cannot be undone.">
     <button type="submit" class="btn btn-sm btn-danger">Delete metric</button>
 </form>
@@ -161,6 +176,8 @@
             })
             .finally(() => el.removeAttribute('aria-busy'));
     }
+    const addStat = document.querySelector('[data-add-stat]');
+    if (addStat) { addStat.value = statSel.value; statSel.addEventListener('change', () => { addStat.value = statSel.value; }); }
     rangeSel.addEventListener('change', () => { syncURL(); load(); });
     statSel.addEventListener('change', () => { syncURL(); load(); });
     // Redraw from the loaded data when the chart's width changes; no refetch.

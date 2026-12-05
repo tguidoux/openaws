@@ -1,0 +1,22 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "auto",
+  "variables": [
+    {"type": "pattern", "pattern": "\\$instance", "inputType": "input", "id": "instance", "label": "Instance (regex)", "defaultValue": ".+", "visible": true}
+  ],
+  "widgets": [
+    {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## Host\nnode-exporter metrics written through Prometheus remote_write or OTLP. Set **Instance** to a regex to filter hosts."}},
+    {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 6, "properties": {"title": "CPU busy (%)", "region": "us-east-1", "view": "timeSeries", "yAxis": {"left": {"min": 0, "max": 100}},
+      "metrics": [[{"expression": "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\", instance=~\"$instance\"}[5m])))", "queryLanguage": "PromQL", "label": "CPU"}]],
+      "annotations": {"horizontal": [{"label": "High", "value": 90}]}}},
+    {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 6, "properties": {"title": "Load (1m)", "region": "us-east-1", "view": "timeSeries",
+      "metrics": [[{"expression": "node_load1{instance=~\"$instance\"}", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6, "properties": {"title": "Memory used (%)", "region": "us-east-1", "view": "gauge", "yAxis": {"left": {"min": 0, "max": 100}},
+      "metrics": [[{"expression": "100 * (1 - avg(node_memory_MemAvailable_bytes{instance=~\"$instance\"}) / avg(node_memory_MemTotal_bytes{instance=~\"$instance\"}))", "queryLanguage": "PromQL", "label": "Memory"}]]}},
+    {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6, "properties": {"title": "Disk used (%)", "region": "us-east-1", "view": "bar",
+      "metrics": [[{"expression": "100 * (1 - node_filesystem_avail_bytes{fstype!=\"tmpfs\", instance=~\"$instance\"} / node_filesystem_size_bytes{fstype!=\"tmpfs\", instance=~\"$instance\"})", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6, "properties": {"title": "Network (bytes/s)", "region": "us-east-1", "view": "timeSeries", "stacked": true,
+      "metrics": [[{"expression": "sum by (instance) (rate(node_network_receive_bytes_total{instance=~\"$instance\"}[5m]))", "queryLanguage": "PromQL", "label": "rx"}],
+                  [{"expression": "sum by (instance) (rate(node_network_transmit_bytes_total{instance=~\"$instance\"}[5m]))", "queryLanguage": "PromQL", "label": "tx"}]]}}
+  ]
+}
