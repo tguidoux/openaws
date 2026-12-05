@@ -78,6 +78,11 @@ type BadgerStore struct {
 
 	// Message retention (seconds); 0 means use default
 	messageRetentionPeriod int
+
+	// lastMaintenance is when retention expiry last ran (throttled).
+	lastMaintenance time.Time
+	// notifier wakes long-polling receivers when messages become available.
+	notifier store.Notifier
 }
 
 // storedMessage is the serialized form of a message in BadgerDB.
@@ -238,18 +243,23 @@ func (s *BadgerStore) SendMessage(ctx context.Context, msg *types.Message, delay
 	if err != nil {
 		return fmt.Errorf("failed to store message: %w", err)
 	}
-
+	if delaySeconds == 0 {
+		s.notifier.Notify()
+	}
 	return nil
 }
 
 // deleteExpiredMessages removes messages older than the retention period.
 // Called lazily during ReceiveMessages to avoid a background goroutine.
+// At most once per store.MaintenanceInterval: expired messages are skipped
+// by receives, peeks and counts in between. The caller must hold the mutex.
 func (s *BadgerStore) deleteExpiredMessages(ctx context.Context) {
-	retention := s.messageRetentionPeriod
-	if retention <= 0 {
-		retention = types.DefaultMessageRetentionPeriod
+	now := store.Now()
+	if now.Sub(s.lastMaintenance) < store.MaintenanceInterval {
+		return
 	}
-	cutoff := store.Now().Add(-time.Duration(retention) * time.Second).UnixMilli()
+	s.lastMaintenance = now
+	cutoff := s.retentionCutoff(now)
 
 	_ = s.db.Update(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
@@ -280,6 +290,40 @@ func (s *BadgerStore) deleteExpiredMessages(ctx context.Context) {
 	})
 }
 
+// retentionCutoff returns the send time (Unix ms) before which messages are expired.
+func (s *BadgerStore) retentionCutoff(now time.Time) int64 {
+	retention := s.messageRetentionPeriod
+	if retention <= 0 {
+		retention = types.DefaultMessageRetentionPeriod
+	}
+	return now.Add(-time.Duration(retention) * time.Second).UnixMilli()
+}
+
+// lookupByReceiptHandle returns the key and stored message a receipt handle
+// was issued for, reading a single key instead of scanning the queue.
+func (s *BadgerStore) lookupByReceiptHandle(txn *badger.Txn, receiptHandle string) ([]byte, *storedMessage, error) {
+	id, ok := store.MessageIDFromReceiptHandle(receiptHandle, s.queueName, s.serverSecret)
+	if !ok {
+		return nil, nil, nil
+	}
+	key := s.msgKey(id)
+	item, err := txn.Get(key)
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var sm storedMessage
+	if err := item.Value(func(val []byte) error { return json.Unmarshal(val, &sm) }); err != nil {
+		return nil, nil, err
+	}
+	if sm.ReceiptHandle != receiptHandle {
+		return nil, nil, nil
+	}
+	return key, &sm, nil
+}
+
 // ReceiveMessages retrieves up to maxMessages visible messages.
 // Long polling is implemented via a polling loop with short sleeps.
 func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visibilityTimeout int, waitTimeSeconds int) ([]*types.Message, error) {
@@ -293,6 +337,8 @@ func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 	}
 
 	for {
+		// Subscribe before looking so a send in between is not missed.
+		wake := s.notifier.Wait()
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
@@ -307,6 +353,7 @@ func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 
 		now := store.Now()
 		nowMilli := now.UnixMilli()
+		cutoff := s.retentionCutoff(now)
 
 		// Collect all visible messages
 		type candidate struct {
@@ -331,7 +378,7 @@ func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 				err := item.Value(func(val []byte) error {
 					return json.Unmarshal(val, &sm)
 				})
-				if err != nil {
+				if err != nil || sm.SentTimestamp < cutoff {
 					continue
 				}
 
@@ -403,6 +450,8 @@ func (s *BadgerStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 				sleepDur = remaining
 			}
 			select {
+			case <-wake:
+				continue
 			case <-time.After(sleepDur):
 				continue
 			case <-ctx.Done():
@@ -489,7 +538,8 @@ func (s *BadgerStore) PeekMessages(_ context.Context, maxMessages int) ([]*types
 	if s.closed {
 		return nil, fmt.Errorf("store is closed")
 	}
-	nowMilli := store.Now().UnixMilli()
+	now := store.Now()
+	nowMilli, cutoff := now.UnixMilli(), s.retentionCutoff(now)
 	var visible []storedMessage
 	err := s.db.View(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
@@ -501,7 +551,7 @@ func (s *BadgerStore) PeekMessages(_ context.Context, maxMessages int) ([]*types
 			if err := it.Item().Value(func(val []byte) error { return json.Unmarshal(val, &sm) }); err != nil {
 				continue
 			}
-			if sm.VisibleAt <= nowMilli {
+			if sm.VisibleAt <= nowMilli && sm.SentTimestamp >= cutoff {
 				visible = append(visible, sm)
 			}
 		}
@@ -560,27 +610,12 @@ func (s *BadgerStore) DeleteMessage(ctx context.Context, receiptHandle string) e
 	found := false
 
 	err := s.db.Update(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = s.keyPrefix
-		it := txn.NewIterator(opts)
-		defer it.Close()
-
-		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
-			item := it.Item()
-			var sm storedMessage
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sm)
-			})
-			if err != nil {
-				continue
-			}
-
-			if sm.ReceiptHandle == receiptHandle {
-				found = true
-				return txn.Delete(item.KeyCopy(nil))
-			}
+		key, sm, err := s.lookupByReceiptHandle(txn, receiptHandle)
+		if err != nil || sm == nil {
+			return err
 		}
-		return nil
+		found = true
+		return txn.Delete(key)
 	})
 
 	if err != nil {
@@ -608,40 +643,23 @@ func (s *BadgerStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 	found := false
 
 	err := s.db.Update(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = s.keyPrefix
-		it := txn.NewIterator(opts)
-		defer it.Close()
-
-		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
-			item := it.Item()
-			var sm storedMessage
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sm)
-			})
-			if err != nil {
-				continue
-			}
-
-			if sm.ReceiptHandle == receiptHandle {
-				found = true
-				if visibilityTimeout == 0 {
-					// Immediately make visible
-					sm.VisibleAt = now.UnixMilli()
-					sm.ReceiptHandle = ""
-				} else {
-					newVisibleAt := now.Add(time.Duration(visibilityTimeout) * time.Second)
-					sm.VisibleAt = newVisibleAt.UnixMilli()
-				}
-
-				data, err := json.Marshal(sm)
-				if err != nil {
-					return fmt.Errorf("failed to marshal message: %w", err)
-				}
-				return txn.Set(item.KeyCopy(nil), data)
-			}
+		key, sm, err := s.lookupByReceiptHandle(txn, receiptHandle)
+		if err != nil || sm == nil {
+			return err
 		}
-		return nil
+		found = true
+		if visibilityTimeout == 0 {
+			// Immediately make visible
+			sm.VisibleAt = now.UnixMilli()
+			sm.ReceiptHandle = ""
+		} else {
+			sm.VisibleAt = now.Add(time.Duration(visibilityTimeout) * time.Second).UnixMilli()
+		}
+		data, err := json.Marshal(sm)
+		if err != nil {
+			return fmt.Errorf("failed to marshal message: %w", err)
+		}
+		return txn.Set(key, data)
 	})
 
 	if err != nil {
@@ -651,113 +669,69 @@ func (s *BadgerStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 	if !found {
 		return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 	}
-
+	if visibilityTimeout == 0 {
+		s.notifier.Notify()
+	}
 	return nil
 }
 
 // ApproximateNumberOfMessages returns the count of visible messages.
 func (s *BadgerStore) ApproximateNumberOfMessages() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	nowMilli := store.Now().UnixMilli()
-	count := 0
-
-	if err := s.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = s.keyPrefix
-		it := txn.NewIterator(opts)
-		defer it.Close()
-
-		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
-			item := it.Item()
-			var sm storedMessage
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sm)
-			})
-			if err != nil {
-				continue
-			}
-			if sm.VisibleAt <= nowMilli {
-				count++
-			}
-		}
-		return nil
-	}); err != nil {
-		return 0
-	}
-
-	return count
+	return s.MessageCounts().Available
 }
 
 // ApproximateNumberOfMessagesNotVisible returns the count of in-flight messages.
 func (s *BadgerStore) ApproximateNumberOfMessagesNotVisible() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	nowMilli := store.Now().UnixMilli()
-	count := 0
-
-	if err := s.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = s.keyPrefix
-		it := txn.NewIterator(opts)
-		defer it.Close()
-
-		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
-			item := it.Item()
-			var sm storedMessage
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sm)
-			})
-			if err != nil {
-				continue
-			}
-			if sm.VisibleAt > nowMilli && sm.ReceiptHandle != "" {
-				count++
-			}
-		}
-		return nil
-	}); err != nil {
-		return 0
-	}
-
-	return count
+	return s.MessageCounts().InFlight
 }
 
 // ApproximateNumberOfMessagesDelayed returns the count of delayed messages.
 func (s *BadgerStore) ApproximateNumberOfMessagesDelayed() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.MessageCounts().Delayed
+}
 
-	nowMilli := store.Now().UnixMilli()
-	count := 0
+// countFields is the subset of storedMessage read to count messages.
+type countFields struct {
+	SentTimestamp int64  `json:"sent_ts"`
+	VisibleAt     int64  `json:"visible_at"`
+	ReceiptHandle string `json:"receipt_handle"`
+}
 
-	if err := s.db.View(func(txn *badger.Txn) error {
+// MessageCounts returns the three counts from a single read-only scan,
+// without taking the store mutex (Badger transactions are snapshots).
+func (s *BadgerStore) MessageCounts() store.MessageCounts {
+	now := store.Now()
+	nowMilli, cutoff := now.UnixMilli(), s.retentionCutoff(now)
+	var c store.MessageCounts
+
+	err := s.db.View(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
 		opts.Prefix = s.keyPrefix
 		it := txn.NewIterator(opts)
 		defer it.Close()
 
 		for it.Seek(s.keyPrefix); it.ValidForPrefix(s.keyPrefix); it.Next() {
-			item := it.Item()
-			var sm storedMessage
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sm)
-			})
-			if err != nil {
+			var f countFields
+			if err := it.Item().Value(func(val []byte) error { return json.Unmarshal(val, &f) }); err != nil {
 				continue
 			}
-			if sm.VisibleAt > nowMilli && sm.ReceiptHandle == "" {
-				count++
+			switch {
+			case f.SentTimestamp < cutoff:
+			case f.VisibleAt <= nowMilli:
+				c.Available++
+			case f.ReceiptHandle != "":
+				c.InFlight++
+			default:
+				c.Delayed++
 			}
 		}
 		return nil
-	}); err != nil {
-		return 0
+	})
+	if err != nil {
+		s.log.Errorf("badger: failed to count messages: %v", err)
+		return store.MessageCounts{}
 	}
-
-	return count
+	return c
 }
 
 // Purge removes all messages from the store.

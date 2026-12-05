@@ -23,15 +23,9 @@ type Store struct {
 // returns both the kv store and the underlying *sql.DB so other components
 // (e.g. credentials) can share the connection.
 func Open(path string) (*Store, *sql.DB, error) {
-	db, err := sql.Open("sqlite", path)
+	db, err := OpenDB(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening sqlite database %s: %w", path, err)
-	}
-	for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000"} {
-		if _, err := db.Exec(pragma); err != nil {
-			db.Close()
-			return nil, nil, fmt.Errorf("applying %q: %w", pragma, err)
-		}
+		return nil, nil, err
 	}
 	s, err := New(db)
 	if err != nil {
@@ -39,6 +33,36 @@ func Open(path string) (*Store, *sql.DB, error) {
 		return nil, nil, err
 	}
 	return s, db, nil
+}
+
+// connectionPragmas are applied by the driver to every pooled connection (a
+// plain db.Exec("PRAGMA ...") only reaches one of them):
+//   - busy_timeout: wait for a lock instead of failing with SQLITE_BUSY;
+//   - journal_mode WAL: readers do not block the writer;
+//   - synchronous NORMAL: in WAL mode a commit no longer waits for an fsync
+//     (only checkpoints do). Still crash-safe for the database; a power loss
+//     can only drop the last commits. On slow disks this turns each write from
+//     an fsync (hundreds of ms) into a memory write.
+//   - _txlock=immediate: transactions take the write lock when they begin,
+//     so two read-then-write transactions cannot deadlock into SQLITE_BUSY.
+const connectionPragmas = "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+
+// OpenDB opens (or creates) the SQLite database at path with the pragmas
+// every openaws service needs, applied on every connection of the pool.
+func OpenDB(path string) (*sql.DB, error) {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	db, err := sql.Open("sqlite", path+sep+connectionPragmas)
+	if err != nil {
+		return nil, fmt.Errorf("opening sqlite database %s: %w", path, err)
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("opening sqlite database %s: %w", path, err)
+	}
+	return db, nil
 }
 
 // New wraps an existing *sql.DB and creates the kv table if needed.

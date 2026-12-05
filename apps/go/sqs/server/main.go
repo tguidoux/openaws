@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/config"
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	env "github.com/tguidoux/openaws/pkgs/v1/common/environment"
+	kvsqlite "github.com/tguidoux/openaws/pkgs/v1/common/kv/sqlite"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	"github.com/tguidoux/openaws/pkgs/v1/server/console"
 	"github.com/tguidoux/openaws/pkgs/v1/server/health"
@@ -95,14 +95,10 @@ func main() {
 
 	switch {
 	case cfg.SQS.StorageType == "sqlite" && cfg.SQS.SQLitePath != "":
-		db, err := sql.Open("sqlite", cfg.SQS.SQLitePath)
+		// Shared opener: WAL, busy_timeout and synchronous=NORMAL on every connection.
+		db, err := kvsqlite.OpenDB(cfg.SQS.SQLitePath)
 		if err != nil {
 			log.Fatalf("failed to open SQLite database: %v", err)
-		}
-		// Enable WAL mode for better concurrent read performance
-		if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-			db.Close()
-			log.Fatalf("failed to set SQLite WAL mode: %v", err)
 		}
 		storeFactory = func(queueName string, visibilityTimeout int, serverSecret []byte, sc store.StoreConfig) (store.Store, error) {
 			return sqlite.NewSQLiteStore(db, queueName, visibilityTimeout, serverSecret, sc)

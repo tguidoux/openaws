@@ -132,12 +132,13 @@ type messageDisplay struct {
 
 // newQueueListItem builds a queueListItem from a queue and manager context.
 func newQueueListItem(q *queue.Queue, mgr *queue.QueueManager) queueListItem {
+	counts := q.MessageCounts()
 	return queueListItem{
 		Name:      q.Name(),
 		IsFifo:    q.IsFifo(),
-		Available: q.ApproximateNumberOfMessages(),
-		InFlight:  q.ApproximateNumberOfMessagesNotVisible(),
-		Delayed:   q.ApproximateNumberOfMessagesDelayed(),
+		Available: counts.Available,
+		InFlight:  counts.InFlight,
+		Delayed:   counts.Delayed,
 		URL:       q.URL(mgr.NodeAddress(), mgr.AccountID()),
 	}
 }
@@ -494,6 +495,7 @@ func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queu
 		msgDisplays = append(msgDisplays, newMessageDisplay(m))
 	}
 
+	counts := q.MessageCounts()
 	data := queueDetailData{
 		Page:        h.newPage(r, "Queue: "+q.Name()),
 		Name:        q.Name(),
@@ -502,9 +504,9 @@ func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queu
 		ARN:         arn,
 		Attrs:       attrPairs,
 		Tags:        q.Tags(),
-		Available:   q.ApproximateNumberOfMessages(),
-		InFlight:    q.ApproximateNumberOfMessagesNotVisible(),
-		Delayed:     q.ApproximateNumberOfMessagesDelayed(),
+		Available:   counts.Available,
+		InFlight:    counts.InFlight,
+		Delayed:     counts.Delayed,
 		Messages:    msgDisplays,
 		EndpointURL: buildEndpointURL(h.manager.NodeAddress()),
 		Region:      h.manager.Region(),

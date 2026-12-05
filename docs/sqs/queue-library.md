@@ -336,6 +336,7 @@ arn:aws:sqs:{region}:{accountID}:{queueName}
 | `ApproximateNumberOfMessages()` | Available message count. |
 | `ApproximateNumberOfMessagesNotVisible()` | In-flight message count. |
 | `ApproximateNumberOfMessagesDelayed()` | Delayed message count. |
+| `MessageCounts()` | The three counts above from one store read (`store.MessageCounts{Available, InFlight, Delayed}`); use it when more than one count is needed. |
 
 ## QueueAttributes
 
@@ -402,10 +403,20 @@ type Store interface {
     ApproximateNumberOfMessages() int
     ApproximateNumberOfMessagesNotVisible() int
     ApproximateNumberOfMessagesDelayed() int
+    MessageCounts() MessageCounts // the three counts above in one read
     Purge(ctx context.Context) error
     Close() error
 }
 ```
+
+Every store must stay fast with large queues:
+
+- `DeleteMessage` and `ChangeMessageVisibility` find the message from its receipt handle (index, map, or the
+  message ID signed into the handle with `store.MessageIDFromReceiptHandle`), never by scanning the queue.
+- Messages past their retention period are hidden from receives, peeks and counts right away, but deleted at
+  most once per `store.MaintenanceInterval` (30s) from `ReceiveMessages`.
+- Long polling waits on a `store.Notifier`, which wakes every waiting receiver on a send or on
+  `ChangeMessageVisibility(0)`.
 
 ### StoreFactory
 
@@ -470,13 +481,17 @@ store, err := sqlite.NewSQLiteStore(
 - Lazy visibility timeout evaluation (no goroutines)
 - FIFO support: message groups, deduplication, sequence numbers
 - DLQ support: redrive callback when `maxReceiveCount` is exceeded
-- Thread-safe via SQL transactions
+- Thread-safe via SQL transactions; a receive selects and claims its messages in one transaction
+- Indexed on `visible_at` (covering `sent_timestamp`), `sent_timestamp`, `receipt_handle` and received messages
+  (partial index), so receives, deletes and counts do not scan the table
+- Counts and peeks only read (WAL), so the web UI never waits behind receives
 - Multiple queues can share the same database file
 
-**Factory pattern for SQLite:**
+**Factory pattern for SQLite** (`kvsqlite.OpenDB` applies `busy_timeout`, WAL, `synchronous=NORMAL` and
+`_txlock=immediate` to every pooled connection):
 
 ```go
-db, _ := sql.Open("sqlite", "/data/opensqs.db")
+db, _ := kvsqlite.OpenDB("/data/opensqs.db") // github.com/tguidoux/openaws/pkgs/v1/common/kv/sqlite
 factory := func(queueName string, visibilityTimeout int, serverSecret []byte, cfg store.StoreConfig) store.Store {
     s, _ := sqlite.NewSQLiteStore(db, queueName, visibilityTimeout, serverSecret, cfg)
     return s

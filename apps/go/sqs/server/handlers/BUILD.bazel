@@ -25,6 +25,7 @@ openaws_go_library(
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/sqs/queue:go_default_library",
         "//pkgs/v1/sqs/queue/dlq:go_default_library",
+        "//pkgs/v1/sqs/queue/store:go_default_library",
         "//pkgs/v1/sqs/queue/types:go_default_library",
     ],
 )
