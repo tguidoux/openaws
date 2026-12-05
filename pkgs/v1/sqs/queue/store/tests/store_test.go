@@ -186,3 +186,55 @@ func TestMessageIDFromReceiptHandle(t *testing.T) {
 	_, ok = store.MessageIDFromReceiptHandle("%%%", "q", secret)
 	assert.False(t, ok, "not base64")
 }
+
+// A long poll must return a delayed message as soon as its delay elapses.
+func TestLongPollReturnsDelayedMessageWhenVisible(t *testing.T) {
+	for name, newStore := range backends() {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t, store.StoreConfig{})
+			got := make(chan []*types.Message, 1)
+			go func() {
+				msgs, _ := s.ReceiveMessages(context.Background(), 1, 30, 5)
+				got <- msgs
+			}()
+			time.Sleep(100 * time.Millisecond)
+
+			started := time.Now()
+			send(t, s, "delayed", 1)
+			msgs := <-got
+			require.Len(t, msgs, 1)
+			assert.Less(t, time.Since(started), 2500*time.Millisecond)
+		})
+	}
+}
+
+// Deleting the in-flight message of a FIFO group must release the next one
+// to a waiting long poll right away.
+func TestFIFOLongPollWakesOnDelete(t *testing.T) {
+	for name, newStore := range backends() {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t, store.StoreConfig{IsFifo: true})
+			for _, id := range []string{"m1", "m2"} {
+				require.NoError(t, s.SendMessage(context.Background(),
+					&types.Message{MessageID: id, Body: id, MessageGroupID: "g", MessageDeduplicationID: id}, 0))
+			}
+			first, err := s.ReceiveMessages(context.Background(), 1, 30, 0)
+			require.NoError(t, err)
+			require.Len(t, first, 1)
+
+			got := make(chan []*types.Message, 1)
+			go func() {
+				msgs, _ := s.ReceiveMessages(context.Background(), 1, 30, 5)
+				got <- msgs
+			}()
+			time.Sleep(100 * time.Millisecond)
+
+			started := time.Now()
+			require.NoError(t, s.DeleteMessage(context.Background(), first[0].ReceiptHandle))
+			msgs := <-got
+			require.Len(t, msgs, 1)
+			assert.Equal(t, "m2", msgs[0].MessageID)
+			assert.Less(t, time.Since(started), 2*time.Second)
+		})
+	}
+}

@@ -415,8 +415,8 @@ Every store must stay fast with large queues:
   message ID signed into the handle with `store.MessageIDFromReceiptHandle`), never by scanning the queue.
 - Messages past their retention period are hidden from receives, peeks and counts right away, but deleted at
   most once per `store.MaintenanceInterval` (30s) from `ReceiveMessages`.
-- Long polling waits on a `store.Notifier`, which wakes every waiting receiver on a send or on
-  `ChangeMessageVisibility(0)`.
+- Long polling waits on a `store.Notifier`, which wakes every waiting receiver on a send, a delete or a
+  visibility change, and until the next delayed or in-flight message becomes visible.
 
 ### StoreFactory
 

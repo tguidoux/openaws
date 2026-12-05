@@ -172,9 +172,8 @@ func (s *MemoryStore) SendMessage(ctx context.Context, msg *types.Message, delay
 		s.messageGroups[msg.MessageGroupID] = append(s.messageGroups[msg.MessageGroupID], mm)
 	}
 
-	if delaySeconds == 0 {
-		s.notifyWaiters()
-	}
+	// Delayed sends too: waiters re-compute when the next message becomes visible.
+	s.notifyWaiters()
 
 	return nil
 }
@@ -205,9 +204,17 @@ func (s *MemoryStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 
 		var result []*types.Message
 		cutoff := s.retentionCutoff(now)
+		// Earliest time a delayed or in-flight message becomes visible.
+		var nextVisible time.Time
 
 		for _, mm := range s.messages {
-			if mm.visibleAt.After(now) || !s.live(mm, cutoff) {
+			if !s.live(mm, cutoff) {
+				continue
+			}
+			if mm.visibleAt.After(now) {
+				if nextVisible.IsZero() || mm.visibleAt.Before(nextVisible) {
+					nextVisible = mm.visibleAt
+				}
 				continue
 			}
 
@@ -244,6 +251,12 @@ func (s *MemoryStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 		if remaining <= 0 {
 			return []*types.Message{}, nil
 		}
+		// Delayed messages become visible without a notify: wake up for them.
+		if !nextVisible.IsZero() {
+			if untilVisible := nextVisible.Sub(now); untilVisible < remaining {
+				remaining = max(untilVisible, 10*time.Millisecond)
+			}
+		}
 
 		timer := time.NewTimer(remaining)
 		select {
@@ -251,7 +264,7 @@ func (s *MemoryStore) ReceiveMessages(ctx context.Context, maxMessages int, visi
 			timer.Stop()
 			continue
 		case <-timer.C:
-			return []*types.Message{}, nil
+			continue
 		case <-ctx.Done():
 			timer.Stop()
 			return nil, ctx.Err()

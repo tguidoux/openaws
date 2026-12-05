@@ -94,7 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - All stores: `DeleteMessage` and `ChangeMessageVisibility` find the message from its receipt handle instead of
     scanning the queue (badger, memory), the three counts come from one read (`GetQueueAttributes`, web UI),
     retention expiry runs at most every 30s instead of on every receive, and a send wakes every long-polling
-    receiver (the memory store woke one, SQLite and badger polled every 200 ms).
+    receiver (the memory store woke one, SQLite and badger polled every 200 ms); a long poll also returns a delayed
+    message as soon as it becomes visible, and a FIFO group as soon as its in-flight message is deleted.
   - Counts: messages past their retention period are no longer counted (nor received or peeked) before they are
     deleted, and the memory store no longer shares the sent message with the caller (data race).
   - `kvsqlite.OpenDB` applies the same pragmas for every service on SQLite.

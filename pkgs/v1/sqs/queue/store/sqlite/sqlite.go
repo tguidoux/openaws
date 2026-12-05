@@ -304,7 +304,8 @@ func (s *SQLiteStore) SendMessage(ctx context.Context, msg *types.Message, delay
 		"", 0, 0,
 		msg.SequenceNumber, msg.MessageDeduplicationID, msg.MessageGroupID,
 	)
-	if err == nil && delaySeconds == 0 {
+	if err == nil {
+		// Delayed sends too: waiters re-read when the next message becomes visible.
 		s.notifier.Notify()
 	}
 	return err
@@ -575,7 +576,8 @@ func (s *SQLiteStore) DeleteMessage(ctx context.Context, receiptHandle string) e
 	if rows == 0 {
 		return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 	}
-
+	// Deleting an in-flight message unblocks the rest of its FIFO group.
+	s.notifier.Notify()
 	return nil
 }
 
@@ -629,7 +631,8 @@ func (s *SQLiteStore) ChangeMessageVisibility(ctx context.Context, receiptHandle
 	if rows == 0 {
 		return types.NewReceiptHandleIsInvalid(fmt.Sprintf("Receipt handle %s is invalid.", receiptHandle))
 	}
-
+	// A shorter timeout moves the next visibility earlier than waiters expect.
+	s.notifier.Notify()
 	return nil
 }
 
