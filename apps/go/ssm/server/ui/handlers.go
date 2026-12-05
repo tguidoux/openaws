@@ -192,6 +192,9 @@ func (h *handler) render(w http.ResponseWriter, name string, p *page) {
 		http.Error(w, "Template not found", http.StatusInternalServerError)
 		return
 	}
+	if strings.HasSuffix(name, "_form.html") {
+		p.HideRefreshControl = true // create/edit forms have no data to refresh
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		h.log.Errorf("template execution failed for %s: %v", name, err)

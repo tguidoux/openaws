@@ -85,6 +85,10 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 - UI tables sit in `<div class="table-wrap">` (never a bare table) and long values use `cell-wrap`, `{{copyCell}}`
   or `cell-clamp`, so the page never scrolls sideways. See
   [docs/server-components.md](docs/server-components.md#long-values).
+- Every UI page gets the shared **Refresh** control in its panel header (in-place re-render, auto-refresh per
+  service): use delegated listeners or `openaws:refresh` in page scripts, `Base.DefaultRefresh` for live services and
+  `Page.HideRefreshControl` on static pages. See
+  [docs/server-components.md](docs/server-components.md#refresh-control).
 - Tests live in `tests/` subfolders and use testify. Run `bazel run //:gazelle` after adding files/packages.
 
 ## The service pattern (every service, enforced by `bazel run //tools/services:check`)

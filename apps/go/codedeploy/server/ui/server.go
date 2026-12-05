@@ -339,7 +339,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page(r, "Applications", "apps")
 	if len(waiting) > 0 {
-		p.Refresh = 15 // keep the time left current
+		p.Refresh = 10 // keep the time left current
 	}
 	h.render(w, "index.html", p, map[string]any{
 		"Apps":      rows,

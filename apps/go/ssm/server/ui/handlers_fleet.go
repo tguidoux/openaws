@@ -230,7 +230,7 @@ func (h *handler) handleCommandDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	p := h.newPage(r, "Command "+id, "commands", d)
 	if d.Active {
-		p.Refresh = 3
+		p.Refresh = 5
 	}
 	h.render(w, "command.html", p)
 }

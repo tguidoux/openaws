@@ -475,8 +475,6 @@ details[open] > .oa-side-btn { background: var(--active); }
 @media (hover: hover) { .oa-sidenav-title:hover { color: var(--ink); } }
 .oa-sidenav-list { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .oa-sidenav-sep { height: 1px; background: var(--line); margin: 6px 8px; }
-.oa-refresh { margin: 6px 0 0; justify-content: flex-start; }
-.oa-refresh[hidden] { display: none; }
 
 /* Nav links: sidebar rows; inside .tabs they are underline tabs. */
 .nav-link {
@@ -905,11 +903,6 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
     [data-theme-toggle] svg { transition: opacity 300ms cubic-bezier(0.2, 0, 0, 1) !important; }
 }
 
-/* Auto-refresh */
-.refresh-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-muted); display: inline-block; flex: none; }
-.refresh-dot.active { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
-.refresh-label { margin-left: auto; color: var(--ink-muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
-
 /* Metrics page */
 .metric-summary { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--text-small); }
 .metric-value { font-size: var(--text-metric); line-height: 1.2; font-weight: var(--w-metric); letter-spacing: -0.8px; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1040,7 +1033,6 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
     }
     .oa-hl { display: none; }
     .alert { border-color: CanvasText; }
-    .refresh-dot.active { background: Highlight; }
 }
 
 /* ============================================================
@@ -1254,4 +1246,45 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
     /* Long content goes under its label instead of beside it. */
     .table td:has(.dim-chips, .cell-clamp)::before { float: none; display: block; margin: 0 0 4px; text-align: left; }
     .table td:has(.dim-chips, .cell-clamp) { text-align: left; }
+}
+
+/* ============================================================
+   Refresh control (panel header): Refresh now, auto-refresh
+   interval, "Last updated" status. See app.js.
+   ============================================================ */
+.oa-refresh { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+.oa-refresh[hidden] { display: none; }
+.oa-refresh-status { color: var(--ink-muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oa-refresh-status.is-error, .oa-refresh-status.is-error a { color: var(--err); }
+.oa-refresh-retry { font: inherit; color: var(--err); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.oa-refresh-group { display: inline-flex; align-items: center; }
+.oa-refresh-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.oa-refresh-auto { position: relative; display: inline-flex; align-items: center; }
+.oa-refresh .oa-refresh-select {
+    width: auto; min-height: 24px; height: 24px; padding: 0 22px 0 20px; margin-left: -1px;
+    font-size: var(--text-small); font-variant-numeric: tabular-nums;
+    border-top-left-radius: 0; border-bottom-left-radius: 0;
+    background-position: right 11px center, right 7px center;
+}
+.oa-refresh-dot {
+    position: absolute; left: 8px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+    background: var(--ink-muted); opacity: 0.5; pointer-events: none;
+}
+.oa-refresh-dot.active { background: var(--ok); opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
+.oa-refresh.is-paused .oa-refresh-dot.active { background: var(--warn); box-shadow: none; }
+.oa-refresh-icon { transform-origin: 50% 50%; }
+.oa-refresh.is-loading .oa-refresh-icon { animation: oa-spin 0.8s linear infinite; }
+/* The Refresh button keeps its label while loading (the icon spins instead). */
+.oa-refresh-btn[aria-busy="true"] { color: var(--btn-ink); cursor: progress; }
+.oa-refresh-btn[aria-busy="true"]::after { content: none; }
+@media (prefers-reduced-motion: reduce) {
+    .oa-refresh.is-loading .oa-refresh-icon { animation: none; opacity: 0.5; }
+}
+@media (max-width: 640px) {
+    .oa-refresh-status { display: none; }
+    .oa-refresh-btn span { display: none; }
+    .oa-refresh .oa-refresh-select { height: 36px; min-height: 36px; font-size: 16px; }
+}
+@media (forced-colors: active) {
+    .oa-refresh-dot.active { background: Highlight; forced-color-adjust: none; }
 }

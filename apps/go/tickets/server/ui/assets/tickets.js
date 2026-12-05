@@ -71,63 +71,74 @@
         }
     });
 
-    // Inline title/description editor: show Save only when dirty.
-    document.querySelectorAll('[data-inline-edit]').forEach(function (form) {
-        form.addEventListener('input', function () { form.classList.add('ot-dirty'); });
+    // Inline title/description editor: show Save only when dirty. Delegated
+    // so content re-rendered by the Refresh control is covered too.
+    document.addEventListener('input', function (e) {
+        const form = e.target.closest && e.target.closest('[data-inline-edit]');
+        if (form) form.classList.add('ot-dirty');
     });
 
     // Board drag & drop: dropping a card on a column POSTs the column's field.
-    const board = document.querySelector('.ot-board');
-    if (!board) return;
-    const moveBase = board.getAttribute('data-move-base');
-    let dragged = null;
-    board.addEventListener('dragstart', function (e) {
-        const card = e.target.closest('.ot-card');
-        if (!card) return;
-        dragged = card;
-        card.classList.add('ot-dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', card.getAttribute('data-issue'));
-    });
-    board.addEventListener('dragend', function () {
-        if (dragged) dragged.classList.remove('ot-dragging');
-        dragged = null;
-        board.querySelectorAll('.ot-drop-target').forEach(function (z) { z.classList.remove('ot-drop-target'); });
-    });
-    board.addEventListener('dragover', function (e) {
-        const zone = e.target.closest('[data-dropzone]');
-        if (!zone || !dragged) return;
-        e.preventDefault();
-        board.querySelectorAll('.ot-drop-target').forEach(function (z) { if (z !== zone) z.classList.remove('ot-drop-target'); });
-        zone.classList.add('ot-drop-target');
-        const after = cardAfter(zone, e.clientY);
-        if (after) zone.insertBefore(dragged, after); else zone.appendChild(dragged);
-    });
-    board.addEventListener('drop', function (e) {
-        const zone = e.target.closest('[data-dropzone]');
-        if (!zone || !dragged) return;
-        e.preventDefault();
-        const column = zone.closest('.ot-column');
-        const card = dragged;
-        const body = new URLSearchParams();
-        body.set('Field', column.getAttribute('data-field'));
-        body.set('Value', column.getAttribute('data-value'));
-        body.set('SortOrder', String(sortOrderFor(card)));
-        fetch(uiPath(moveBase + encodeURIComponent(card.getAttribute('data-issue')) + '/move'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
-            body: body.toString(),
-            credentials: 'same-origin',
-        }).then(function (r) {
-            return r.json().then(function (data) {
-                if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    // Bound again when the Refresh control re-renders the page.
+    initBoard();
+    document.addEventListener('openaws:refresh', initBoard);
+
+    function initBoard() {
+        const board = document.querySelector('.ot-board');
+        if (!board || board.dataset.otBoard) return;
+        board.dataset.otBoard = '1';
+        const moveBase = board.getAttribute('data-move-base');
+        let dragged = null;
+        board.addEventListener('dragstart', function (e) {
+            const card = e.target.closest('.ot-card');
+            if (!card) return;
+            dragged = card;
+            card.classList.add('ot-dragging');
+            board.setAttribute('aria-busy', 'true'); // pauses auto-refresh
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', card.getAttribute('data-issue'));
+        });
+        board.addEventListener('dragend', function () {
+            if (dragged) dragged.classList.remove('ot-dragging');
+            board.removeAttribute('aria-busy');
+            dragged = null;
+            board.querySelectorAll('.ot-drop-target').forEach(function (z) { z.classList.remove('ot-drop-target'); });
+        });
+        board.addEventListener('dragover', function (e) {
+            const zone = e.target.closest('[data-dropzone]');
+            if (!zone || !dragged) return;
+            e.preventDefault();
+            board.querySelectorAll('.ot-drop-target').forEach(function (z) { if (z !== zone) z.classList.remove('ot-drop-target'); });
+            zone.classList.add('ot-drop-target');
+            const after = cardAfter(zone, e.clientY);
+            if (after) zone.insertBefore(dragged, after); else zone.appendChild(dragged);
+        });
+        board.addEventListener('drop', function (e) {
+            const zone = e.target.closest('[data-dropzone]');
+            if (!zone || !dragged) return;
+            e.preventDefault();
+            const column = zone.closest('.ot-column');
+            const card = dragged;
+            const body = new URLSearchParams();
+            body.set('Field', column.getAttribute('data-field'));
+            body.set('Value', column.getAttribute('data-value'));
+            body.set('SortOrder', String(sortOrderFor(card)));
+            fetch(uiPath(moveBase + encodeURIComponent(card.getAttribute('data-issue')) + '/move'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+                body: body.toString(),
+                credentials: 'same-origin',
+            }).then(function (r) {
+                return r.json().then(function (data) {
+                    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+                    window.location.reload();
+                });
+            }).catch(function (err) {
+                alert('Could not move issue: ' + err.message);
                 window.location.reload();
             });
-        }).catch(function (err) {
-            alert('Could not move issue: ' + err.message);
-            window.location.reload();
         });
-    });
+    }
 
     function cardAfter(zone, y) {
         const cards = Array.prototype.slice.call(zone.querySelectorAll('.ot-card:not(.ot-dragging)'));

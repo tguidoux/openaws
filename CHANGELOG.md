@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **all UIs**: a **Refresh** control in the panel header of every service and console page (#69): *Refresh*
+  re-renders the page content in place (`X-OpenAWS-Partial: 1`, no full reload; scroll, focus, open sections and
+  typed values are kept), an auto-refresh interval (Off / 5s / 10s / 30s / 1m, remembered per service; OpenSQS
+  defaults to 5s) that pauses while the tab is hidden or a form is being edited, and a "Last updated" status with
+  retry and "Session expired" states. It works inside the console without reloading it. Static pages (Terraform,
+  CLI setup, forms) opt out with `Page.HideRefreshControl`. It replaces the OpenSQS side-bar *Auto-refresh* toggle
+  (`Base.ShowRefreshToggle` is now `Base.DefaultRefresh`) and the pages' `<meta http-equiv="refresh">` reloads
+  (`Page.Refresh` now sets the live page's auto-refresh interval).
 - **all services**: STS temporary credentials (SigV4 + session token, e.g. IRSA / Kubernetes pod identity from
   `AssumeRoleWithWebIdentity`) are accepted on every route that takes an access key, not only the SigV4 API (#64):
   - **cloudwatch**: remote_write, OTLP/HTTP, Datadog and the Prometheus query API accept AWS SigV4 (signing service

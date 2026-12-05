@@ -36,21 +36,25 @@
     </tbody>
 </table></div>
 <script>
-// Auto-refresh: update the message counts in place; reload when queues
-// were added or removed.
+// Refresh hook (the panel header's Refresh control): update the message
+// counts in place; re-render the page when queues were added or removed.
 window.openawsRefresh = function() {
-    fetch(uiPath('/api/queues')).then(function(r) { return r.ok ? r.json() : Promise.reject(); }).then(function(items) {
+    return fetch(uiPath('/api/queues'), {headers: {'X-OpenAWS-Partial': '1'}}).then(function(r) {
+        if (!r.ok) return Promise.reject({status: r.status});
+        return r.json();
+    }).then(function(items) {
         var rows = document.querySelectorAll('#queue-table tbody tr[data-queue]');
-        if (items.length !== rows.length) { window.location.reload(); return; }
-        items.forEach(function(q) {
+        if (items.length !== rows.length) return window.openawsRefreshPage();
+        for (var i = 0; i < items.length; i++) {
+            var q = items[i];
             var row = document.querySelector('#queue-table tr[data-queue="' + CSS.escape(q.Name) + '"]');
-            if (!row) { window.location.reload(); return; }
+            if (!row) return window.openawsRefreshPage();
             ['Available', 'InFlight', 'Delayed'].forEach(function(f) {
                 var cell = row.querySelector('[data-field="' + f + '"]');
                 if (cell && cell.textContent !== String(q[f])) cell.textContent = q[f];
             });
-        });
-    }).catch(function() {});
+        }
+    });
 };
 </script>
 {{else}}

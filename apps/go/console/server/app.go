@@ -154,6 +154,10 @@ func (a *app) page(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if a.cfg.Console.LoginEnabled() && !a.loggedIn(r) {
+			if sharedui.IsPartialRequest(r) {
+				http.Error(w, "sign-in required", http.StatusUnauthorized)
+				return
+			}
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return
 		}
@@ -805,7 +809,9 @@ func (a *app) handleCreateAccessKey(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) {
-	a.render(w, "settings.html", a.newPage(r, "Settings", "settings"))
+	d := a.newPage(r, "Settings", "settings")
+	d.HideRefreshControl = true // a form, no data to refresh
+	a.render(w, "settings.html", d)
 }
 
 func (a *app) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
