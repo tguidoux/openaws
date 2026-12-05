@@ -4,6 +4,7 @@ openaws_go_test(
     name = "go_default_test",
     srcs = [
         "alarms_test.go",
+        "dashboards_test.go",
         "handlers_test.go",
     ],
     deps = [

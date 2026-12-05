@@ -58,6 +58,13 @@ type Server struct {
 	*serverbase.Server
 	gate   *loginGate
 	llmDoc atomic.Pointer[http.Handler]
+	public atomic.Pointer[publicRoute]
+}
+
+// publicRoute is a path prefix served without sign-in (SetPublic).
+type publicRoute struct {
+	prefix  string
+	handler http.Handler
 }
 
 // NewServer creates a UI server on the given port with the service's route
@@ -78,6 +85,14 @@ func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
 			(*doc).ServeHTTP(w, r)
 			return
 		}
+		if pub := s.public.Load(); pub != nil && strings.HasPrefix(r.URL.Path, pub.prefix) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			WithSecurityHeaders(pub.handler).ServeHTTP(w, r)
+			return
+		}
 		securedMux.ServeHTTP(w, r)
 	})
 	s.Server = serverbase.New(port, handler, tlsCfg, 10*time.Second, 10*time.Second, 120*time.Second)
@@ -89,6 +104,15 @@ func NewServer(port int, mux *http.ServeMux, tlsCfg *tls.Config) *Server {
 func (s *Server) SetLLMDoc(doc []byte) *Server {
 	h := serverbase.LLMDocHandler(doc)
 	s.llmDoc.Store(&h)
+	return s
+}
+
+// SetPublic serves GET requests under prefix (e.g. "/shared/") with h,
+// without sign-in, for pages that authenticate themselves (tokenised
+// read-only share links). Only GET and HEAD are accepted. It returns the
+// server for chaining.
+func (s *Server) SetPublic(prefix string, h http.Handler) *Server {
+	s.public.Store(&publicRoute{prefix: prefix, handler: h})
 	return s
 }
 

@@ -25,11 +25,12 @@ Errors follow each protocol: Query `<ErrorResponse><Error><Type>Sender</Type><Co
 | `InvalidParameterCombination` | `InvalidParameterCombinationException` | 400 | `Value`/`Values`/`StatisticValues` combination |
 | `InvalidNextToken` | `InvalidNextToken` | 400 | bad pagination token |
 | `ValidationError` | `ValidationError` | 400 | invalid alarm configuration (`PutMetricAlarm`, `SetAlarmState`, ...) |
-| `ResourceNotFound` | `ResourceNotFound` | 404 | `DeleteAlarms` / `SetAlarmState` on a missing alarm |
+| `ResourceNotFound` | `ResourceNotFound` (`DashboardNotFoundError` for dashboards) | 404 | `DeleteAlarms` / `SetAlarmState` on a missing alarm; `GetDashboard` / `DeleteDashboards` on a missing dashboard |
+| `InvalidParameterInput` | `DashboardInvalidInputError` | 400 | invalid `PutDashboard` name or body; carries `DashboardValidationMessages` (`DataPath`, `Message`) |
 | `ResourceNotFoundException` | `ResourceNotFoundException` | 404 | tagging actions on a missing alarm ARN |
 | `InvalidFormat` | `InvalidFormatFault` | 400 | `SetAlarmState` `StateReasonData` is not JSON |
 | `LimitExceeded` | `LimitExceededFault` | 400 | more than 50 tags on an alarm |
-| `InvalidAction` | `InvalidAction` | 400 | action not implemented (composite alarms, dashboards, ...) |
+| `InvalidAction` | `InvalidAction` | 400 | action not implemented (composite alarms, ...) |
 | `InternalServiceError` | `InternalServiceFault` | 500 | storage failure |
 | `MissingAuthenticationTokenException`, `InvalidClientTokenId`, `SignatureDoesNotMatch`, `InvalidSignatureException`, `IncompleteSignature` | same | 403 | SigV4 failures |
 
@@ -61,8 +62,28 @@ Periods: 1, 5, 10, 30 (data younger than 3 hours) or a multiple of 60 seconds; p
 
 Metric math: `+ - * / ^`, parentheses, numbers, query IDs, `METRICS()` / `METRICS("prefix")`, `SUM`, `AVG`, `MIN`,
 `MAX`, `STDDEV` (across an array), `ABS`, `CEIL`, `FLOOR`, `SQRT`, `LOG`, `LOG10`, `EXP`, `RATE`, `DIFF`,
-`DIFF_TIME`, `FILL(m, value)`, `PERIOD(m)`. Series are joined on their timestamps. An expression must return one
-time series. Metrics Insights (`SELECT`) and `SEARCH()` are not supported.
+`DIFF_TIME`, `FILL(m, value)`, `PERIOD(m)`. Series are joined on their timestamps. An expression returns one time
+series, or several when it applies to an array (a grouped Metrics Insights query). `SEARCH()` is not supported.
+
+**Metrics Insights**: an `Expression` starting with `SELECT` is a Metrics Insights query:
+`SELECT AVG|COUNT|MAX|MIN|SUM(metric) FROM namespace | SCHEMA(namespace, dim, ...) [WHERE dim = 'v' | != 'v' [AND ...]]
+[GROUP BY dim, ...] [ORDER BY FUNC() [ASC|DESC]] [LIMIT n]` (≤ 500 series). Matching series are merged per `Period`
+(default: the period of the request's metrics, else 60 s or longer for long ranges); a grouped query returns one
+result per group (`Label` = the group values, `Other` when a series lacks a `GROUP BY` dimension) and can be used by
+metric math as an array (`SUM(q1)`). `LIKE` / `NOT LIKE` with `%` are an openaws extension; `tag.<key>` never
+matches. See [dashboards.md](dashboards.md#metrics-insights).
+
+### Dashboards
+
+`PutDashboard`, `GetDashboard`, `ListDashboards` and `DeleteDashboards`, with the body stored byte for byte. See
+[dashboards.md](dashboards.md) for members, validation, widgets and query languages.
+
+| Action | Members / behavior |
+|--------|--------------------|
+| `PutDashboard` | `DashboardName` (1–255, `A-Za-z0-9-_`), `DashboardBody` (JSON ≤ 1 MB). Returns an empty `DashboardValidationMessages`; an invalid body returns `InvalidParameterInput` with the messages. |
+| `GetDashboard` | `DashboardName`. Returns `DashboardArn` (`arn:aws:cloudwatch::<account>:dashboard/<name>`), `DashboardBody`, `DashboardName`. |
+| `ListDashboards` | `DashboardNamePrefix`, `NextToken`. Pages of 1,000 `DashboardEntries` (`DashboardName`, `DashboardArn`, `LastModified`, `Size`). |
+| `DeleteDashboards` | `DashboardNames` (1–100); existing ones are deleted, missing ones reported as `ResourceNotFound`. |
 
 ### Statistics
 

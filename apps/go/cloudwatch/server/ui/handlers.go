@@ -147,6 +147,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request) {
 		"LastSeen":   ser.LastSeen.UTC().Format(time.RFC3339),
 		"Ranges":     keys,
 		"Stats":      []string{"Average", "Sum", "Minimum", "Maximum", "SampleCount", "p50", "p90", "p99"},
+		"Dashboards": s.dashboardNames(account),
 		"CLIExample": cliExample(ser.Metric, s.opts.EndpointURL),
 		"PromQL":     promQLExample(ser),
 	}

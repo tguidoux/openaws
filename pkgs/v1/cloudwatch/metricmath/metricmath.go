@@ -32,6 +32,10 @@ type Value struct {
 type Env struct {
 	// Lookup returns the series of a query ID (in evaluation order).
 	Lookup func(id string) (Series, bool)
+	// LookupArray, when set, is tried before Lookup and returns the array
+	// of series of a query ID that yields several (a Metrics Insights
+	// query with GROUP BY). ok=false falls back to Lookup.
+	LookupArray func(id string) (series []Series, ok bool, err error)
 	// IDs lists the available metric (non-expression) query IDs, for METRICS().
 	IDs []string
 	// Period is the query period in seconds (PERIOD()).
@@ -257,6 +261,15 @@ func (s str) eval(Env) (Value, error) { return Value{}, fmt.Errorf("unexpected s
 type ref struct{ id string }
 
 func (r ref) eval(env Env) (Value, error) {
+	if env.LookupArray != nil {
+		arr, ok, err := env.LookupArray(r.id)
+		if err != nil {
+			return Value{}, err
+		}
+		if ok {
+			return Value{Series: arr, IsArray: true}, nil
+		}
+	}
 	s, ok := env.Lookup(r.id)
 	if !ok {
 		return Value{}, fmt.Errorf("unknown metric or expression id %q", r.id)

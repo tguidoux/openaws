@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **cloudwatch**: dashboards (#68). `PutDashboard`, `GetDashboard`, `ListDashboards` and `DeleteDashboards` on the
+  three wire protocols, in the CloudWatch dashboard body format with AWS validation (`InvalidParameterInput` with
+  `DashboardValidationMessages`); bodies are stored byte for byte so the Terraform `aws_cloudwatch_dashboard`
+  resource (provider v5 and v6) creates, reads without drift, imports and destroys them. OpenIAM actions on
+  `arn:aws:cloudwatch::<account>:dashboard/<name>`. `GetMetricData` accepts Metrics Insights `SELECT` queries
+  (`FROM` / `SCHEMA`, `WHERE`, `GROUP BY`, `ORDER BY`, `LIMIT`), usable by metric math as arrays. Widgets mix
+  CloudWatch metrics, metric math, Metrics Insights and PromQL (`"queryLanguage": "PromQL"`, an openaws extension).
+  Web UI: dashboard list, drag-and-drop grid editor with widget picker, live preview and query builder, time series,
+  single value, gauge, bar, pie, table, heatmap, text, alarm and explorer widgets, template variables, time range
+  and variables in the URL, alarm annotations, JSON tab, *Export as Terraform*, *Add to dashboard* from a metric,
+  built-in Host / Kubernetes / Proxmox / OpenCloudWatch dashboards, and revocable read-only share links. New
+  `docs/cloudwatch/dashboards.md`; the Terraform example and tab include a dashboard.
+- **all UIs**: `sharedui.Server.SetPublic` serves a path prefix without sign-in (GET only), for pages that
+  authenticate themselves (OpenCloudWatch dashboard share links).
 - **all UIs**: a **Refresh** control in the panel header of every service and console page (#69): *Refresh*
   re-renders the page content in place (`X-OpenAWS-Partial: 1`, no full reload; scroll, focus, open sections and
   typed values are kept), an auto-refresh interval (Off / 5s / 10s / 30s / 1m, remembered per service; OpenSQS

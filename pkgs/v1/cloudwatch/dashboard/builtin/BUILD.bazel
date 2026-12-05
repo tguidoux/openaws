@@ -1,0 +1,14 @@
+load("//tools/rules/golang:defs.bzl", "openaws_go_library")
+
+openaws_go_library(
+    name = "go_default_library",
+    srcs = ["builtin.go"],
+    embedsrcs = [
+        "host.json",
+        "kubernetes.json",
+        "opencloudwatch.json",
+        "proxmox.json",
+    ],
+    importpath = "github.com/tguidoux/openaws/pkgs/v1/cloudwatch/dashboard/builtin",
+    visibility = ["//visibility:public"],
+)

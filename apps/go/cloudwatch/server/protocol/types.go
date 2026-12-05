@@ -438,3 +438,60 @@ type ListTagsForResourceOutput struct {
 
 // EmptyOutput is the response of actions without output members (TagResource, UntagResource).
 type EmptyOutput struct{}
+
+// ---- dashboards ----
+
+// PutDashboardInput is the PutDashboard request. DashboardBody is kept as
+// received (byte for byte).
+type PutDashboardInput struct {
+	DashboardName string `json:"DashboardName"`
+	DashboardBody string `json:"DashboardBody"`
+}
+
+// DashboardValidationMessage is a PutDashboard validation error or warning.
+type DashboardValidationMessage struct {
+	DataPath string `json:"DataPath,omitempty" xml:"DataPath,omitempty"`
+	Message  string `json:"Message,omitempty" xml:"Message,omitempty"`
+}
+
+// PutDashboardOutput is the PutDashboard response.
+type PutDashboardOutput struct {
+	DashboardValidationMessages []DashboardValidationMessage `json:"DashboardValidationMessages" xml:"DashboardValidationMessages>member"`
+}
+
+// GetDashboardInput is the GetDashboard request.
+type GetDashboardInput struct {
+	DashboardName string `json:"DashboardName"`
+}
+
+// GetDashboardOutput is the GetDashboard response.
+type GetDashboardOutput struct {
+	DashboardArn  string `json:"DashboardArn" xml:"DashboardArn"`
+	DashboardBody string `json:"DashboardBody" xml:"DashboardBody"`
+	DashboardName string `json:"DashboardName" xml:"DashboardName"`
+}
+
+// ListDashboardsInput is the ListDashboards request.
+type ListDashboardsInput struct {
+	DashboardNamePrefix string `json:"DashboardNamePrefix,omitempty"`
+	NextToken           string `json:"NextToken,omitempty"`
+}
+
+// DashboardEntry is one ListDashboards entry.
+type DashboardEntry struct {
+	DashboardName string    `json:"DashboardName" xml:"DashboardName"`
+	DashboardArn  string    `json:"DashboardArn" xml:"DashboardArn"`
+	LastModified  Timestamp `json:"LastModified" xml:"LastModified"`
+	Size          int64     `json:"Size" xml:"Size"`
+}
+
+// ListDashboardsOutput is the ListDashboards response.
+type ListDashboardsOutput struct {
+	DashboardEntries []DashboardEntry `json:"DashboardEntries" xml:"DashboardEntries>member"`
+	NextToken        string           `json:"NextToken,omitempty" xml:"NextToken,omitempty"`
+}
+
+// DeleteDashboardsInput is the DeleteDashboards request.
+type DeleteDashboardsInput struct {
+	DashboardNames []string `json:"DashboardNames"`
+}

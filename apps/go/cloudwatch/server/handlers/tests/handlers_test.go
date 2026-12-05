@@ -200,7 +200,7 @@ func TestErrorsInEachProtocol(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "com.amazonaws.cloudwatch#MissingRequiredParameterException", out["__type"])
 
-	rec = doQuery(h, url.Values{"Action": {"PutDashboard"}, "Version": {"2010-08-01"}})
+	rec = doQuery(h, url.Values{"Action": {"PutCompositeAlarm"}, "Version": {"2010-08-01"}})
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "<Code>InvalidAction</Code>")
 

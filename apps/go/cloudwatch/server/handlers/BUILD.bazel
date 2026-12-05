@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "actions_alarms.go",
+        "actions_dashboards.go",
         "actions_get.go",
         "actions_put.go",
         "handlers.go",

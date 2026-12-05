@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Error is a CloudWatch API error.
@@ -14,6 +15,13 @@ type Error struct {
 	Status  int
 	// Sender reports a client fault (Query protocol <Type>Sender</Type>).
 	Sender bool
+	// Type, when set, is the Smithy shape name of the error (JSON/CBOR
+	// __type) when one Query code maps to several shapes (ResourceNotFound
+	// is DashboardNotFoundError for dashboards).
+	Type string
+	// ValidationMessages are the DashboardInvalidInputError
+	// dashboardValidationMessages member.
+	ValidationMessages []DashboardValidationMessage
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
@@ -58,6 +66,40 @@ var queryCompatibleTypes = map[string]string{
 	"InvalidFormat":               "InvalidFormatFault",
 	"ResourceNotFound":            "ResourceNotFound",
 	"LimitExceeded":               "LimitExceededFault",
+	"InvalidParameterInput":       "DashboardInvalidInputError",
+}
+
+// DashboardInvalidInput is the PutDashboard error for an invalid body.
+func DashboardInvalidInput(msgs []DashboardValidationMessage) *Error {
+	return &Error{Code: "InvalidParameterInput", Message: "The field DashboardBody is invalid; see DashboardValidationMessages.",
+		Status: http.StatusBadRequest, Sender: true, ValidationMessages: msgs}
+}
+
+// DashboardNotFound is the GetDashboard/DeleteDashboards error for a missing dashboard.
+func DashboardNotFound(msg string) *Error {
+	return &Error{Code: "ResourceNotFound", Type: "DashboardNotFoundError", Message: msg, Status: http.StatusNotFound, Sender: true}
+}
+
+// body returns the JSON/CBOR error document.
+func (e *Error) body(typ string) map[string]any {
+	out := map[string]any{"__type": typ, "message": e.Message}
+	if e.ValidationMessages != nil {
+		out["dashboardValidationMessages"] = e.ValidationMessages
+	}
+	return out
+}
+
+func (e *Error) xmlDetail() string {
+	if len(e.ValidationMessages) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("<DashboardValidationMessages>")
+	for _, m := range e.ValidationMessages {
+		fmt.Fprintf(&b, "<member><DataPath>%s</DataPath><Message>%s</Message></member>", xmlEscape(m.DataPath), xmlEscape(m.Message))
+	}
+	b.WriteString("</DashboardValidationMessages>")
+	return b.String()
 }
 
 // WriteError writes an error in the given protocol. The JSON and CBOR
@@ -70,6 +112,9 @@ func WriteError(w http.ResponseWriter, kind Kind, requestID string, e *Error) {
 	if t, ok := queryCompatibleTypes[e.Code]; ok {
 		typ = t
 	}
+	if e.Type != "" {
+		typ = e.Type
+	}
 	fault := "Receiver"
 	if e.Sender {
 		fault = "Sender"
@@ -78,19 +123,19 @@ func WriteError(w http.ResponseWriter, kind Kind, requestID string, e *Error) {
 	case Query:
 		w.Header().Set("Content-Type", "text/xml")
 		w.WriteHeader(e.Status)
-		_, _ = fmt.Fprintf(w, `<ErrorResponse xmlns="%s"><Error><Type>%s</Type><Code>%s</Code><Message>%s</Message></Error><RequestId>%s</RequestId></ErrorResponse>`,
-			XMLNamespace, fault, xmlEscape(e.Code), xmlEscape(e.Message), xmlEscape(requestID))
+		_, _ = fmt.Fprintf(w, `<ErrorResponse xmlns="%s"><Error><Type>%s</Type><Code>%s</Code><Message>%s</Message>%s</Error><RequestId>%s</RequestId></ErrorResponse>`,
+			XMLNamespace, fault, xmlEscape(e.Code), xmlEscape(e.Message), e.xmlDetail(), xmlEscape(requestID))
 	case JSON:
 		w.Header().Set("Content-Type", JSONType)
 		w.Header().Set("X-Amzn-ErrorType", typ)
 		w.Header().Set("X-Amzn-Query-Error", e.Code+";"+fault)
 		w.WriteHeader(e.Status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"__type": typ, "message": e.Message})
+		_ = json.NewEncoder(w).Encode(e.body(typ))
 	case CBOR:
 		w.Header().Set("Content-Type", CBORType)
 		w.Header().Set("Smithy-Protocol", "rpc-v2-cbor")
 		w.Header().Set("X-Amzn-Query-Error", e.Code+";"+fault)
-		b, _ := cborEncMode.Marshal(map[string]string{"__type": "com.amazonaws.cloudwatch#" + typ, "message": e.Message})
+		b, _ := cborEncMode.Marshal(e.body("com.amazonaws.cloudwatch#" + typ))
 		w.WriteHeader(e.Status)
 		_, _ = w.Write(b)
 	}

@@ -24,6 +24,7 @@ openaws_go_library(
         "//apps/go/cloudwatch/server/statsdudp:go_default_library",
         "//apps/go/cloudwatch/server/ui:go_default_library",
         "//pkgs/v1/cloudwatch:go_default_library",
+        "//pkgs/v1/cloudwatch/dashboard:go_default_library",
         "//pkgs/v1/cloudwatch/promql:go_default_library",
         "//pkgs/v1/common/config:go_default_library",
         "//pkgs/v1/common/credentials:go_default_library",

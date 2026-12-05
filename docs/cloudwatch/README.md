@@ -7,6 +7,7 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
 
 | Document | Description |
 |----------|-------------|
+| [Dashboards](dashboards.md) | Dashboards: API, body format, widgets, PromQL / SQL / metric math queries, editor, share links |
 | [Intakes](intake.md) | Datadog, OTLP/HTTP, OTLP/gRPC, remote_write, StatsD: endpoints, mapping, authentication |
 | [API reference](api-reference.md) | CloudWatch actions, protocols, error codes; Prometheus query API |
 | [Architecture](architecture.md) | Data model, storage tiers, percentiles, packages |
@@ -17,7 +18,8 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
 
 - **CloudWatch API**: `PutMetricData` (Value, Values/Counts, StatisticValues, EntityMetricData), `ListMetrics`
   (dimension filters, RecentlyActive, pagination), `GetMetricData` (MetricStat + metric math, pagination, ScanBy),
-  `GetMetricStatistics` (standard + extended statistics: `p99`, `tm90`, `IQM`, `wm90`, `tc90`, `ts90`, ...).
+  `GetMetricStatistics` (standard + extended statistics: `p99`, `tm90`, `IQM`, `wm90`, `tc90`, `ts90`, ...),
+  Metrics Insights `SELECT` queries in `GetMetricData`.
   All three wire protocols used by the AWS SDKs and CLI: **Smithy RPC v2 CBOR** (current default), **JSON 1.0** and
   **Query/XML**. SigV4 with the `monitoring` signing name.
 - **Metric alarms**: `PutMetricAlarm` (single metric or metric math `Metrics`, `ThresholdMetricId`, tags),
@@ -26,6 +28,11 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
   ARNs. A background evaluator (every 60 s by default) moves alarms between `OK`, `ALARM` and `INSUFFICIENT_DATA`
   (`EvaluationPeriods`, `DatapointsToAlarm`, `TreatMissingData`); actions are recorded in the history, not delivered.
   Works with the Terraform `aws_cloudwatch_metric_alarm` resource (create, read without drift, update, import, destroy).
+- **Dashboards**: `PutDashboard`, `GetDashboard`, `ListDashboards`, `DeleteDashboards` in the CloudWatch dashboard
+  body format (stored byte for byte; Terraform `aws_cloudwatch_dashboard`), and a Datadog-like editor in the web UI:
+  drag-and-drop grid, widget picker, live preview, query builder, template variables, JSON and *Export as Terraform*,
+  built-in dashboards and read-only share links. A widget can mix CloudWatch metrics, metric math, Metrics Insights
+  SQL and PromQL, so one dashboard shows metrics from every intake. See [dashboards.md](dashboards.md).
 - **Datadog**: `/api/v1/series`, `/api/v2/series` (JSON and agent protobuf), `/api/v1/distribution_points`,
   `/api/beta/sketches` (agent DDSketches imported bin for bin), `/api/v1/validate`; the agent's metadata/check_run
   endpoints are accepted and discarded. Works with the Datadog agent (`dd_url`), DogStatsD and the API clients.
@@ -106,8 +113,10 @@ resource "aws_cloudwatch_metric_alarm" "high_latency" {
 ```
 
 Supported: `aws_cloudwatch_metric_alarm` (single metric, extended statistics, metric math `metric_query`, tags,
-import). Alarms are evaluated against the stored metrics every `alarms.evaluationIntervalSeconds`; alarm actions
-are recorded in the alarm history, not delivered. Dashboards, composite alarms and CloudWatch Logs are not supported.
+import) and `aws_cloudwatch_dashboard` (body stored byte for byte, so plans stay clean; PromQL and Metrics Insights
+widgets included; import). Alarms are evaluated against the stored metrics every `alarms.evaluationIntervalSeconds`;
+alarm actions are recorded in the alarm history, not delivered. Composite alarms and CloudWatch Logs are not
+supported.
 
 Run it from [examples/cloudwatch/terraform](../../examples/cloudwatch/terraform/main.tf) against a local server (it uses the dev
 key of `config.yaml`; pass your own with `-var access_key=... -var secret_key=...`):
@@ -136,6 +145,7 @@ See [examples/cloudwatch](../../examples/cloudwatch/README.md).
 ## Not supported
 
 Composite alarms, alarm action delivery (SNS, Auto Scaling, EC2, ...), anomaly detection bands
-(`ANOMALY_DETECTION_BAND`), Metrics Insights alarms, dashboards, anomaly detection, Metric Streams, Metrics Insights (`SELECT ...` expressions), CloudWatch Logs,
+(`ANOMALY_DETECTION_BAND`), Metrics Insights alarms, anomaly detection, Metric Streams, `SEARCH()` expressions,
+`GetMetricWidgetImage`, cross-account/cross-region dashboards, Logs Insights and `custom` dashboard widgets, CloudWatch Logs,
 cross-account queries (`AccountId` is ignored), Prometheus remote_write 2.0 / remote_read, native histograms, PromQL
 subqueries and `group_left`/`group_right`. Unsupported CloudWatch actions return `InvalidAction`.

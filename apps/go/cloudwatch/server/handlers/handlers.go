@@ -1,7 +1,8 @@
 // Package handlers implements the CloudWatch API actions supported by
 // OpenCloudWatch (metrics: PutMetricData, ListMetrics, GetMetricData,
 // GetMetricStatistics; metric alarms: PutMetricAlarm, DescribeAlarms, ...;
-// tags) on top of the domain engine (pkgs/v1/cloudwatch).
+// tags; dashboards: PutDashboard, GetDashboard, ListDashboards,
+// DeleteDashboards) on top of the domain engine (pkgs/v1/cloudwatch).
 // Wire formats (Query, JSON 1.0, RPCv2 CBOR) are handled by the protocol
 // package; health, metrics, auth and the web UI come from the shared openaws
 // server components (pkgs/v1/server).
@@ -25,13 +26,34 @@ const MaxRequestBodySize = 1 << 20
 
 type accountKey struct{}
 
-// WithAccount stores the account of the authenticated caller in ctx. It is
-// the SigV4 middleware's WithCredential hook, and is also used by the intakes.
+type principalKey struct{}
+
+// WithAccount stores the account of the authenticated caller in ctx (and
+// its name, see PrincipalFrom). It is the SigV4 middleware's WithCredential
+// hook, and is also used by the intakes.
 func WithAccount(ctx context.Context, cred *credentials.Credential) context.Context {
 	if cred == nil || cred.AccountID == "" {
 		return ctx
 	}
+	if name := principalName(cred); name != "" {
+		ctx = context.WithValue(ctx, principalKey{}, name)
+	}
 	return context.WithValue(ctx, accountKey{}, cred.AccountID)
+}
+
+func principalName(cred *credentials.Credential) string {
+	if cred.Label != "" {
+		return cred.Label
+	}
+	return cred.AccessKeyID
+}
+
+// PrincipalFrom returns the name of the authenticated caller stored by
+// WithAccount ("" when unauthenticated). Dashboards record it as their
+// creator.
+func PrincipalFrom(ctx context.Context) string {
+	s, _ := ctx.Value(principalKey{}).(string)
+	return s
 }
 
 // AccountFrom returns the account stored by WithAccount, or fallback.
@@ -76,6 +98,11 @@ var actions = map[string]actionFunc{
 	"TagResource":             (*Handler).tagResource,
 	"UntagResource":           (*Handler).untagResource,
 	"ListTagsForResource":     (*Handler).listTagsForResource,
+
+	"PutDashboard":     (*Handler).putDashboard,
+	"GetDashboard":     (*Handler).getDashboard,
+	"ListDashboards":   (*Handler).listDashboards,
+	"DeleteDashboards": (*Handler).deleteDashboards,
 }
 
 // Actions returns the names of the implemented actions.

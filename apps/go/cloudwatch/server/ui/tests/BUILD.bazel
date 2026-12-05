@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_test")
 openaws_go_test(
     name = "go_default_test",
     srcs = [
+        "dashboards_test.go",
         "dimensions_test.go",
         "ui_test.go",
     ],

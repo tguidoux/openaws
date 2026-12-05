@@ -1,0 +1,18 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "auto",
+  "widgets": [
+    {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## OpenCloudWatch self-monitoring\nThe `opencloudwatch_*` metrics of this server, scraped by a Prometheus (or OTel Collector) that writes them back through remote_write."}},
+    {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 6, "properties": {"title": "API requests (req/s) by action", "region": "us-east-1", "view": "timeSeries", "stacked": true,
+      "metrics": [[{"expression": "sum by (action) (rate(opencloudwatch_api_requests_total[5m]))", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 6, "properties": {"title": "Ingested points (points/s) by intake", "region": "us-east-1", "view": "timeSeries", "stacked": true,
+      "metrics": [[{"expression": "sum by (intake) (rate(opencloudwatch_ingested_points_total[5m]))", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 4, "properties": {"title": "Stored series", "region": "us-east-1", "view": "singleValue", "sparkline": true,
+      "metrics": [[{"expression": "sum(opencloudwatch_series)", "queryLanguage": "PromQL", "label": "Series"}]]}},
+    {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 4, "properties": {"title": "Dropped points (points/s)", "region": "us-east-1", "view": "timeSeries",
+      "metrics": [[{"expression": "sum by (intake, reason) (rate(opencloudwatch_dropped_points_total[5m]))", "queryLanguage": "PromQL"}]]}},
+    {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 4, "properties": {"title": "Alarm evaluations and transitions (per min)", "region": "us-east-1", "view": "timeSeries",
+      "metrics": [[{"expression": "60 * rate(opencloudwatch_alarm_evaluations_total[5m])", "queryLanguage": "PromQL", "label": "evaluations"}],
+                  [{"expression": "60 * rate(opencloudwatch_alarm_transitions_total[5m])", "queryLanguage": "PromQL", "label": "transitions"}]]}}
+  ]
+}

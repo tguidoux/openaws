@@ -17,7 +17,10 @@ import (
 // cloudwatch:namespace condition key set from the request's Namespace; alarm
 // and tagging actions act on the alarm ARNs
 // (arn:aws:cloudwatch:<region>:<account>:alarm:<name>, with the alarm tags
-// as aws:ResourceTag/<key>) and set aws:RequestTag/aws:TagKeys.
+// as aws:ResourceTag/<key>) and set aws:RequestTag/aws:TagKeys; dashboard
+// actions act on arn:aws:cloudwatch::<account>:dashboard/<name> (dashboards
+// are global, so the ARN has no region; ListDashboards acts on
+// dashboard/<prefix>*).
 func cloudwatchResourceMapper(engine *cloudwatch.Engine, account string) iamauth.Mapper {
 	return func(r *http.Request, body []byte) (*iamauth.Target, error) {
 		kind, action, ok := protocol.Detect(r)
@@ -39,6 +42,11 @@ func cloudwatchResourceMapper(engine *cloudwatch.Engine, account string) iamauth
 		if names := in.alarmNames(req.Action); names != nil {
 			for _, n := range names {
 				t.Resources = append(t.Resources, alarmResource(engine, account, engine.AlarmARN(account, n)))
+			}
+		}
+		if names := in.dashboardNames(req.Action); names != nil {
+			for _, n := range names {
+				t.Resources = append(t.Resources, iamauth.Resource{ARN: cloudwatch.DashboardARN(account, n)})
 			}
 		}
 		switch req.Action {
@@ -77,7 +85,11 @@ type alarmRequest struct {
 	AlarmNames  []string `json:"AlarmNames"`
 	ResourceARN string   `json:"ResourceARN"`
 	TagKeys     []string `json:"TagKeys"`
-	Tags        []struct {
+
+	DashboardName       string   `json:"DashboardName"`
+	DashboardNames      []string `json:"DashboardNames"`
+	DashboardNamePrefix string   `json:"DashboardNamePrefix"`
+	Tags                []struct {
 		Key   string `json:"Key"`
 		Value string `json:"Value"`
 	} `json:"Tags"`
@@ -101,6 +113,20 @@ func (in alarmRequest) alarmNames(action string) []string {
 			return []string{in.AlarmName}
 		}
 		return []string{"*"}
+	}
+	return nil
+}
+
+// dashboardNames returns the dashboards a dashboard action acts on (a
+// "<prefix>*" pattern for ListDashboards), or nil for other actions.
+func (in alarmRequest) dashboardNames(action string) []string {
+	switch action {
+	case "PutDashboard", "GetDashboard":
+		return []string{in.DashboardName}
+	case "DeleteDashboards":
+		return in.DashboardNames
+	case "ListDashboards":
+		return []string{in.DashboardNamePrefix + "*"}
 	}
 	return nil
 }
