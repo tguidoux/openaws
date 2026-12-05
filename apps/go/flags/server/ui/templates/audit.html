@@ -12,20 +12,20 @@
     <button type="submit" class="btn btn-secondary">Filter</button>
 </form>
 {{if .V.Events}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Time</th><th>Actor</th><th>Application</th><th>Action</th><th>Summary</th></tr></thead>
     <tbody>
     {{range .V.Events}}
     <tr>
         <td data-label="Time" class="small">{{fmtTime .Time}}</td>
-        <td data-label="Actor" class="mono small">{{.Actor}}</td>
+        <td data-label="Actor" class="small">{{copyCell .Actor 28}}</td>
         <td data-label="Application">{{with .ApplicationId}}<a href="/apps/{{.}}">{{or (index $.V.AppNames .) .}}</a>{{end}}</td>
         <td data-label="Action" class="mono small">{{.Action}}</td>
-        <td data-label="Summary">{{.Summary}}{{if .Details}}<div class="small muted">{{.Details}}</div>{{end}}</td>
+        <td data-label="Summary" class="cell-wrap">{{.Summary}}{{if .Details}}<div class="small muted">{{.Details}}</div>{{end}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No events.</p>
 {{end}}

@@ -6,19 +6,19 @@
     <a href="/policies?scope=Local" class="nav-link{{if eq .V.Scope "Local"}} active{{end}}">Customer managed</a>
     <a href="/policies?scope=AWS" class="nav-link{{if eq .V.Scope "AWS"}} active{{end}}">AWS managed</a>
 </div>
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
         <tbody>
         {{range .V.Policies}}
         <tr>
-            <td data-label="Name"><a href="/policy?arn={{.Arn}}">{{.PolicyName}}</a></td>
+            <td data-label="Name" class="cell-wrap"><a href="/policy?arn={{.Arn}}" title="{{.Arn}}">{{.PolicyName}}</a></td>
             <td data-label="Type">{{if .AWSManaged}}<span class="badge badge-standard">AWS managed</span>{{else}}<span class="badge badge-success">Customer managed</span>{{end}}</td>
             <td data-label="Attachments" class="num">{{.AttachmentCount}}</td>
-            <td data-label="Description" class="small">{{.Description}}</td>
+            <td data-label="Description" class="small cell-wrap">{{.Description}}</td>
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 <details class="card oa-create" id="create">
     <summary>Create policy</summary>
     <form method="POST" action="/policies">

@@ -5,20 +5,20 @@
 {{template "approvals" .V.Approvals}}
 
 {{if .V.Apps}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Deployment groups</th><th>Waiting for approval</th></tr></thead>
     <tbody>
     {{range .V.Apps}}
     <tr>
-        <td data-label="Name"><a href="/apps/{{pathEscape .App.ApplicationName}}">{{.App.ApplicationName}}</a></td>
-        <td data-label="ID" class="mono">{{.App.ApplicationId}}</td>
-        <td data-label="Description">{{.App.Description}}</td>
+        <td data-label="Name" class="cell-wrap"><a href="/apps/{{pathEscape .App.ApplicationName}}">{{.App.ApplicationName}}</a></td>
+        <td data-label="ID">{{copyCell .App.ApplicationId 24}}</td>
+        <td data-label="Description" class="cell-wrap">{{.App.Description}}</td>
         <td data-label="Deployment groups" class="num">{{.Groups}}</td>
         <td data-label="Waiting for approval" class="num">{{if .Waiting}}<span class="badge badge-warning">{{.Waiting}}</span>{{else}}<span class="muted">0</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No applications yet.</p>
 {{end}}

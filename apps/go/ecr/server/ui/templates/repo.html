@@ -35,23 +35,23 @@ docker push {{.V.URI}}:tag</pre>
 <h2>Images</h2>
 {{if .V.Images}}
 <form method="POST" action="/repos/{{.V.Repo.RepositoryName}}/images/delete" data-confirm="Delete the selected images? This cannot be undone.">
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th><span class="sr-only">Select</span></th><th>Tags</th><th>Digest</th><th>Size</th><th>Pushed at</th><th>Last pulled</th></tr></thead>
     <tbody>
     {{range .V.Images}}
     <tr>
         <td><input type="checkbox" name="digests" value="{{.ImageDigest}}" aria-label="Select image {{.ImageDigest}}"></td>
-        <td data-label="Tags">
+        <td data-label="Tags" class="cell-wrap">
             {{if .ImageTags}}{{range .ImageTags}}<span class="tag-pill">{{.}}</span>{{end}}{{else}}<span class="muted">untagged</span>{{end}}
         </td>
-        <td data-label="Digest"><a class="digest" href="/repos/{{$.V.Repo.RepositoryName}}/images/{{.ImageDigest}}">{{.ImageDigest}}</a></td>
+        <td data-label="Digest">{{copyLink (printf "/repos/%s/images/%s" $.V.Repo.RepositoryName .ImageDigest) .ImageDigest 24}}</td>
         <td data-label="Size">{{bytes .ImageSizeBytes}}</td>
         <td data-label="Pushed at">{{fmtTime .ImagePushedAt}}</td>
         <td data-label="Last pulled">{{fmtTime .LastPulledAt}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
     <button type="submit" class="btn btn-danger">Delete selected</button>
 </form>
 {{else}}

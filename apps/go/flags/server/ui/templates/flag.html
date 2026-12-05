@@ -13,7 +13,7 @@
 <div class="card">
     <h2>Environments</h2>
     <p class="hint">The value served when no rule matches. Toggling an environment deploys it immediately.</p>
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Environment</th><th>Enabled</th><th>Notes</th></tr></thead>
         <tbody>
         <tr>
@@ -43,7 +43,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 
 <div class="card">
@@ -70,10 +70,10 @@
             {{if eq $r.Rule.Type "experiment"}}
             <dt>Variations</dt>
             <dd>
-                <table class="table table-compact">
+                <div class="table-wrap"><table class="table table-compact">
                     <thead><tr><th>Key</th><th>Weight</th><th>Value</th></tr></thead>
-                    <tbody>{{range $r.Rule.Variations}}<tr><td class="mono">{{.Key}}</td><td>{{.Weight}}</td><td class="mono small">{{json .Value}}</td></tr>{{end}}</tbody>
-                </table>
+                    <tbody>{{range $r.Rule.Variations}}<tr><td class="mono cell-wrap">{{.Key}}</td><td>{{.Weight}}</td><td class="cell-wrap"><span class="mono small cell-clamp" title="{{json .Value}}">{{json .Value}}</span></td></tr>{{end}}</tbody>
+                </table></div>
             </dd>
             {{else}}
             <dt>Serve</dt><dd><pre class="code-block">{{$r.Value}}</pre></dd>

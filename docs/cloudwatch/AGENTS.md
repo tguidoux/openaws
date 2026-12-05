@@ -32,7 +32,8 @@ apps/go/cloudwatch/server/      # cloudwatch-server binary
 ├── statsdudp/                  # DogStatsD UDP listener + flush loop
 ├── promapi/                    # Prometheus HTTP API (engine -> promql.Storage adapter)
 ├── metrics/                    # opencloudwatch_* Prometheus collectors
-└── ui/                         # Namespaces, metric chart, alarms, intake setup (+ shared credentials/metrics pages)
+└── ui/                         # Namespaces, metric chart, alarms, intake setup (+ shared credentials/metrics pages);
+                                #   dimensions.go renders dimensions as filter chips (dimChips template)
 pkgs/v1/cloudwatch/             # Domain: Engine (Put/Query/Samples/List/GetMetricData/Compact) on pkgs/v1/common/kv
 ├── alarms.go                   # Metric alarms: validation, CRUD, tags, history (cw_alarms, cw_alarm_history)
 ├── alarm_eval.go               # Alarm evaluator (EvaluateAlarms): periods, DatapointsToAlarm, TreatMissingData

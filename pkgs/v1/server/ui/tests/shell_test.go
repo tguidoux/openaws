@@ -51,7 +51,7 @@ func TestRenderTopBarStandaloneHasNoServicesMenu(t *testing.T) {
 
 func TestStaticAssetsAreServed(t *testing.T) {
 	h := ui.StaticHandler()
-	for _, path := range []string{"/static/style.css", "/static/app.js", "/static/motion.js", "/static/theme.js", "/static/lib/gsap.min.js"} {
+	for _, path := range []string{"/static/style.css", "/static/app.js", "/static/cells.js", "/static/motion.js", "/static/theme.js", "/static/lib/gsap.min.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		assert.Equal(t, http.StatusOK, rec.Code, path)

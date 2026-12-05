@@ -57,12 +57,12 @@
 <div class="card">
     <h3><span class="mono">{{.InstanceId}}</span> <span class="badge {{stateClass .Status}}">{{.Status}}</span></h3>
     {{if .StatusReason}}<p class="muted">{{.StatusReason}}</p>{{end}}
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Lifecycle event</th><th>Status</th><th>Start</th><th>End</th><th>Duration (ms)</th></tr></thead>
         <tbody>
         {{range .LifecycleEvents}}
         <tr>
-            <td data-label="Event">{{.LifecycleEventName}}</td>
+            <td data-label="Event" class="cell-wrap">{{.LifecycleEventName}}</td>
             <td data-label="Status"><span class="badge {{stateClass .Status}}">{{.Status}}</span></td>
             <td data-label="Start">{{fmtTime .StartTime}}</td>
             <td data-label="End">{{fmtTime .EndTime}}</td>
@@ -70,7 +70,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{else}}
 <p class="empty-state">No instances in this deployment.</p>

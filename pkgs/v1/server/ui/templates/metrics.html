@@ -6,12 +6,12 @@
 <div class="card" data-family-name="{{.Name}}">
     <h2 class="mono">{{.Name}}</h2>
     <p class="hint">{{.Help}}</p>
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Labels</th><th class="num">Value</th></tr></thead>
         <tbody>
-        {{range .Rows}}<tr><td class="mono small">{{.Labels}}</td><td class="num">{{.Value}}</td></tr>{{else}}<tr><td colspan="2" class="empty-state">No data yet.</td></tr>{{end}}
+        {{range .Rows}}<tr><td class="mono small cell-wrap">{{.Labels}}</td><td class="num">{{.Value}}</td></tr>{{else}}<tr><td colspan="2" class="empty-state">No data yet.</td></tr>{{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{else}}
 <p class="empty-state">No metrics recorded yet.</p>

@@ -25,7 +25,7 @@
 </div>
 
 {{if .Instances}}
-<table class="table" id="instance-table">
+<div class="table-wrap"><table class="table" id="instance-table">
     <thead><tr><th>Instance ID</th><th>Name</th><th>Ping</th><th>Platform</th><th>IP</th><th>Agent</th><th>Last ping</th><th>Tags</th><th></th></tr></thead>
     <tbody>
     {{range .Instances}}
@@ -65,7 +65,7 @@
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No managed instances yet. Create an activation below and start <span class="mono">ssm-agent</span>.</p>
 {{end}}
@@ -104,13 +104,13 @@
 {{if .Activations}}
 <div class="card">
     <h2>Activations</h2>
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Activation ID</th><th>Description</th><th>Registrations</th><th>Expires</th><th>Status</th><th></th></tr></thead>
         <tbody>
         {{range .Activations}}
         <tr>
             <td class="mono small">{{.ActivationID}}</td>
-            <td>{{.Description}}</td>
+            <td class="cell-wrap">{{.Description}}</td>
             <td class="num">{{.RegistrationsCount}} / {{.RegistrationLimit}}</td>
             <td>{{fmtTime .ExpirationDate}}</td>
             <td>{{if .Expired}}<span class="badge badge-danger">Expired</span>{{else}}<span class="badge badge-success">Active</span>{{end}}</td>
@@ -123,7 +123,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 {{end}}

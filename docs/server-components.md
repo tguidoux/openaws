@@ -169,6 +169,23 @@ Page conventions (follow them in new pages):
 - Deep pages set `Page.Crumbs` (ancestors between the service home and the page). Template helpers: `icon`
   (`plus`, `close`, `back`, `up`, `down`), `humanize` (API enums), `plural`.
 - Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
+- Long values never widen the page (see [Long values](#long-values)).
+
+### Long values
+
+The page never scrolls sideways: `.container` and `.oa-page` have `min-width: 0`, and every table sits in
+`<div class="table-wrap">`, which scrolls horizontally inside its own box with a sticky header row (add
+`table-wrap-scroll` to also cap its height). Never put a bare `<table class="table">` on a page. Cells stay on one
+line by default; mark the ones that can hold long values:
+
+| Value | Markup |
+|-------|--------|
+| Free text (names, descriptions, reasons, tag values) | `<td class="cell-wrap">` wraps anywhere, at least 20ch wide |
+| IDs, ARNs, digests, keys, URLs | `{{copyCell .Arn}}` (or `{{copyCell .Digest 24}}` for a width in ch): truncated with an ellipsis, the full value in `title`, and a copy button. `{{copyLink href value [width]}}` links the value |
+| Bodies, JSON, parameter values | `<td class="cell-wrap"><span class="mono small cell-clamp" title="{{.Body}}">{{.Body}}</span></td>`: at most 3 lines |
+| Lists of `key=value` (CloudWatch dimensions) | `.dim-chips` of `.dim-chip` links, long values shortened with `{{middle .Value 32}}` (`ui.MiddleEllipsis`, keeps both ends) |
+
+On narrow screens (stacked `data-label` cards) every cell wraps, and chips and clamped values go under their label.
 
 ### Terraform tab
 

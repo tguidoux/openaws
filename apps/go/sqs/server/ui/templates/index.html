@@ -2,7 +2,7 @@
 <div class="oa-page-head"><h1>Queues</h1><a href="/queues/new" class="btn btn-primary">{{icon "plus"}}Create queue</a></div>
 
 {{if .Queues}}
-<table class="table" id="queue-table">
+<div class="table-wrap"><table class="table" id="queue-table">
     <thead>
         <tr>
             <th>Name</th>
@@ -17,12 +17,12 @@
     <tbody>
         {{range .Queues}}
         <tr data-queue="{{.Name}}">
-            <td data-label="Name"><a href="/queues/{{.Name}}">{{.Name}}</a></td>
+            <td data-label="Name" class="cell-wrap"><a href="/queues/{{.Name}}">{{.Name}}</a></td>
             <td data-label="Type">{{if .IsFifo}}<span class="badge badge-fifo">FIFO</span>{{else}}<span class="badge badge-standard">Standard</span>{{end}}</td>
             <td data-label="Available" class="num" data-field="Available">{{.Available}}</td>
             <td data-label="In-flight" class="num" data-field="InFlight">{{.InFlight}}</td>
             <td data-label="Delayed" class="num" data-field="Delayed">{{.Delayed}}</td>
-            <td data-label="URL" class="url-cell">{{.URL}}</td>
+            <td data-label="URL" class="small">{{copyCell .URL 36}}</td>
             <td data-label="Actions" class="action-cell">
                 <form method="POST" action="/queues/{{.Name}}/purge" class="inline" data-confirm="Purge all messages from {{.Name}}?">
                     <button type="submit" class="btn btn-sm btn-warning">Purge</button>
@@ -34,7 +34,7 @@
         </tr>
         {{end}}
     </tbody>
-</table>
+</table></div>
 <script>
 // Auto-refresh: update the message counts in place; reload when queues
 // were added or removed.

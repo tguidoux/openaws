@@ -11,20 +11,20 @@
 {{end}}
 {{$rows := index .Data "Alarms"}}
 {{if $rows}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>State</th><th>Condition</th><th>Reason</th><th>Last state update</th></tr></thead>
     <tbody>
     {{range $rows}}
         <tr>
-            <td data-label="Name">{{.Name}}{{if .Description}}<div class="hint">{{.Description}}</div>{{end}}</td>
+            <td data-label="Name" class="cell-wrap">{{.Name}}{{if .Description}}<div class="hint">{{.Description}}</div>{{end}}</td>
             <td data-label="State"><span class="badge {{.Badge}}">{{.State}}</span>{{if not .ActionsEnabled}} <span class="hint">actions disabled</span>{{end}}</td>
-            <td data-label="Condition" class="mono small">{{.Condition}}</td>
-            <td data-label="Reason" class="small">{{.Reason}}</td>
+            <td data-label="Condition" class="cell-wrap"><span class="mono small">{{.Condition}}</span>{{template "dimChips" .Dimensions}}</td>
+            <td data-label="Reason" class="small cell-wrap">{{.Reason}}</td>
             <td data-label="Last state update">{{.Updated}}</td>
         </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No alarms yet. Create one with <code>aws cloudwatch put-metric-alarm</code> or the Terraform <code>aws_cloudwatch_metric_alarm</code> resource.</p>
 {{end}}

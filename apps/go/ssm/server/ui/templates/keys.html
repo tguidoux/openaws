@@ -17,17 +17,17 @@
     </form>
 </div>
 
-<table class="table" id="key-table">
+<div class="table-wrap"><table class="table" id="key-table">
     <thead><tr><th>Key ID</th><th>Aliases</th><th>Description</th><th>Created</th></tr></thead>
     <tbody>
     {{range .Data}}
     <tr>
-        <td data-label="Key ID" class="mono">{{.KeyID}}</td>
-        <td data-label="Aliases" class="mono">{{join .Aliases ", "}}</td>
-        <td data-label="Description">{{.Description}}</td>
+        <td data-label="Key ID">{{copyCell .KeyID 20}}</td>
+        <td data-label="Aliases" class="mono cell-wrap">{{join .Aliases ", "}}</td>
+        <td data-label="Description" class="cell-wrap">{{.Description}}</td>
         <td data-label="Created">{{fmtGoTime .CreatedAt}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{end}}

@@ -16,7 +16,7 @@
     <p class="muted">Config: <code>{{.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.Group.DeploymentGroupId}}</code> —
         {{with readyOption .Group}}{{if eq .ActionOnTimeout "STOP_DEPLOYMENT"}}requires approval ({{if .WaitTimeInMinutes}}{{.WaitTimeInMinutes}} min{{else}}no time limit{{end}}){{else}}auto-approve{{end}}{{else}}no approval gate{{end}}</p>
     {{if .Deployments}}
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Deployment</th><th>Status</th><th>Created</th><th>Completed</th></tr></thead>
         <tbody>
         {{range .Deployments}}
@@ -28,7 +28,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}
     <p class="muted">No deployments yet.</p>
     {{end}}

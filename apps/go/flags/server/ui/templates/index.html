@@ -4,20 +4,20 @@
 <p class="muted">Feature flags and configuration, compatible with AWS AppConfig. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Apps}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>ID</th><th>Description</th><th>Environments</th><th>Profiles</th></tr></thead>
     <tbody>
     {{range .V.Apps}}
     <tr>
-        <td data-label="Name"><a href="/apps/{{.App.Id}}">{{.App.Name}}</a></td>
-        <td data-label="ID" class="mono">{{.App.Id}}</td>
-        <td data-label="Description">{{.App.Description}}</td>
+        <td data-label="Name" class="cell-wrap"><a href="/apps/{{.App.Id}}">{{.App.Name}}</a></td>
+        <td data-label="ID">{{copyCell .App.Id 12}}</td>
+        <td data-label="Description" class="cell-wrap">{{.App.Description}}</td>
         <td data-label="Environments" class="num">{{.Environments}}</td>
         <td data-label="Profiles" class="num">{{.Profiles}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No applications yet.</p>
 {{end}}

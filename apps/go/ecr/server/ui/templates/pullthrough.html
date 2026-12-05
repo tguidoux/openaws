@@ -4,14 +4,14 @@
 <p class="muted">Rules that lazily pull images from an upstream registry (Docker Hub, GHCR, Quay, ECR Public, any OCI registry) into <code>&lt;prefix&gt;/&lt;upstream-repo&gt;</code>.</p>
 
 {{if .V.Rules}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>ECR prefix</th><th>Upstream registry</th><th>Credential ARN</th><th>Created</th><th></th></tr></thead>
     <tbody>
     {{range .V.Rules}}
     <tr>
         <td class="mono">{{.ECRRepositoryPrefix}}</td>
-        <td class="mono">{{.UpstreamRegistryURL}}</td>
-        <td class="mono">{{.CredentialARN}}</td>
+        <td>{{copyCell .UpstreamRegistryURL 32}}</td>
+        <td>{{copyCell .CredentialARN}}</td>
         <td>{{fmtTime .CreatedAt}}</td>
         <td>
             <form method="POST" action="/pullthrough/{{.ECRRepositoryPrefix}}/delete" class="inline" data-confirm="Delete this rule?">
@@ -21,7 +21,7 @@
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{else}}
 <p class="empty-state">No pull-through cache rules yet.</p>
 {{end}}

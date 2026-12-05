@@ -17,7 +17,7 @@
         <h2>Members</h2>
         <p class="hint">Link a member to an access key (<em>Principal</em>) so API calls signed with that key act as the member. Admins manage members and webhooks; guests can file and comment on issues only.</p>
         {{if $app.Members}}
-        <table class="table table-compact">
+        <div class="table-wrap"><table class="table table-compact">
             <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Access key</th><th>Status</th><th></th></tr></thead>
             <tbody>
             {{range $app.Members}}
@@ -34,7 +34,7 @@
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
         {{end}}
         <form method="POST" action="{{$app.Base}}/members" class="inline-form ot-add-row">
             <input name="DisplayName" class="input-sm" placeholder="Name" aria-label="Name">

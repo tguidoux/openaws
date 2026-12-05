@@ -1,27 +1,28 @@
 {{define "content"}}
 <a class="back-link" href="/?account={{.Account}}">{{icon "back"}}Namespaces</a>
 <h1>{{index .Data "Namespace"}}</h1>
+<p class="muted">Click a dimension to add it to the filter.</p>
 <form method="GET" class="search-form">
     <input type="hidden" name="account" value="{{.Account}}">
-    <input type="search" name="q" value="{{index .Data "Filter"}}" placeholder="Filter by metric name or dimension">
+    <input type="search" name="q" value="{{index .Data "Filter"}}" placeholder="Filter by metric name or name=value" aria-label="Filter series">
     <button type="submit" class="btn btn-sm btn-secondary">Filter</button>
 </form>
 {{$rows := index .Data "Series"}}
 {{if $rows}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Metric</th><th>Dimensions</th><th>Unit</th><th>Kind</th><th>Last write</th></tr></thead>
     <tbody>
     {{range $rows}}
         <tr>
-            <td data-label="Metric"><a href="/series/{{.ID}}?account={{$.Account}}">{{.MetricName}}</a></td>
-            <td data-label="Dimensions" class="mono small">{{.Dimensions}}</td>
+            <td data-label="Metric" class="cell-wrap"><a href="/series/{{.ID}}?account={{$.Account}}">{{.MetricName}}</a></td>
+            <td data-label="Dimensions" class="cell-wrap">{{template "dimChips" .Dimensions}}</td>
             <td data-label="Unit">{{.Unit}}</td>
             <td data-label="Kind"><span class="badge {{if eq .Kind "counter"}}badge-warning{{else}}badge-standard{{end}}">{{.Kind}}</span></td>
             <td data-label="Last write">{{.Last}}</td>
         </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{if index .Data "Truncated"}}<p class="hint">Showing the first {{index .Data "Max"}} series; refine the filter.</p>{{end}}
 {{else}}
 <p class="empty-state">No metric matches.</p>

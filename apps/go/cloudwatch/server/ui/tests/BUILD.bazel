@@ -2,7 +2,10 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_test")
 
 openaws_go_test(
     name = "go_default_test",
-    srcs = ["ui_test.go"],
+    srcs = [
+        "dimensions_test.go",
+        "ui_test.go",
+    ],
     deps = [
         "//apps/go/cloudwatch/server/ui:go_default_library",
         "//pkgs/v1/cloudwatch:go_default_library",

@@ -4,7 +4,7 @@
 <p class="muted">{{.V.Bucket.ObjectCount}} {{if eq .V.Bucket.ObjectCount 1}}object{{else}}objects{{end}} · {{bytes .V.Bucket.Size}} · versioning {{if .V.Bucket.Versioning}}{{.V.Bucket.Versioning | lower}}{{else}}off{{end}}</p>
 
 {{if or .V.List.CommonPrefixes .V.List.Objects}}
-<table class="table">
+<div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>Size</th><th>Last modified</th><th>Storage class</th></tr></thead>
     <tbody>
     {{range .V.List.CommonPrefixes}}
@@ -12,14 +12,14 @@
     {{end}}
     {{range .V.List.Objects}}
     <tr>
-        <td data-label="Name"><a href="/buckets/{{pathEscape $.V.Bucket.Name}}/object?key={{.Key}}">{{basename .Key $.V.Prefix}}</a></td>
+        <td data-label="Name" class="cell-wrap"><a href="/buckets/{{pathEscape $.V.Bucket.Name}}/object?key={{.Key}}" title="{{.Key}}">{{basename .Key $.V.Prefix}}</a></td>
         <td data-label="Size" class="num">{{bytes .Size}}</td>
         <td data-label="Last modified">{{fmtTime .LastModified}}</td>
         <td data-label="Storage class">{{.StorageClassOrDefault}}</td>
     </tr>
     {{end}}
     </tbody>
-</table>
+</table></div>
 {{if .V.List.IsTruncated}}<p><a class="btn btn-secondary" href="/buckets/{{pathEscape .V.Bucket.Name}}?prefix={{.V.Prefix}}&after={{.V.List.NextMarker}}">Next page</a></p>{{end}}
 {{else}}
 <p class="empty-state">No objects{{if .V.Prefix}} under {{.V.Prefix}}{{end}}.</p>

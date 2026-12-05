@@ -20,7 +20,7 @@
             <td data-label="#" class="num">{{.DeploymentNumber}}</td>
             <td data-label="Configuration"><a href="/apps/{{$.V.App.Id}}/profiles/{{.ConfigurationProfileId}}">{{.ConfigurationName}}</a></td>
             <td data-label="Version">{{.ConfigurationVersion}}{{if .VersionLabel}} ({{.VersionLabel}}){{end}}</td>
-            <td data-label="Strategy" class="small mono">{{.DeploymentStrategyId}}</td>
+            <td data-label="Strategy" class="small">{{copyCell .DeploymentStrategyId 20}}</td>
             <td data-label="State"><span class="badge {{stateClass .State}}">{{humanize .State}}</span></td>
             <td data-label="Progress"><div class="progress" title="{{pct .PercentageComplete}}"><span style="width: {{pct .PercentageComplete}}"></span></div></td>
             <td data-label="Started" class="small">{{fmtTime .StartedAt}}</td>
@@ -44,9 +44,9 @@
     </div>
     {{with index .V.Deployments 0}}
     <h3>Deployment {{.DeploymentNumber}} events</h3>
-    <table class="table table-compact">
-        <tbody>{{range .EventLog}}<tr><td class="small">{{fmtTime .OccurredAt}}</td><td><span class="mono small">{{.EventType}}</span></td><td>{{.Description}}</td></tr>{{end}}</tbody>
-    </table>
+    <div class="table-wrap"><table class="table table-compact">
+        <tbody>{{range .EventLog}}<tr><td class="small">{{fmtTime .OccurredAt}}</td><td><span class="mono small">{{.EventType}}</span></td><td class="cell-wrap">{{.Description}}</td></tr>{{end}}</tbody>
+    </table></div>
     {{end}}
     {{else}}
     <p class="empty-state">No deployments yet.</p>

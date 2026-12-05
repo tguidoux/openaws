@@ -25,18 +25,18 @@
     {{range .V.Preview.Rules}}
         {{if .ImageReferences}}
         <h3>Rule {{.RuleID}} ({{.Action.Type}})</h3>
-        <table class="table">
+        <div class="table-wrap"><table class="table">
             <thead><tr><th>Digest</th><th>Tags</th><th>Pushed at</th></tr></thead>
             <tbody>
             {{range .ImageReferences}}
             <tr>
-                <td class="digest">{{.ImageDigest}}</td>
+                <td data-label="Digest">{{copyCell .ImageDigest 24}}</td>
                 <td>{{range .ImageTags}}<span class="tag-pill">{{.}}</span>{{end}}</td>
                 <td>{{fmtTime .ImagePushedAt}}</td>
             </tr>
             {{end}}
             </tbody>
-        </table>
+        </table></div>
         {{end}}
     {{end}}
     {{if not .V.Preview.Rules}}<p class="empty-state">No image matches the policy.</p>{{end}}

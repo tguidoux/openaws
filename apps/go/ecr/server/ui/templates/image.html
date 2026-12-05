@@ -12,28 +12,28 @@
 {{if .V.Detail.Layers}}
 <div class="card">
     <h2>Layers</h2>
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Digest</th><th>Size</th></tr></thead>
         <tbody>
         {{range .V.Detail.Layers}}
-        <tr><td class="digest">{{.Digest}}</td><td>{{bytes .Size}}</td></tr>
+        <tr><td data-label="Digest">{{copyCell .Digest 48}}</td><td>{{bytes .Size}}</td></tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 
 {{if .V.Detail.Children}}
 <div class="card">
     <h2>Manifest list children</h2>
-    <table class="table">
+    <div class="table-wrap"><table class="table">
         <thead><tr><th>Digest</th><th>Size</th></tr></thead>
         <tbody>
         {{range .V.Detail.Children}}
-        <tr><td class="digest">{{.Digest}}</td><td>{{bytes .Size}}</td></tr>
+        <tr><td data-label="Digest">{{copyCell .Digest 48}}</td><td>{{bytes .Size}}</td></tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
 </div>
 {{end}}
 

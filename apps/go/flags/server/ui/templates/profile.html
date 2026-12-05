@@ -19,7 +19,7 @@
 <div class="card">
     <h2>Environments</h2>
     {{if .V.Statuses}}
-    <table class="table table-compact">
+    <div class="table-wrap"><table class="table table-compact">
         <thead><tr><th>Environment</th><th>Deployed version</th><th>Rollout</th><th>Status</th></tr></thead>
         <tbody>
         {{range .V.Statuses}}
@@ -31,7 +31,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{if .V.Latest}}
     <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/publish">
         <input type="hidden" name="version" value="{{.V.Latest.VersionNumber}}">
@@ -62,7 +62,7 @@
     <h2>Flags</h2>
     <p class="hint">Toggles change the latest version and deploy it to that environment right away. The dot marks an environment-specific value.</p>
     {{if .V.Flags}}
-    <table class="table" id="flag-table">
+    <div class="table-wrap"><table class="table" id="flag-table">
         <thead>
             <tr>
                 <th>Flag</th>
@@ -74,7 +74,7 @@
         <tbody>
         {{range $f := .V.Flags}}
         <tr>
-            <td data-label="Flag">
+            <td data-label="Flag" class="cell-wrap">
                 <a class="flag-key mono" href="/apps/{{$.V.App.Id}}/profiles/{{$.V.Profile.Id}}/flags/{{$f.Key}}">{{$f.Key}}</a>
                 {{if $f.Deprecated}}<span class="badge badge-warning">deprecated</span>{{end}}
                 {{if $f.Def.Name}}<div class="small muted">{{$f.Def.Name}}</div>{{end}}
@@ -102,7 +102,7 @@
         </tr>
         {{end}}
         </tbody>
-    </table>
+    </table></div>
     {{else}}
     <p class="empty-state">No flags yet.</p>
     {{end}}
