@@ -143,7 +143,27 @@ jobs:
     needs: analyze-changes
     if: needs.analyze-changes.result == 'success' && needs.analyze-changes.outputs.has-tests == 'true'
     timeout-minutes: 60
-    
+
+    # PostgreSQL for the kv conformance suite's Postgres backend
+    # (pkgs/v1/common/kv/tests). Without it that test is skipped, which is
+    # how a query that PostgreSQL rejects reached a release (#81).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kvtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/kvtest?sslmode=disable
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -204,10 +224,12 @@ jobs:
           echo ""
           
           # Execute tests with reasonable timeout and show output
+          # --test_env forwards the PostgreSQL DSN to the tests that use it.
           bazel test \
             --test_timeout=600 \
             --test_output=errors \
             --test_summary=detailed \
+            --test_env=TEST_POSTGRES_DSN \
             $TESTS
           
           echo ""

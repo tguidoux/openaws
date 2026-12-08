@@ -59,6 +59,26 @@ jobs:
     if: github.repository_owner == 'tguidoux' && github.actor == 'tguidoux' && github.triggering_actor == 'tguidoux' && github.ref == 'refs/heads/main'
     outputs:
       version: ${{ steps.version.outputs.version }}
+
+    # PostgreSQL for the kv conformance suite's Postgres backend, so a query
+    # PostgreSQL rejects fails the release instead of shipping (#81).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kvtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/kvtest?sslmode=disable
+
     steps:
       - name: Validate version
         id: version
@@ -101,7 +121,8 @@ jobs:
         run: bazel run //tools/services:check
 
       - name: Tests
-        run: bazel test //... --test_output=errors
+        # --test_env forwards the PostgreSQL DSN to the tests that use it.
+        run: bazel test //... --test_output=errors --test_env=TEST_POSTGRES_DSN
 
       - name: Helm charts
         run: deploy/helm/test.sh

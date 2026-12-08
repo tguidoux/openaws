@@ -4,10 +4,12 @@ openaws_go_test(
     name = "go_default_test",
     srcs = [
         "engine_test.go",
+        "postgres_test.go",
         "scale_test.go",
     ],
     deps = [
         "//pkgs/v1/common/kv/memory:go_default_library",
+        "//pkgs/v1/common/kv/postgres:go_default_library",
         "//pkgs/v1/common/kv/sqlite:go_default_library",
         "//pkgs/v1/s3:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
