@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,
+  `PutObject`, `DeleteObject`, the version listings) failed with HTTP 500 since v0.12.0
+  (`ERROR: invalid byte sequence for encoding "UTF8": 0x00 (SQLSTATE 22021)`). Object keys hold a NUL byte, and
+  the key range was sent to PostgreSQL as text; it is sent as bytes again. Bucket-level calls were not affected (#81).
+
+### Changed
+- **ci**: the kv conformance suite and an OpenS3 regression test now run against a real PostgreSQL 17 in CI and in
+  the release checks. They were skipped before, because no database was available, which is how the regression
+  above reached a release.
+
 ### Added
 - **all UIs**: row selection with bulk actions on list pages. Select rows (select all, shift-click ranges), then
   apply one action to all of them; the result says how many were handled and which ones were refused and why.

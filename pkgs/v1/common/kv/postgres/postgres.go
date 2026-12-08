@@ -127,16 +127,20 @@ func (r *reader) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) err
 	return r.scan(bucket, prefix, fn, true)
 }
 
+// scan lists the entries of bucket whose key starts with prefix. The key
+// bounds are passed as bytes: the kv.key column is BYTEA because domain
+// packages use NUL bytes as key separators, and a string argument would be
+// sent as text, which PostgreSQL rejects when it holds a NUL byte.
 func (r *reader) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
 	order := "ASC"
 	if reverse {
 		order = "DESC"
 	}
 	query := fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = $1 AND key >= $2 ORDER BY key %s`, order)
-	args := []any{bucket, prefix}
+	args := []any{bucket, []byte(prefix)}
 	if end, ok := prefixEnd(prefix); ok {
 		query = fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = $1 AND key >= $2 AND key < $3 ORDER BY key %s`, order)
-		args = append(args, end)
+		args = append(args, []byte(end))
 	}
 	rows, err := r.q.Query(query, args...)
 	if err != nil {

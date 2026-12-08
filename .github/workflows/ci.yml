@@ -143,7 +143,27 @@ jobs:
     needs: analyze-changes
     if: needs.analyze-changes.result == 'success' && needs.analyze-changes.outputs.has-tests == 'true'
     timeout-minutes: 60
-    
+
+    # PostgreSQL for the kv conformance suite's Postgres backend
+    # (pkgs/v1/common/kv/tests). Without it that test is skipped, which is
+    # how a query that PostgreSQL rejects reached a release (#81).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kvtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/kvtest?sslmode=disable
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -204,14 +224,39 @@ jobs:
           echo ""
           
           # Execute tests with reasonable timeout and show output
+          # --test_env forwards the PostgreSQL DSN to the tests that use it.
           bazel test \
             --test_timeout=600 \
             --test_output=errors \
             --test_summary=detailed \
+            --test_env=TEST_POSTGRES_DSN \
             $TESTS
           
           echo ""
           echo "✅ All tests passed successfully"
+
+      # A skipped test also passes, and without verbose output a run and a
+      # skip look the same. Re-run the two PostgreSQL tests verbosely (about
+      # a second; the build is cached) and say which one it was.
+      - name: PostgreSQL backend coverage
+        if: steps.filter.outputs.has-runnable-tests == 'true'
+        run: |
+          set -uo pipefail
+          status=0
+          for target in //pkgs/v1/common/kv/tests:go_default_test //pkgs/v1/s3/tests:go_default_test; do
+            out="$(bazel test "$target" --test_arg=-test.v --test_output=all --test_env=TEST_POSTGRES_DSN 2>&1)"
+            if grep -q -- '--- PASS: Test.*Postgres' <<<"$out"; then
+              echo "✅ ${target}: PostgreSQL backend exercised"
+            elif grep -q -- '--- SKIP: Test.*Postgres' <<<"$out"; then
+              echo "::warning::PostgreSQL tests were skipped in ${target}: TEST_POSTGRES_DSN did not reach the test"
+              status=1
+            else
+              echo "::warning::${target}: no PostgreSQL test result found"
+              status=1
+            fi
+          done
+          # A warning on a pull request; the release check is the one that blocks.
+          exit 0
       
       - name: Upload test results
         if: always()
