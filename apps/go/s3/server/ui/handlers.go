@@ -119,8 +119,13 @@ func (h *handler) bucketPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := r.URL.Query().Get("prefix")
+	after := r.URL.Query().Get("after")
+	// Pages of 100 by default. The page size is one of the offered choices
+	// (25 to 1000): any other value is snapped to the nearest one, so the
+	// control always shows the size the page was listed with.
+	pageSize := snapPageSize(r.URL.Query().Get("pageSize"))
 	list, err := h.engine.ListObjects(r.Context(), &s3.ListObjectsInput{
-		Bucket: bucket, Prefix: prefix, Delimiter: "/", StartAfter: r.URL.Query().Get("after"),
+		Bucket: bucket, Prefix: prefix, Delimiter: "/", StartAfter: after, MaxKeys: pageSize,
 	})
 	if err != nil {
 		h.fail(w, r, err)
@@ -138,6 +143,7 @@ func (h *handler) bucketPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "bucket.html", bp, map[string]any{
 		"Bucket": b, "Prefix": prefix, "Crumbs": crumbs(prefix), "List": list, "Endpoint": h.endpoint,
+		"PageSize": pageSize, "After": after, "Prev": r.URL.Query().Get("prev"),
 	})
 }
 
@@ -301,4 +307,105 @@ func (h *handler) deleteObject(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := h.engine.DeleteObject(r.Context(), bucket, key, r.FormValue("versionId"), "")
 	redirect(w, r, bucketPath(bucket, parent), "Object deleted", err)
+}
+
+// pageSizes are the page sizes the bucket page offers.
+var pageSizes = []int{25, 50, 100, 250, 500, 1000}
+
+// snapPageSize returns the offered page size for the pageSize query value:
+// the default (100) when it is absent or not a number, otherwise the
+// offered size closest to it.
+func snapPageSize(value string) int {
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		return 100
+	}
+	best, distance := pageSizes[0], -1
+	for _, size := range pageSizes {
+		d := size - n
+		if d < 0 {
+			d = -d
+		}
+		if distance < 0 || d < distance {
+			best, distance = size, d
+		}
+	}
+	return best
+}
+
+// bulkObjects deletes the objects and folders selected on a bucket page.
+// A selected folder deletes every object under it. Every selected row is
+// attempted; the keys the engine refuses are reported and the others are
+// deleted. The browser returns to the folder it was listing.
+func (h *handler) bulkObjects(w http.ResponseWriter, r *http.Request) {
+	bucket := r.PathValue("bucket")
+	prefix := r.FormValue("prefix")
+	back := bucketPath(bucket, prefix)
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, back, "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, back, "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	// A row is an object key, or a folder (it ends with the delimiter).
+	keys, folders := []string{}, []string{}
+	for _, id := range sel.IDs {
+		if strings.HasSuffix(id, "/") {
+			folders = append(folders, id)
+			continue
+		}
+		keys = append(keys, id)
+	}
+	// Resolve each folder to the objects it holds, a page at a time.
+	for _, folder := range folders {
+		after := ""
+		for {
+			page, err := h.engine.ListObjects(r.Context(), &s3.ListObjectsInput{Bucket: bucket, Prefix: folder, MaxKeys: 1000, StartAfter: after})
+			if err != nil {
+				redirect(w, r, back, "", err)
+				return
+			}
+			for _, o := range page.Objects {
+				keys = append(keys, o.Key)
+			}
+			if !page.IsTruncated {
+				break
+			}
+			after = page.NextMarker
+		}
+	}
+	done, failed := 0, []string{}
+	// DeleteObjects takes at most 1000 keys per call.
+	for len(keys) > 0 {
+		batch := keys
+		if len(batch) > 1000 {
+			batch = keys[:1000]
+		}
+		keys = keys[len(batch):]
+		ids := make([]s3.ObjectIdentifier, len(batch))
+		for i, k := range batch {
+			ids[i] = s3.ObjectIdentifier{Key: k}
+		}
+		_, errs, err := h.engine.DeleteObjects(r.Context(), bucket, ids)
+		if err != nil {
+			failed = append(failed, batch[0]+": "+s3.AsError(err).Message)
+			continue
+		}
+		done += len(batch) - len(errs)
+		for _, de := range errs {
+			failed = append(failed, de.Key+": "+de.Message)
+		}
+	}
+	msg := fmt.Sprintf("%d objects deleted", done)
+	if done == 1 {
+		msg = "1 object deleted"
+	}
+	if len(failed) > 0 {
+		redirect(w, r, back, "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, back, msg, nil)
 }

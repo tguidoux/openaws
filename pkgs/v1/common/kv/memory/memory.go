@@ -81,7 +81,7 @@ func (t *tx) Get(bucket, key string) ([]byte, error) {
 
 func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
 	var out []kv.Entry
-	err := t.Scan(bucket, prefix, func(e kv.Entry) error {
+	err := t.Scan(bucket, prefix, func(e kv.Entry, _ func(string)) error {
 		out = append(out, e)
 		return nil
 	})
@@ -90,16 +90,16 @@ func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
 
 // Scan implements kv.Reader. Matching keys are sorted before fn is called
 // so entries are always visited in key order.
-func (t *tx) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+func (t *tx) Scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return t.scan(bucket, prefix, fn, false)
 }
 
 // ScanReverse implements kv.Reader.
-func (t *tx) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+func (t *tx) ScanReverse(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return t.scan(bucket, prefix, fn, true)
 }
 
-func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
+func (t *tx) scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error, reverse bool) error {
 	merged := make(map[string][]byte)
 	for k, v := range t.store.buckets[bucket] {
 		if strings.HasPrefix(k, prefix) {
@@ -121,18 +121,31 @@ func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) 
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	// skip jumps over the keys the caller does not need: the next key is
+	// found by binary search instead of walking the list.
+	i := 0
+	step := 1
 	if reverse {
-		for i := len(keys) - 1; i >= 0; i-- {
-			if err := fn(kv.Entry{Key: keys[i], Value: bytes.Clone(merged[keys[i]])}); err != nil {
-				return err
-			}
-		}
-		return nil
+		i, step = len(keys)-1, -1
 	}
-	for _, k := range keys {
-		if err := fn(kv.Entry{Key: k, Value: bytes.Clone(merged[k])}); err != nil {
+	skipped := false
+	skip := func(key string) {
+		skipped = true
+		if reverse {
+			i = sort.SearchStrings(keys, key) - 1
+		} else {
+			i = sort.SearchStrings(keys, key)
+		}
+	}
+	for i >= 0 && i < len(keys) {
+		if err := fn(kv.Entry{Key: keys[i], Value: bytes.Clone(merged[keys[i]])}, skip); err != nil {
 			return err
 		}
+		if skipped {
+			skipped = false
+			continue
+		}
+		i += step
 	}
 	return nil
 }

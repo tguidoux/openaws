@@ -432,7 +432,7 @@ func (e *Engine) ListDashboards(account, prefix, nextToken string, limit int) ([
 	out := make([]Dashboard, 0, limit)
 	next := ""
 	err := e.store.View(func(r kv.Reader) error {
-		return r.Scan(dashboardBucket, account+"/", func(en kv.Entry) error {
+		return r.Scan(dashboardBucket, account+"/", func(en kv.Entry, _ func(string)) error {
 			var d Dashboard
 			if err := json.Unmarshal(en.Value, &d); err != nil {
 				return fmt.Errorf("decoding %s/%s: %w", dashboardBucket, en.Key, err)

@@ -44,11 +44,12 @@ func (e *Engine) ListObjects(ctx context.Context, in *ListObjectsInput) (*ListOb
 		if maxKeys == 0 {
 			return nil
 		}
-		// The scan stops as soon as the page is full, so listing a page of a
-		// large bucket does not read the rest of it.
+		// The scan stops as soon as the page is full, and skips over the
+		// contents of a folder once the folder is listed, so listing a page
+		// of a large bucket reads only the keys it returns.
 		lastPrefix := ""
 		count := 0
-		err := r.Scan(bucketObjects, in.Bucket+sep+in.Prefix, func(ent kv.Entry) error {
+		err := r.Scan(bucketObjects, in.Bucket+sep+in.Prefix, func(ent kv.Entry, skip func(string)) error {
 			key := strings.TrimPrefix(ent.Key, in.Bucket+sep)
 			if key <= in.StartAfter {
 				return nil
@@ -65,6 +66,9 @@ func (e *Engine) ListObjects(ctx context.Context, in *ListObjectsInput) (*ListOb
 				out.CommonPrefixes = append(out.CommonPrefixes, cp)
 				out.NextMarker = cp
 				count++
+				// Every key of this folder sorts right after it: jump to
+				// the first key outside the folder.
+				skip(in.Bucket + sep + afterPrefix(cp))
 				return nil
 			}
 			if count == maxKeys {
@@ -96,6 +100,21 @@ func normalizeMaxKeys(n int) int {
 		return 1000
 	}
 	return n
+}
+
+// afterPrefix returns the smallest key that sorts after every key under
+// prefix: the prefix with its last byte incremented.
+func afterPrefix(prefix string) string {
+	b := []byte(prefix)
+	i := len(b) - 1
+	for i >= 0 && b[i] == 0xff {
+		i--
+	}
+	if i < 0 {
+		return prefix
+	}
+	b[i]++
+	return string(b[:i+1])
 }
 
 // commonPrefix returns the common prefix of key ("" when key is not
@@ -140,80 +159,82 @@ func (e *Engine) ListObjectVersions(ctx context.Context, in *ListVersionsInput) 
 		if err := getBucket(r, in.Bucket, &b); err != nil {
 			return err
 		}
-		entries, err := r.List(bucketVersions, in.Bucket+sep+in.Prefix)
-		if err != nil {
-			return err
+		if maxKeys == 0 {
+			return nil
 		}
-		type item struct {
-			key    string
-			obj    *Object
-			prefix string
-		}
-		var items []item
+		// Versions of a key are contiguous and stored newest first. The scan
+		// reads only the entries of the page: it skips the entries before
+		// the markers and stops once the page is full.
 		lastKey, lastPrefix := "", ""
-		for _, ent := range entries {
+		pastMarker := in.KeyMarker == ""
+		count := 0
+		full := false
+		err := r.Scan(bucketVersions, in.Bucket+sep+in.Prefix, func(ent kv.Entry, skip func(string)) error {
 			rest := strings.TrimPrefix(ent.Key, in.Bucket+sep)
 			key, _, _ := strings.Cut(rest, sep)
 			if cp := commonPrefix(key, in.Prefix, in.Delimiter); cp != "" {
-				if cp != lastPrefix && cp > in.KeyMarker {
-					items = append(items, item{key: cp, prefix: cp})
+				if cp == lastPrefix {
+					return nil
 				}
 				lastPrefix = cp
-				continue
+				// A common prefix is listed once, after the marker.
+				if !pastMarker {
+					if cp < in.KeyMarker {
+						return nil
+					}
+					pastMarker = true
+				}
+				if count == maxKeys {
+					full = true
+					return kv.ErrStopScan
+				}
+				out.CommonPrefixes = append(out.CommonPrefixes, cp)
+				out.NextKeyMarker, out.NextVersionIDMarker = cp, ""
+				count++
+				return nil
 			}
 			var o Object
-			if err := kv.GetJSON(r, bucketVersions, ent.Key, &o); err != nil {
-				return err
+			if err := json.Unmarshal(ent.Value, &o); err != nil {
+				return fmt.Errorf("decoding %s: %w", ent.Key, err)
 			}
 			o.IsLatest = key != lastKey
-			lastKey = key
-			items = append(items, item{key: key, obj: &o})
-		}
-		// Skip up to (and including) the marker.
-		start := 0
-		if in.KeyMarker != "" {
-			start = len(items)
-			for i, it := range items {
-				if it.key < in.KeyMarker {
-					continue
+			// Skip the versions up to and including the marker.
+			if !pastMarker {
+				if key < in.KeyMarker {
+					// Every version of this key sorts before the marker.
+					skip(in.Bucket + sep + in.KeyMarker + sep)
+					return nil
 				}
-				if it.key == in.KeyMarker {
-					if in.VersionIDMarker == "" || it.obj == nil {
-						continue
-					}
-					// Resume after the marker version.
-					found := false
-					for j := i; j < len(items) && items[j].key == in.KeyMarker; j++ {
-						if items[j].obj != nil && items[j].obj.VersionID == in.VersionIDMarker {
-							start, found = j+1, true
-							break
-						}
-					}
-					if !found {
-						start = i
-					}
-					break
+				if key > in.KeyMarker || in.VersionIDMarker == "" {
+					pastMarker = true
+				} else if o.VersionID == in.VersionIDMarker {
+					pastMarker = true
+					lastKey = key
+					return nil
 				}
-				start = i
-				break
+				if !pastMarker {
+					lastKey = key
+					return nil
+				}
 			}
-		}
-		count := 0
-		for _, it := range items[start:] {
 			if count == maxKeys {
-				out.IsTruncated = true
-				break
+				full = true
+				return kv.ErrStopScan
 			}
-			if it.obj == nil {
-				out.CommonPrefixes = append(out.CommonPrefixes, it.prefix)
-				out.NextKeyMarker, out.NextVersionIDMarker = it.prefix, ""
-			} else {
-				out.Versions = append(out.Versions, *it.obj)
-				out.NextKeyMarker, out.NextVersionIDMarker = it.key, it.obj.VersionID
-			}
+			lastKey = key
+			out.Versions = append(out.Versions, o)
+			out.NextKeyMarker, out.NextVersionIDMarker = key, o.VersionID
 			count++
+			return nil
+		})
+		if errors.Is(err, kv.ErrStopScan) {
+			err = nil
 		}
-		if !out.IsTruncated {
+		if err != nil {
+			return err
+		}
+		out.IsTruncated = full
+		if !full {
 			out.NextKeyMarker, out.NextVersionIDMarker = "", ""
 		}
 		return nil

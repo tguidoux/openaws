@@ -6,6 +6,10 @@
 .s3-folder svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .crumbs span.sep { margin: 0 .3rem; opacity: .6; }
 textarea.policy { min-height: 10rem; }
+.s3-pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.s3-page-size { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink-muted); }
+.s3-page-size select { width: auto; min-height: 24px; padding: 0 8px; }
+.s3-page-nav { display: inline-flex; gap: 8px; }
 </style>
 {{end}}
 {{define "cli"}}

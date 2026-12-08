@@ -210,15 +210,153 @@ func TestNextPageLink(t *testing.T) {
 	for i := 0; i <= 1000; i++ {
 		putObject(t, e, "ui-bucket", fmt.Sprintf("p q/k+%04d", i))
 	}
+	// A page holds 100 objects by default.
 	body := get(h, "/buckets/ui-bucket?prefix="+url.QueryEscape("p q/")).Body.String()
-	assert.False(t, strings.Contains(html.UnescapeString(body), ">k+1000<"), "first page lists k+1000")
+	text := html.UnescapeString(body)
+	assert.True(t, strings.Contains(text, ">k+0099<"), "first page ends at k+0099")
+	assert.False(t, strings.Contains(text, ">k+0100<"), "first page lists beyond the page size")
 
 	next := link(t, body, `href="([^"]*)">Next page`)
 	assert.Equal(t, "/buckets/ui-bucket", next.Path)
 	assert.Equal(t, "p q/", next.Query().Get("prefix"))
-	assert.Equal(t, "p q/k+0999", next.Query().Get("after"))
+	assert.Equal(t, "p q/k+0099", next.Query().Get("after"), "the next page starts after the last key shown")
 
-	text := html.UnescapeString(get(h, next.String()).Body.String())
-	assert.True(t, strings.Contains(text, ">k+1000<"), "next page misses k+1000")
-	assert.False(t, strings.Contains(text, ">k+0999<"), "next page repeats k+0999")
+	text = html.UnescapeString(get(h, next.String()).Body.String())
+	assert.True(t, strings.Contains(text, ">k+0100<"), "next page misses k+0100")
+	assert.False(t, strings.Contains(text, ">k+0099<"), "next page repeats k+0099")
+
+	// The page size is a choice; it is kept across pages.
+	body = get(h, "/buckets/ui-bucket?prefix="+url.QueryEscape("p q/")+"&pageSize=250").Body.String()
+	text = html.UnescapeString(body)
+	assert.True(t, strings.Contains(text, ">k+0249<"), "a 250-object page ends at k+0249")
+	assert.False(t, strings.Contains(text, ">k+0250<"), "a 250-object page lists beyond its size")
+	next = link(t, body, `href="([^"]*)">Next page`)
+	assert.Equal(t, "250", next.Query().Get("pageSize"), "the page size is kept on the next page")
+	assert.Contains(t, body, `<option value="250" selected>`, "the chosen page size is the selected option")
+}
+
+// TestPreviousPageLink checks that the previous page returns to where the
+// current one started.
+func TestPreviousPageLink(t *testing.T) {
+	h, e := newUI(t)
+	_, err := e.CreateBucket(context.Background(), "ui-bucket", "")
+	require.NoError(t, err)
+	for i := range 300 {
+		putObject(t, e, "ui-bucket", fmt.Sprintf("k%04d", i))
+	}
+	first := get(h, "/buckets/ui-bucket").Body.String()
+	assert.False(t, strings.Contains(first, ">Previous<"), "the first page has no previous page")
+
+	second := link(t, first, `href="([^"]*)">Next page`)
+	body := get(h, second.String()).Body.String()
+	assert.Contains(t, body, ">Previous<", "the second page links back")
+	prev := link(t, body, `href="([^"]*)">Previous`)
+	assert.Equal(t, "/buckets/ui-bucket", prev.Path)
+	assert.Empty(t, prev.Query().Get("after"), "the previous page of the second page is the first page")
+	assert.True(t, strings.Contains(html.UnescapeString(get(h, prev.String()).Body.String()), ">k0000<"))
+}
+
+// postForm posts a form to the UI the way the browser does.
+func postForm(h http.Handler, path string, form url.Values) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://example.com")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// keysIn lists the object keys of a bucket.
+func keysIn(t *testing.T, e *s3.Engine, bucket string) []string {
+	t.Helper()
+	out, err := e.ListObjects(context.Background(), &s3.ListObjectsInput{Bucket: bucket})
+	require.NoError(t, err)
+	keys := make([]string, len(out.Objects))
+	for i, o := range out.Objects {
+		keys[i] = o.Key
+	}
+	return keys
+}
+
+// TestBulkDeleteObjects selects objects and a folder on a bucket page and
+// deletes them in one request: the objects go, every object inside the
+// selected folder goes, and the browser returns to the folder it listed.
+func TestBulkDeleteObjects(t *testing.T) {
+	h, e := newUI(t)
+	_, err := e.CreateBucket(context.Background(), "bulk-bucket", "")
+	require.NoError(t, err)
+	for _, key := range []string{"keep.txt", "remove-1.txt", "remove-2.txt", "logs/day-1.txt", "logs/day-2.txt", "logs/day-3.txt", "other/file.txt"} {
+		putObject(t, e, "bulk-bucket", key)
+	}
+
+	// The page offers a checkbox for every object and folder.
+	body := get(h, "/buckets/bulk-bucket").Body.String()
+	assert.Contains(t, body, `action="/buckets/bulk-bucket/objects/bulk" data-bulk`)
+	assert.Contains(t, body, `name="ids" value="logs/"`, "folders can be selected")
+	assert.Contains(t, body, `name="ids" value="remove-1.txt"`)
+
+	// Nothing selected is rejected.
+	rec := postForm(h, "/buckets/bulk-bucket/objects/bulk", url.Values{"action": {"delete"}})
+	assert.Contains(t, rec.Header().Get("Location"), "error=select+at+least+one+row")
+
+	// Two objects and the whole logs folder.
+	rec = postForm(h, "/buckets/bulk-bucket/objects/bulk", url.Values{
+		"action": {"delete"}, "ids": {"remove-1.txt", "remove-2.txt", "logs/"},
+	})
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "5 objects deleted", loc.Query().Get("success"), "2 objects and the 3 inside logs/")
+	assert.Equal(t, "/buckets/bulk-bucket", loc.Path)
+
+	assert.Equal(t, []string{"keep.txt", "other/file.txt"}, keysIn(t, e, "bulk-bucket"))
+}
+
+// TestBulkDeleteInsideFolder checks a selection made inside a folder: only
+// keys relative to that folder are offered, and the browser returns there.
+func TestBulkDeleteInsideFolder(t *testing.T) {
+	h, e := newUI(t)
+	_, err := e.CreateBucket(context.Background(), "nested-bucket", "")
+	require.NoError(t, err)
+	for _, key := range []string{"docs/a.txt", "docs/b.txt", "docs/sub/c.txt", "top.txt"} {
+		putObject(t, e, "nested-bucket", key)
+	}
+
+	rec := postForm(h, "/buckets/nested-bucket/objects/bulk", url.Values{
+		"action": {"delete"}, "prefix": {"docs/"}, "ids": {"docs/a.txt", "docs/sub/"},
+	})
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/buckets/nested-bucket", loc.Path)
+	assert.Equal(t, "docs/", loc.Query().Get("prefix"), "the browser returns to the folder")
+	assert.Equal(t, "2 objects deleted", loc.Query().Get("success"))
+
+	assert.Equal(t, []string{"docs/b.txt", "top.txt"}, keysIn(t, e, "nested-bucket"))
+}
+
+// TestPageSizeSnapsToOfferedChoices checks that a page size from the URL is
+// one of the sizes the page offers, so the control shows the size in use.
+func TestPageSizeSnapsToOfferedChoices(t *testing.T) {
+	h, e := newUI(t)
+	_, err := e.CreateBucket(context.Background(), "sizes-bucket", "")
+	require.NoError(t, err)
+	for i := range 300 {
+		putObject(t, e, "sizes-bucket", fmt.Sprintf("k%03d", i))
+	}
+	for _, tc := range []struct {
+		asked string
+		shown int
+		rows  int
+	}{
+		{"", 100, 100}, {"10", 25, 25}, {"25", 25, 25}, {"120", 100, 100}, {"130", 100, 100}, {"180", 250, 250}, {"99999", 1000, 300}, {"abc", 100, 100},
+	} {
+		path := "/buckets/sizes-bucket"
+		if tc.asked != "" {
+			path += "?pageSize=" + tc.asked
+		}
+		body := get(h, path).Body.String()
+		assert.Contains(t, body, fmt.Sprintf(`<option value="%d" selected>`, tc.shown), "pageSize=%q", tc.asked)
+		assert.Equal(t, tc.rows, strings.Count(body, `name="ids" value="k`), "rows for pageSize=%q", tc.asked)
+	}
 }

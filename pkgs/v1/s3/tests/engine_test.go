@@ -389,3 +389,73 @@ func TestParseBucketArn(t *testing.T) {
 		assert.True(t, s3.IsCode(err, s3.CodeInvalidRequest), arn)
 	}
 }
+
+// TestListObjectVersionsPagesMatchWholeListing walks a versioned bucket with
+// key and version markers, one and several entries per page, and checks that
+// the pages join up to exactly the unbounded listing: same versions, same
+// order, no gaps or repeats.
+func TestListObjectVersionsPagesMatchWholeListing(t *testing.T) {
+	e := newEngine(t)
+	_, err := e.CreateBucket(ctx, "paged-versions", "")
+	require.NoError(t, err)
+	require.NoError(t, e.PutBucketVersioning(ctx, "paged-versions", "Enabled"))
+	// Three versions of each of five keys, plus a folder.
+	for k := range 5 {
+		key := fmt.Sprintf("obj-%d", k)
+		for v := range 3 {
+			put(t, e, "paged-versions", key, fmt.Sprintf("value %d of %s", v, key))
+		}
+	}
+	put(t, e, "paged-versions", "folder/inner", "in a folder")
+
+	whole, err := e.ListObjectVersions(ctx, &s3.ListVersionsInput{Bucket: "paged-versions"})
+	require.NoError(t, err)
+	require.Len(t, whole.Versions, 16)
+	assert.False(t, whole.IsTruncated)
+
+	type ref struct{ key, version string }
+	want := make([]ref, len(whole.Versions))
+	for i, v := range whole.Versions {
+		want[i] = ref{v.Key, v.VersionID}
+	}
+	latest := map[string]bool{}
+	for _, v := range whole.Versions {
+		latest[v.Key] = latest[v.Key] || v.IsLatest
+	}
+	for _, v := range whole.Versions {
+		assert.Equal(t, v.VersionID == newestVersion(whole.Versions, v.Key), v.IsLatest, "IsLatest for %s", v.Key)
+	}
+
+	for _, size := range []int{1, 2, 7, 1000} {
+		var got []ref
+		pages := 0
+		in := &s3.ListVersionsInput{Bucket: "paged-versions", MaxKeys: size}
+		for {
+			page, err := e.ListObjectVersions(ctx, in)
+			require.NoError(t, err)
+			for _, v := range page.Versions {
+				got = append(got, ref{v.Key, v.VersionID})
+			}
+			pages++
+			if !page.IsTruncated {
+				break
+			}
+			require.NotEmpty(t, page.NextKeyMarker, "a truncated page names the next key")
+			in.KeyMarker, in.VersionIDMarker = page.NextKeyMarker, page.NextVersionIDMarker
+		}
+		assert.Equal(t, want, got, "page size %d", size)
+		if size < 16 {
+			assert.Equal(t, (16+size-1)/size, pages, "page size %d", size)
+		}
+	}
+}
+
+// newestVersion is the version ID of the newest version of key among vs.
+func newestVersion(vs []s3.Object, key string) string {
+	for _, v := range vs {
+		if v.Key == key && v.IsLatest {
+			return v.VersionID
+		}
+	}
+	return ""
+}

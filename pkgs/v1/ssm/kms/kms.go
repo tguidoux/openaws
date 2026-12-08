@@ -144,7 +144,7 @@ func (s *Service) ListKeys() ([]*KeyInfo, error) {
 			return err
 		}
 		byKey := make(map[string][]string)
-		err = r.Scan(bucketAliases, "", func(a kv.Entry) error {
+		err = r.Scan(bucketAliases, "", func(a kv.Entry, _ func(string)) error {
 			byKey[string(a.Value)] = append(byKey[string(a.Value)], a.Key)
 			return nil
 		})

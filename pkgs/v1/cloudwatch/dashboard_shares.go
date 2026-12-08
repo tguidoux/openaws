@@ -99,7 +99,7 @@ func (e *Engine) DashboardShares(account, dashboard string) ([]DashboardShare, e
 func (e *Engine) RevokeDashboardShare(account, dashboard, id string) error {
 	return e.store.Update(func(tx kv.Tx) error {
 		found := false
-		err := tx.Scan(dashboardShareBucket, id, func(en kv.Entry) error {
+		err := tx.Scan(dashboardShareBucket, id, func(en kv.Entry, _ func(string)) error {
 			var s DashboardShare
 			if err := json.Unmarshal(en.Value, &s); err != nil {
 				return fmt.Errorf("decoding %s/%s: %w", dashboardShareBucket, en.Key, err)

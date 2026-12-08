@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
+  list the folders, and the version listing loaded the whole bucket to return one page. On a bucket of 10,000
+  objects the folder view goes from 7.4 ms to 0.2 ms and the version listing from 86 ms to 2.4 ms, both now
+  independent of the size of the bucket.
+
+### Added
+- **s3**: the bucket page of the web UI paginates (25 to 1000 objects per page, previous and next page) and lets
+  you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
+
+### Changed
+- **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
+  need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,
   `PutObject`, `DeleteObject`, the version listings) failed with HTTP 500 since v0.12.0
   (`ERROR: invalid byte sequence for encoding "UTF8": 0x00 (SQLSTATE 22021)`). Object keys hold a NUL byte, and

@@ -1300,7 +1300,7 @@ func (e *Engine) ListIssueEvents(ctx context.Context, in *ListIssueEventsInput) 
 		if err != nil {
 			return err
 		}
-		return r.Scan(bActivity, rec.IssueId+"/", func(en kv.Entry) error {
+		return r.Scan(bActivity, rec.IssueId+"/", func(en kv.Entry, _ func(string)) error {
 			if after != "" && en.Key <= after {
 				return nil
 			}

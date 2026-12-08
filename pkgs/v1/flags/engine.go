@@ -212,7 +212,7 @@ func pageNewestFirst[T any](r kv.Reader, bucket, prefix, nextToken string, maxRe
 	items := make([]T, 0, maxResults)
 	page := Page[T]{Items: items}
 	lastKey := ""
-	err := r.ScanReverse(bucket, prefix, func(en kv.Entry) error {
+	err := r.ScanReverse(bucket, prefix, func(en kv.Entry, _ func(string)) error {
 		if before != "" && en.Key >= before {
 			return nil
 		}

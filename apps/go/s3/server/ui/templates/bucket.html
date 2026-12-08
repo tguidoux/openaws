@@ -4,15 +4,23 @@
 <p class="muted">{{.V.Bucket.ObjectCount}} {{if eq .V.Bucket.ObjectCount 1}}object{{else}}objects{{end}} · {{bytes .V.Bucket.Size}} · versioning {{if .V.Bucket.Versioning}}{{.V.Bucket.Versioning | lower}}{{else}}off{{end}}</p>
 
 {{if or .V.List.CommonPrefixes .V.List.Objects}}
+{{$bucket := .V.Bucket.Name}}{{$prefix := .V.Prefix}}
+<form method="POST" action="/buckets/{{pathEscape $bucket}}/objects/bulk" data-bulk data-bulk-name="objects">
+    <input type="hidden" name="prefix" value="{{$prefix}}">
+    {{bulkBar "objects and folders" (bulkConfirm "delete" "Delete" "Delete the selected objects? Every object inside a selected folder is deleted too. This cannot be undone." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>Size</th><th>Last modified</th><th>Storage class</th></tr></thead>
+    <thead><tr>{{selectCell ""}}<th>Name</th><th>Size</th><th>Last modified</th><th>Storage class</th></tr></thead>
     <tbody>
     {{range .V.List.CommonPrefixes}}
-    <tr><td data-label="Name"><a href="/buckets/{{pathEscape $.V.Bucket.Name}}?prefix={{.}}" class="s3-folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/></svg>{{basename . $.V.Prefix}}</a></td><td></td><td></td><td></td></tr>
+    <tr>
+        {{selectCell . (printf "folder %s" (basename . $prefix))}}
+        <td data-label="Name"><a href="/buckets/{{pathEscape $bucket}}?prefix={{.}}" class="s3-folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/></svg>{{basename . $prefix}}</a></td><td></td><td></td><td></td>
+    </tr>
     {{end}}
     {{range .V.List.Objects}}
     <tr>
-        <td data-label="Name" class="cell-wrap"><a href="/buckets/{{pathEscape $.V.Bucket.Name}}/object?key={{.Key}}" title="{{.Key}}">{{basename .Key $.V.Prefix}}</a></td>
+        {{selectCell .Key (printf "object %s" (basename .Key $prefix))}}
+        <td data-label="Name" class="cell-wrap"><a href="/buckets/{{pathEscape $bucket}}/object?key={{.Key}}" title="{{.Key}}">{{basename .Key $prefix}}</a></td>
         <td data-label="Size" class="num">{{bytes .Size}}</td>
         <td data-label="Last modified">{{fmtTime .LastModified}}</td>
         <td data-label="Storage class">{{.StorageClassOrDefault}}</td>
@@ -20,9 +28,27 @@
     {{end}}
     </tbody>
 </table></div>
-{{if .V.List.IsTruncated}}<p><a class="btn btn-secondary" href="/buckets/{{pathEscape .V.Bucket.Name}}?prefix={{.V.Prefix}}&after={{.V.List.NextMarker}}">Next page</a></p>{{end}}
+</form>
+<div class="s3-pager">
+    <form method="GET" action="/buckets/{{pathEscape $bucket}}" class="s3-page-size">
+        <input type="hidden" name="prefix" value="{{$prefix}}">
+        {{if .V.After}}<input type="hidden" name="after" value="{{.V.After}}">{{end}}
+        <label for="page-size">Objects per page</label>
+        <select id="page-size" name="pageSize" data-autosubmit-change>
+            {{$size := printf "%d" .V.PageSize}}{{range (list "25" "50" "100" "250" "500" "1000")}}<option value="{{.}}"{{if eq . $size}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+    </form>
+    <div class="s3-page-nav">
+        {{if .V.After}}
+        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}{{if .V.Prev}}&after={{.V.Prev}}{{end}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Previous</a>
+        {{end}}
+        {{if .V.List.IsTruncated}}
+        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}&after={{.V.List.NextMarker}}&prev={{.V.After}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Next page</a>
+        {{end}}
+    </div>
+</div>
 {{else}}
-<p class="empty-state">No objects{{if .V.Prefix}} under {{.V.Prefix}}{{end}}.</p>
+<p class="empty-state">No objects{{if .V.Prefix}} under {{.V.Prefix}}{{end}}.{{if .V.After}} <a href="/buckets/{{pathEscape .V.Bucket.Name}}?prefix={{.V.Prefix}}">Back to the first page</a>.{{end}}</p>
 {{end}}
 
 <div class="card">
