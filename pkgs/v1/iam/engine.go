@@ -390,7 +390,7 @@ func listPage[T any](r kv.Reader, bucket, marker string, limit int, keep func(*T
 	out := make([]T, 0, limit)
 	lastKey := ""
 	full := false
-	err := r.Scan(bucket, "", func(en kv.Entry) error {
+	err := r.Scan(bucket, "", func(en kv.Entry, _ func(string)) error {
 		if seek != "" && en.Key <= seek {
 			return nil
 		}

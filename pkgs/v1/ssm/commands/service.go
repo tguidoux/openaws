@@ -840,7 +840,7 @@ func (s *Service) Stats() (total, active int, err error) {
 		if err != nil {
 			return err
 		}
-		return r.Scan(bucketCommands, "", func(kv.Entry) error {
+		return r.Scan(bucketCommands, "", func(_ kv.Entry, _ func(string)) error {
 			total++
 			return nil
 		})

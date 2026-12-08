@@ -333,7 +333,7 @@ func (e *Engine) ListWebhookDeliveries(ctx context.Context, in *ListWebhookDeliv
 		if _, err := getWebhook(r, in.WebhookId); err != nil {
 			return err
 		}
-		return r.ScanReverse(bDeliveries, in.WebhookId+"/", func(en kv.Entry) error {
+		return r.ScanReverse(bDeliveries, in.WebhookId+"/", func(en kv.Entry, _ func(string)) error {
 			if after != "" && en.Key >= after {
 				return nil
 			}

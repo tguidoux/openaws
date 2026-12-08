@@ -32,10 +32,15 @@ type Reader interface {
 	// which Scan then returns unchanged. Use it instead of List when the
 	// caller does not need every entry (a page, a count, a first match):
 	// the store only reads what fn consumes.
-	Scan(bucket, prefix string, fn func(Entry) error) error
+	//
+	// fn may call skip to jump over a range it does not need: the scan then
+	// resumes at the key given, without reading the keys in between (a
+	// folder listing skips the rest of a folder once the folder is listed).
+	Scan(bucket, prefix string, fn func(e Entry, skip func(string)) error) error
 	// ScanReverse is Scan in descending key order. Use it to list the most
 	// recent entries first when keys are ordered by time or sequence number.
-	ScanReverse(bucket, prefix string, fn func(Entry) error) error
+	// skip resumes at the key given.
+	ScanReverse(bucket, prefix string, fn func(e Entry, skip func(string)) error) error
 }
 
 // ErrStopScan is a sentinel error for Scan callers that want to stop the
@@ -107,7 +112,7 @@ func ListJSON[T any](r Reader, bucket, prefix string) ([]T, error) {
 // ScanJSON calls fn for each entry under bucket/prefix decoded as T, in key
 // order, and stops when fn returns a non-nil error (returned unchanged).
 func ScanJSON[T any](r Reader, bucket, prefix string, fn func(key string, v *T) error) error {
-	return r.Scan(bucket, prefix, func(e Entry) error {
+	return r.Scan(bucket, prefix, func(e Entry, _ func(string)) error {
 		var v T
 		if err := json.Unmarshal(e.Value, &v); err != nil {
 			return fmt.Errorf("decoding %s/%s: %w", bucket, e.Key, err)

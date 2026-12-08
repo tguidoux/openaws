@@ -168,7 +168,7 @@ func (e *Engine) DueDeliveries(now time.Time, limit int) ([]PendingDelivery, err
 	err := e.view(func(r kv.Reader) error {
 		// The due index is ordered by next attempt, so the scan stops at the
 		// first delivery that is not due yet.
-		return r.Scan(bDue, "", func(en kv.Entry) error {
+		return r.Scan(bDue, "", func(en kv.Entry, _ func(string)) error {
 			if len(out) >= limit {
 				return kv.ErrStopScan
 			}
@@ -211,7 +211,7 @@ func (e *Engine) ClaimDeliveries(now time.Time, limit int, lease time.Duration) 
 			d   deliveryRecord
 		}
 		var found []candidate
-		err := tx.Scan(bDue, "", func(en kv.Entry) error {
+		err := tx.Scan(bDue, "", func(en kv.Entry, _ func(string)) error {
 			if len(found) >= limit {
 				return kv.ErrStopScan
 			}
@@ -262,7 +262,7 @@ func (e *Engine) NextDeliveryAt() (time.Time, error) {
 	err := e.view(func(r kv.Reader) error {
 		// The due index is ordered by next attempt: its first entry is the
 		// earliest pending delivery.
-		return r.Scan(bDue, "", func(en kv.Entry) error {
+		return r.Scan(bDue, "", func(en kv.Entry, _ func(string)) error {
 			var d deliveryRecord
 			if err := kv.GetJSON(r, bDeliveries, string(en.Value), &d); err != nil {
 				return nil

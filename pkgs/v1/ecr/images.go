@@ -240,7 +240,7 @@ func (e *Engine) ListImages(ctx context.Context, repo string, maxResults int, ne
 		if filterTag == "" {
 			// Digest view: the keys of the image bucket are the digests, so
 			// no image is decoded to list them.
-			return r.Scan(bucketImages, repo+"/", func(en kv.Entry) error {
+			return r.Scan(bucketImages, repo+"/", func(en kv.Entry, _ func(string)) error {
 				digest := strings.TrimPrefix(en.Key, repo+"/")
 				if filterDigest != "" && digest != filterDigest {
 					return nil

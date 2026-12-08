@@ -111,14 +111,14 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 		require.NoError(t, s.View(func(r kv.Reader) error {
 			var keys []string
-			require.NoError(t, r.Scan("n", "a\x00", func(e kv.Entry) error {
+			require.NoError(t, r.Scan("n", "a\x00", func(e kv.Entry, _ func(string)) error {
 				keys = append(keys, e.Key)
 				return nil
 			}))
 			assert.Equal(t, []string{"a\x00one", "a\x00two"}, keys)
 
 			keys = nil
-			require.NoError(t, r.ScanReverse("n", "a\x00", func(e kv.Entry) error {
+			require.NoError(t, r.ScanReverse("n", "a\x00", func(e kv.Entry, _ func(string)) error {
 				keys = append(keys, e.Key)
 				return nil
 			}))
@@ -126,7 +126,7 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 
 			// An empty prefix over keys that start with a NUL-bearing one.
 			keys = nil
-			require.NoError(t, r.Scan("n", "", func(e kv.Entry) error {
+			require.NoError(t, r.Scan("n", "", func(e kv.Entry, _ func(string)) error {
 				keys = append(keys, e.Key)
 				return nil
 			}))
@@ -204,7 +204,7 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 		require.NoError(t, s.View(func(r kv.Reader) error {
 			var seen []string
-			err := r.Scan("s", "", func(e kv.Entry) error {
+			err := r.Scan("s", "", func(e kv.Entry, _ func(string)) error {
 				seen = append(seen, e.Key)
 				if len(seen) == 5 {
 					return kv.ErrStopScan
@@ -229,12 +229,95 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 		require.NoError(t, s.View(func(r kv.Reader) error {
 			var keys []string
-			require.NoError(t, r.Scan("p", "/app/", func(e kv.Entry) error {
+			require.NoError(t, r.Scan("p", "/app/", func(e kv.Entry, _ func(string)) error {
 				keys = append(keys, e.Key)
 				assert.Equal(t, e.Key, string(e.Value))
 				return nil
 			}))
 			assert.Equal(t, []string{"/app/a", "/app/a\x00z", "/app/b/x", "/app/c"}, keys)
+			return nil
+		}))
+	})
+
+	// skip jumps the scan over keys the caller does not need. The keys it
+	// skips over must not be visited, and the ones after must be, in order.
+	t.Run("ScanSkipJumpsForward", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"a/1", "a/2", "a/3", "b/1", "b/2", "c/1", "c/2", "c/3", "d/1"} {
+				if err := tx.Put("k", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var seen []string
+			// List the first key of every folder: after "a/1" skip to "b/",
+			// after "b/1" skip to "c/", and so on.
+			require.NoError(t, r.Scan("k", "", func(e kv.Entry, skip func(string)) error {
+				seen = append(seen, e.Key)
+				folder := e.Key[:1]
+				if folder < "d" {
+					skip(string(folder[0]+1) + "/")
+				}
+				return nil
+			}))
+			assert.Equal(t, []string{"a/1", "b/1", "c/1", "d/1"}, seen)
+			return nil
+		}))
+	})
+
+	t.Run("ScanReverseSkipJumpsBackward", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"a/1", "a/2", "a/3", "b/1", "b/2", "c/1", "c/2", "c/3", "d/1"} {
+				if err := tx.Put("k", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var seen []string
+			var err error
+			// Walking down from "d/1": skip to "c/" lands on "c/3" (the
+			// key it skipped from is not repeated), then "b/2", then "a/3";
+			// the caller stops once the last folder is listed.
+			err = r.ScanReverse("k", "", func(e kv.Entry, skip func(string)) error {
+				seen = append(seen, e.Key)
+				folder := e.Key[:1]
+				if folder == "a" {
+					return kv.ErrStopScan
+				}
+				skip(folder + "/")
+				return nil
+			})
+			assert.ErrorIs(t, err, kv.ErrStopScan)
+			assert.Equal(t, []string{"d/1", "c/3", "b/2", "a/3"}, seen)
+			return nil
+		}))
+	})
+
+	// A skip past the end of the range ends the scan.
+	t.Run("ScanSkipPastRangeEnds", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"p/1", "p/2", "q/1"} {
+				if err := tx.Put("k", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var seen []string
+			require.NoError(t, r.Scan("k", "p/", func(e kv.Entry, skip func(string)) error {
+				seen = append(seen, e.Key)
+				skip("z")
+				return nil
+			}))
+			assert.Equal(t, []string{"p/1"}, seen, "a skip outside the prefix ends the scan")
 			return nil
 		}))
 	})
@@ -251,7 +334,7 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 		require.NoError(t, s.View(func(r kv.Reader) error {
 			var keys []string
-			err := r.ScanReverse("r", "n/", func(e kv.Entry) error {
+			err := r.ScanReverse("r", "n/", func(e kv.Entry, _ func(string)) error {
 				keys = append(keys, e.Key)
 				if len(keys) == 2 {
 					return kv.ErrStopScan
@@ -277,7 +360,7 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 		require.NoError(t, s.View(func(r kv.Reader) error {
 			var keys []string
-			require.NoError(t, r.Scan("b", "x/", func(e kv.Entry) error { keys = append(keys, e.Key); return nil }))
+			require.NoError(t, r.Scan("b", "x/", func(e kv.Entry, _ func(string)) error { keys = append(keys, e.Key); return nil }))
 			assert.Equal(t, []string{"x/2"}, keys)
 			return nil
 		}))

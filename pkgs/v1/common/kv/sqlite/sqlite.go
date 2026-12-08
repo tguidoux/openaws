@@ -131,7 +131,7 @@ func (r *reader) Get(bucket, key string) ([]byte, error) {
 // packages use as key separators, while BINARY comparisons are memcmp-based.
 func (r *reader) List(bucket, prefix string) ([]kv.Entry, error) {
 	var out []kv.Entry
-	err := r.Scan(bucket, prefix, func(e kv.Entry) error {
+	err := r.Scan(bucket, prefix, func(e kv.Entry, _ func(string)) error {
 		out = append(out, e)
 		return nil
 	})
@@ -141,27 +141,72 @@ func (r *reader) List(bucket, prefix string) ([]kv.Entry, error) {
 // Scan implements kv.Reader. Rows are streamed: only the entries fn accepts
 // are read from the database, so a caller that stops early does not pay for
 // the rest of the range.
-func (r *reader) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+func (r *reader) Scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return r.scan(bucket, prefix, fn, false)
 }
 
 // ScanReverse implements kv.Reader.
-func (r *reader) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+func (r *reader) ScanReverse(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return r.scan(bucket, prefix, fn, true)
 }
 
-func (r *reader) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
+// scan streams the entries of bucket under prefix. When fn skips, the
+// current cursor is closed and a new one is opened at the requested key, so
+// the keys in between are never read.
+func (r *reader) scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error, reverse bool) error {
+	// bound restricts the range to one side of a key: "" is no restriction.
+	// A forward scan resumes at or after the key it skipped to; a reverse
+	// scan walks downwards, so it resumes strictly before it.
+	bound := ""
+	for {
+		resume := ""
+		skipped := false
+		skip := func(key string) { resume, skipped = key, true }
+		if err := r.scanFrom(bucket, prefix, bound, reverse, fn, skip, func() bool { return skipped }); err != nil {
+			return err
+		}
+		if !skipped {
+			return nil
+		}
+		// The next cursor starts clean: a skip that does not move forward
+		// would otherwise loop forever.
+		if reverse && resume >= bound && bound != "" || !reverse && resume <= bound {
+			return nil
+		}
+		bound = resume
+	}
+}
+
+// scanFrom reads the entries of prefix on the side of bound (the whole range
+// when bound is "") and calls fn until the range ends or fn skips.
+func (r *reader) scanFrom(bucket, prefix, bound string, reverse bool, fn func(e kv.Entry, skip func(string)) error, skip func(string), skipped func() bool) error {
+	// Every cursor reads inside [prefix, prefixEnd). A forward scan that
+	// skipped resumes at "bound": the lower bound is the tighter of the two,
+	// never both. Two lower bounds make SQLite seek to the looser one and
+	// walk forward, which costs a row per step instead of one seek.
 	order := "ASC"
-	if reverse {
+	lower, upper := prefix, ""
+	if end, ok := prefixEnd(prefix); ok {
+		upper = end
+	}
+	if bound != "" {
+		if reverse {
+			// Walking downwards: resume strictly before the key.
+			upper = bound
+			order = "DESC"
+		} else if bound > lower {
+			lower = bound
+		}
+	} else if reverse {
 		order = "DESC"
 	}
-	query := fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = ?1 AND key >= ?2 ORDER BY key %s`, order)
-	args := []any{bucket, prefix}
-	if end, ok := prefixEnd(prefix); ok {
-		query = fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = ?1 AND key >= ?2 AND key < ?3 ORDER BY key %s`, order)
-		args = append(args, end)
+	cond, args := "key >= ?", []any{lower}
+	if upper != "" {
+		cond += " AND key < ?"
+		args = append(args, upper)
 	}
-	rows, err := r.q.Query(query, args...)
+	query := fmt.Sprintf("SELECT key, value FROM kv WHERE bucket = ? AND %s ORDER BY key %s", cond, order)
+	rows, err := r.q.Query(query, append([]any{bucket}, args...)...)
 	if err != nil {
 		return fmt.Errorf("listing %s/%s: %w", bucket, prefix, err)
 	}
@@ -174,8 +219,13 @@ func (r *reader) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bo
 		if !strings.HasPrefix(e.Key, prefix) {
 			continue
 		}
-		if err := fn(e); err != nil {
+		if err := fn(e, skip); err != nil {
 			return err
+		}
+		// fn skipped: stop reading this cursor; the caller opens a new one
+		// at the requested key.
+		if skipped() {
+			return nil
 		}
 	}
 	return rows.Err()

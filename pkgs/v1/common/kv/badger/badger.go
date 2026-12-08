@@ -89,7 +89,7 @@ func (t *tx) Get(bucket, key string) ([]byte, error) {
 
 func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
 	var out []kv.Entry
-	err := t.Scan(bucket, prefix, func(e kv.Entry) error {
+	err := t.Scan(bucket, prefix, func(e kv.Entry, _ func(string)) error {
 		out = append(out, e)
 		return nil
 	})
@@ -97,16 +97,16 @@ func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
 }
 
 // Scan implements kv.Reader.
-func (t *tx) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+func (t *tx) Scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return t.scan(bucket, prefix, fn, false)
 }
 
 // ScanReverse implements kv.Reader.
-func (t *tx) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+func (t *tx) ScanReverse(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error) error {
 	return t.scan(bucket, prefix, fn, true)
 }
 
-func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
+func (t *tx) scan(bucket, prefix string, fn func(e kv.Entry, skip func(string)) error, reverse bool) error {
 	bucketPrefix := []byte(keyPrefix + bucket + "\x00")
 	scan := append(append([]byte{}, bucketPrefix...), prefix...)
 	opts := badger.IteratorOptions{Prefix: scan, PrefetchValues: true, PrefetchSize: 100}
@@ -119,14 +119,40 @@ func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) 
 	if reverse {
 		seek = prefixEnd(scan)
 	}
-	for it.Seek(seek); it.ValidForPrefix(scan); it.Next() {
+	// skip seeks the iterator to the key, so the keys in between are never
+	// read. A reverse iterator walks downwards: seeking to the key would
+	// read it again, so it seeks to the key after it.
+	skipped := false
+	skip := func(key string) {
+		skipped = true
+		if reverse {
+			seek = append(append([]byte{}, bucketPrefix...), key+"\x00"...)
+		} else {
+			seek = append(append([]byte{}, bucketPrefix...), key...)
+		}
+	}
+	// advance moves to the key to read next: the one skip sought to, or
+	// the next one in order.
+	advance := func() bool {
+		if skipped {
+			skipped = false
+			it.Seek(seek)
+		} else {
+			it.Next()
+		}
+		return it.ValidForPrefix(scan)
+	}
+	for it.Seek(seek); it.ValidForPrefix(scan); {
 		item := it.Item()
 		v, err := item.ValueCopy(nil)
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", bucket, err)
 		}
-		if err := fn(kv.Entry{Key: string(item.Key()[len(bucketPrefix):]), Value: v}); err != nil {
+		if err := fn(kv.Entry{Key: string(item.Key()[len(bucketPrefix):]), Value: v}, skip); err != nil {
 			return err
+		}
+		if !advance() {
+			break
 		}
 	}
 	return nil
