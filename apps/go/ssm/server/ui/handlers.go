@@ -124,6 +124,9 @@ func newHandler(d Deps, log logger.LoggerInterface) *handler {
 }
 
 func (h *handler) routes(mux *http.ServeMux) {
+	for _, list := range []string{"parameters", "documents", "instances", "activations", "commands", "sessions"} {
+		mux.HandleFunc("POST /"+list+"/bulk", h.handleBulk)
+	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/parameters", http.StatusSeeOther)
 	})

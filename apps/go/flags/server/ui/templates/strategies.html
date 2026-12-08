@@ -1,11 +1,15 @@
 {{define "content"}}
 <h1>Deployment strategies</h1>
 <p class="muted">How fast a deployment reaches all clients. During a gradual deployment, AppConfig clients are split between the old and new version by client; the final bake time lets you roll back before completion.</p>
+<form method="POST" action="/strategies/bulk" id="bulk-strategies" data-bulk data-bulk-name="strategies">
+{{bulkBar "deployment strategies" (bulkConfirm "delete" "Delete" "Delete the selected deployment strategies?" true)}}
+</form>
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>Growth</th><th>Duration</th><th>Bake time</th><th>Description</th><th></th></tr></thead>
+    <thead><tr>{{selectCellForm "bulk-strategies" "" ""}}<th>Name</th><th>Growth</th><th>Duration</th><th>Bake time</th><th>Description</th><th></th></tr></thead>
     <tbody>
     {{range .V.Strategies}}
     <tr>
+        {{if ne .Id .Name}}{{selectCellForm "bulk-strategies" .Id (printf "deployment strategy %s" .Name)}}{{else}}<td class="select-cell"></td>{{end}}
         <td data-label="Name" class="mono cell-wrap">{{.Name}}{{if ne .Id .Name}}<div class="small muted">{{.Id}}</div>{{end}}</td>
         <td data-label="Growth">{{.GrowthType}} {{.GrowthFactor}}%</td>
         <td data-label="Duration" class="num">{{.DeploymentDurationInMinutes}} min</td>

@@ -176,17 +176,20 @@ func NewServer(port int, engine *iam.Engine, store credentials.CredentialStore, 
 		if kind != "groups" {
 			mux.HandleFunc("POST /"+kind+"/{name}/boundary", h.setBoundary)
 		}
+		mux.HandleFunc("POST /"+kind+"/bulk", h.bulkEntity)
 	}
 
 	mux.HandleFunc("GET /policies", h.policies)
 	mux.HandleFunc("POST /policies", h.createPolicy)
 	mux.HandleFunc("GET /policy", h.policy)
 	mux.HandleFunc("POST /policy/delete", h.deletePolicy)
+	mux.HandleFunc("POST /policies/bulk", h.bulkPolicy)
 	mux.HandleFunc("POST /policy/versions", h.createVersion)
 	mux.HandleFunc("POST /policy/default", h.setDefaultVersion)
 
 	mux.HandleFunc("GET /identity-providers", h.identityProviders)
 	mux.HandleFunc("POST /identity-providers", h.createIdentityProvider)
+	mux.HandleFunc("POST /identity-providers/bulk", h.bulkProvider)
 	mux.HandleFunc("GET /identity-provider", h.identityProvider)
 	mux.HandleFunc("POST /identity-provider/delete", h.deleteIdentityProvider)
 	mux.HandleFunc("POST /identity-provider/update", h.updateIdentityProvider)

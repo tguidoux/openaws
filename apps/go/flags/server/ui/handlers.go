@@ -161,6 +161,77 @@ func (h *handler) deleteApp(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/", "Application deleted", nil)
 }
 
+// bulkDelete deletes the items selected on a list page (applications,
+// deployment strategies or the SDK keys of an application). Every selected
+// item is attempted; the ones the engine refuses (an application that still
+// has environments, a predefined strategy, ...) are reported and the others
+// are deleted.
+func (h *handler) bulkDelete(w http.ResponseWriter, r *http.Request) {
+	// The routes are "POST /<apps|strategies>/bulk" and
+	// "POST /apps/{app}/sdkkeys/bulk": the kind is the segment before "bulk".
+	segments := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	kind := segments[len(segments)-2]
+	back := "/" + kind
+	if kind == "sdkkeys" {
+		back = "/apps/" + r.PathValue("app") + "/sdkkeys"
+	}
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, back, "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, back, "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	done, failed := 0, []string{}
+	for _, id := range sel.IDs {
+		var err error
+		switch kind {
+		case "apps":
+			err = h.engine.DeleteApplication(uiCtx(r), id)
+		case "strategies":
+			err = h.engine.DeleteDeploymentStrategy(uiCtx(r), id)
+		case "sdkkeys":
+			err = h.engine.DeleteSDKKey(uiCtx(r), r.PathValue("app"), id)
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			failed = append(failed, id+": "+flags.AsError(err).Message)
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d %s deleted", done, bulkNoun(kind, done))
+	if len(failed) > 0 {
+		redirect(w, r, back, "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, back, msg, nil)
+}
+
+func bulkNoun(kind string, n int) string {
+	switch kind {
+	case "apps":
+		if n == 1 {
+			return "application"
+		}
+		return "applications"
+	case "strategies":
+		if n == 1 {
+			return "deployment strategy"
+		}
+		return "deployment strategies"
+	default:
+		if n == 1 {
+			return "SDK key"
+		}
+		return "SDK keys"
+	}
+}
+
 func (h *handler) createEnv(w http.ResponseWriter, r *http.Request) {
 	appID := r.PathValue("app")
 	_, err := h.engine.CreateEnvironment(uiCtx(r), appID, strings.TrimSpace(r.FormValue("name")), r.FormValue("description"), nil, nil)

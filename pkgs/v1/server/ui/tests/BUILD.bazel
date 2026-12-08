@@ -4,6 +4,7 @@ openaws_go_test(
     name = "go_default_test",
     srcs = [
         "auth_test.go",
+        "bulk_test.go",
         "cells_test.go",
         "refresh_test.go",
         "shell_test.go",

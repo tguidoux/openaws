@@ -78,6 +78,9 @@ Every service follows the same pattern (see "The service pattern" in `AGENTS.md`
 - UI sign-in: `SetAuth(iamauth.UIAuth(...))` on the UI server in `main.go` (fail closed without it).
 - UI tables: wrap each `<table class="table">` in `<div class="table-wrap">`; long values use `cell-wrap`,
   `{{copyCell .Arn}}` (truncate + title + copy) or `cell-clamp` (see docs/server-components.md#long-values).
+- List pages: row selection with bulk actions (`form[data-bulk]`, `{{selectCell}}`, `{{bulkBar}}`,
+  `ui.ParseBulk`); apply the action to every selected row and report the refused ones
+  (see docs/server-components.md#row-selection-and-bulk-actions).
 - UI tabs: shared Credentials, Metrics and Terraform pages. The Terraform tab (`sharedui.TerraformRoutes`) shows
   `examples/<svc>/terraform/main.tf`, embedded by `examples/<svc>/terraform/example.go` (`Example: terraform.MainTF`),
   or `Unsupported:` when the service has no `hashicorp/aws` resources. Update the example when resources change.

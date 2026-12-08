@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "handlers.go",
+        "handlers_bulk.go",
         "handlers_documents.go",
         "handlers_fleet.go",
         "handlers_misc.go",

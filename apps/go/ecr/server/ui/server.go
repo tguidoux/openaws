@@ -111,6 +111,7 @@ func NewServer(port int, engine *ecr.Engine, store credentials.CredentialStore, 
 	mux.HandleFunc("POST /repos", h.createRepo)
 	// Repository names contain slashes, so the /repos/... routes are
 	// dispatched manually from one wildcard pattern.
+	mux.HandleFunc("POST /repos-bulk", h.bulkRepos)
 	mux.HandleFunc("/repos/{name...}", h.routeRepo)
 	mux.HandleFunc("GET /pullthrough", h.pullThroughPage)
 	mux.HandleFunc("POST /pullthrough", h.createPullThrough)

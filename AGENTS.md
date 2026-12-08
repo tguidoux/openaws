@@ -85,6 +85,10 @@ docs/<svc>/                  # service docs (architecture, api-reference, config
 - UI tables sit in `<div class="table-wrap">` (never a bare table) and long values use `cell-wrap`, `{{copyCell}}`
   or `cell-clamp`, so the page never scrolls sideways. See
   [docs/server-components.md](docs/server-components.md#long-values).
+- List pages offer row selection with bulk actions: one `form[data-bulk]` around the table, `{{selectCell}}` per
+  row, `{{bulkBar}}` with one button per action, and a handler built on `ui.ParseBulk` that applies the action to
+  every selected row and reports the ones the engine refused. See
+  [docs/server-components.md](docs/server-components.md#row-selection-and-bulk-actions).
 - Every UI page gets the shared **Refresh** control in its panel header (in-place re-render, auto-refresh per
   service): use delegated listeners or `openaws:refresh` in page scripts, `Base.DefaultRefresh` for live services and
   `Page.HideRefreshControl` on static pages. See

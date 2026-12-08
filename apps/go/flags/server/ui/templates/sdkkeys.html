@@ -15,11 +15,15 @@
 {{end}}
 
 {{if .V.Keys}}
+<form method="POST" action="/apps/{{.V.App.Id}}/sdkkeys/bulk" id="bulk-sdkkeys" data-bulk data-bulk-name="sdkkeys">
+{{bulkBar "SDK keys" (bulkConfirm "delete" "Revoke" "Revoke the selected SDK keys? Clients using them will stop receiving flags." true)}}
+</form>
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Key</th><th>Environment</th><th>Profile</th><th>Description</th><th>Created</th><th></th></tr></thead>
+    <thead><tr>{{selectCellForm "bulk-sdkkeys" "" ""}}<th>Key</th><th>Environment</th><th>Profile</th><th>Description</th><th>Created</th><th></th></tr></thead>
     <tbody>
     {{range .V.Keys}}
     <tr>
+        {{selectCellForm "bulk-sdkkeys" .ID (printf "SDK key %s…" .Prefix)}}
         <td data-label="Key" class="mono">{{.Prefix}}…</td>
         <td data-label="Environment">{{index $.V.EnvNames .EnvironmentId}}</td>
         <td data-label="Profile">{{index $.V.ProfileNames .ConfigurationProfileId}}</td>

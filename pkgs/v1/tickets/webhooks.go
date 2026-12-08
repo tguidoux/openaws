@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"slices"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
@@ -309,32 +311,60 @@ func (e *Engine) ListWebhookDeliveries(ctx context.Context, in *ListWebhookDeliv
 			return nil, err
 		}
 	}
+	limit, err := types.PageLimit(in.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	// Deliveries of a webhook are keyed by creation time, so they are read
+	// newest first and the scan stops once the page is full. A token names
+	// the last delivery returned; offset tokens are still accepted.
+	after, isKey := types.DecodeKeyToken(in.NextToken)
+	skip := 0
+	if !isKey {
+		skip, err = types.DecodeNextToken(in.NextToken)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var all []*WebhookDelivery
-	err := e.view(func(r kv.Reader) error {
+	next := ""
+	lastKey := ""
+	err = e.view(func(r kv.Reader) error {
 		if _, err := getWebhook(r, in.WebhookId); err != nil {
 			return err
 		}
-		recs, err := kv.ListJSON[deliveryRecord](r, bDeliveries, in.WebhookId+"/")
-		if err != nil {
-			return err
-		}
-		for i := range recs {
-			if in.Status == "" || recs[i].Status == in.Status {
-				d := recs[i].WebhookDelivery
-				all = append(all, &d)
+		return r.ScanReverse(bDeliveries, in.WebhookId+"/", func(en kv.Entry) error {
+			if after != "" && en.Key >= after {
+				return nil
 			}
-		}
-		return nil
+			var rec deliveryRecord
+			if err := json.Unmarshal(en.Value, &rec); err != nil {
+				return fmt.Errorf("decoding %s/%s: %w", bDeliveries, en.Key, err)
+			}
+			if in.Status != "" && rec.Status != in.Status {
+				return nil
+			}
+			if skip > 0 {
+				skip--
+				return nil
+			}
+			if len(all) == limit {
+				next = types.EncodeKeyToken(lastKey)
+				return kv.ErrStopScan
+			}
+			d := rec.WebhookDelivery
+			all = append(all, &d)
+			lastKey = en.Key
+			return nil
+		})
 	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	slices.Reverse(all)
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults)
-	if err != nil {
-		return nil, err
-	}
-	return &ListWebhookDeliveriesOutput{Deliveries: page, NextToken: next}, nil
+	return &ListWebhookDeliveriesOutput{Deliveries: all, NextToken: next}, nil
 }
 
 // TestWebhook queues a "Webhook Test" event for the webhook, even when it

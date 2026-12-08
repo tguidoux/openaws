@@ -83,6 +83,7 @@ func (h *handler) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /w/{ws}/issue/{id}", h.issue)
 	mux.HandleFunc("POST /w/{ws}/issue/{id}/update", h.updateIssue)
 	mux.HandleFunc("POST /w/{ws}/issue/{id}/move", h.moveIssue)
+	mux.HandleFunc("POST /w/{ws}/issues/bulk", h.bulkIssues)
 	mux.HandleFunc("POST /w/{ws}/issue/{id}/archive", h.archiveIssue)
 	mux.HandleFunc("POST /w/{ws}/issue/{id}/unarchive", h.unarchiveIssue)
 	mux.HandleFunc("POST /w/{ws}/issue/{id}/delete", h.deleteIssue)

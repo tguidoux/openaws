@@ -150,6 +150,38 @@ func (h *handler) deleteBucket(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/", "Bucket deleted", nil)
 }
 
+// bulkBuckets deletes the buckets selected on the index page. Every selected
+// bucket is attempted; a bucket that still holds objects is reported and the
+// others are deleted.
+func (h *handler) bulkBuckets(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	done, failed := 0, []string{}
+	for _, name := range sel.IDs {
+		if err := h.engine.DeleteBucket(r.Context(), name); err != nil {
+			failed = append(failed, name+": "+s3.AsError(err).Message)
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d buckets deleted", done)
+	if done == 1 {
+		msg = "1 bucket deleted"
+	}
+	if len(failed) > 0 {
+		redirect(w, r, "/", "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, "/", msg, nil)
+}
+
 func (h *handler) putVersioning(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
 	err := h.engine.PutBucketVersioning(r.Context(), bucket, r.FormValue("status"))

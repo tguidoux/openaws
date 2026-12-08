@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **all UIs**: row selection with bulk actions on list pages. Select rows (select all, shift-click ranges), then
+  apply one action to all of them; the result says how many were handled and which ones were refused and why.
+  OpenIAM (users, groups, roles, customer managed policies, identity providers: delete), OpenSSM (parameters and
+  documents: delete; instances: deregister; activations: delete; commands: cancel; sessions: terminate), OpenTickets
+  (issues: set status, assign, archive, restore, delete), OpenFlags (applications, deployment strategies, SDK keys:
+  delete), OpenSQS (queues: purge, delete), OpenS3 (buckets: delete), OpenCloudWatch (dashboards: delete), OpenECR
+  (repositories and images: delete) and OpenCodeDeploy (applications: delete). Shared helpers `ui.SelectCell`,
+  `ui.SelectCellForm`, `ui.BulkBar` and `ui.ParseBulk`; see `docs/server-components.md`.
+- **performance**: list pages read one page instead of every record. `kv.Reader.Scan`, `ScanReverse` and
+  `ScanJSON` stream records and stop early; IAM entity listings, CloudWatch dashboards, AppConfig deployments and
+  hosted configuration versions, and OpenTickets webhook deliveries and issue events paginate with a key cursor
+  (tokens issued before stay valid). IAM policy attachment counts come from a maintained index, OpenSSM parameter
+  and command listings no longer re-read each row, `ListIssues` decodes a compact header, and webhook deliveries
+  are found through a due index and claimed with a lease so concurrent workers never deliver one twice.
 - **cloudwatch**: dashboards (#68). `PutDashboard`, `GetDashboard`, `ListDashboards` and `DeleteDashboards` on the
   three wire protocols, in the CloudWatch dashboard body format with AWS validation (`InvalidParameterInput` with
   `DashboardValidationMessages`); bodies are stored byte for byte so the Terraform `aws_cloudwatch_dashboard`

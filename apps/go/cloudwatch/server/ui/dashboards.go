@@ -30,6 +30,7 @@ func (s *server) dashboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dashboards", s.dashboards)
 	mux.HandleFunc("POST /dashboards", s.createDashboard)
 	mux.HandleFunc("GET /dashboards/{name}", s.dashboardPage)
+	mux.HandleFunc("POST /dashboards/bulk", s.bulkDashboards)
 	mux.HandleFunc("POST /dashboards/{name}/delete", s.deleteDashboard)
 	mux.HandleFunc("POST /dashboards/{name}/clone", s.cloneDashboard)
 	mux.HandleFunc("POST /dashboards-add-metric", s.addMetricToDashboard)
@@ -178,6 +179,34 @@ func (s *server) deleteDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.redirectDashboards(w, r, account, "ok", "Dashboard "+name+" deleted.")
+}
+
+// bulkDashboards deletes the dashboards selected on the dashboards page.
+// The selection is authorized as a whole, then deleted in one call.
+func (s *server) bulkDashboards(w http.ResponseWriter, r *http.Request) {
+	account, _ := s.account(r)
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		s.redirectDashboards(w, r, account, "error", err.Error())
+		return
+	}
+	if sel.Action != "delete" {
+		s.redirectDashboards(w, r, account, "error", "Unsupported action "+sel.Action)
+		return
+	}
+	arns := make([]string, len(sel.IDs))
+	for i, name := range sel.IDs {
+		arns[i] = cloudwatch.DashboardARN(account, name)
+	}
+	if err := s.authorize(r, "DeleteDashboards", arns...); err != nil {
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		return
+	}
+	if err := s.opts.Engine.DeleteDashboards(account, sel.IDs); err != nil {
+		s.redirectDashboards(w, r, account, "error", dashboardErrorText(err))
+		return
+	}
+	s.redirectDashboards(w, r, account, "ok", fmt.Sprintf("%d dashboards deleted.", len(sel.IDs)))
 }
 
 func (s *server) cloneDashboard(w http.ResponseWriter, r *http.Request) {

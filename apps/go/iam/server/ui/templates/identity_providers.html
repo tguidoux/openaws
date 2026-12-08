@@ -3,11 +3,14 @@
 <div class="oa-page-head"><h1>Identity providers</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Add provider</a></div>
 <p class="muted">OpenID Connect issuers (Kubernetes ServiceAccount tokens, CI systems, ...) whose tokens can be exchanged for role credentials with <code>sts:AssumeRoleWithWebIdentity</code>.</p>
     {{if .V.Providers}}
+    <form method="POST" action="/identity-providers/bulk" data-bulk data-bulk-name="providers">
+    {{bulkBar "identity providers" (bulkConfirm "delete" "Delete" "Delete the selected identity providers?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr><th>Issuer</th><th>Audiences</th><th>Signing keys</th><th>Created</th></tr></thead>
+        <thead><tr>{{selectCell ""}}<th>Issuer</th><th>Audiences</th><th>Signing keys</th><th>Created</th></tr></thead>
         <tbody>
         {{range .V.Providers}}
         <tr>
+            {{selectCell .Arn (printf "identity provider %s" .Url)}}
             <td data-label="Issuer" class="cell-wrap"><a href="/identity-provider?arn={{urlquery .Arn}}" title="{{.Arn}}">{{.Url}}</a></td>
             <td data-label="Audiences" class="cell-wrap">{{range $i, $a := .ClientIDList}}{{if $i}}, {{end}}{{$a}}{{end}}</td>
             <td data-label="Signing keys">{{if .JWKS}}Uploaded{{else}}Fetched from the issuer{{end}}</td>
@@ -16,6 +19,7 @@
         {{end}}
         </tbody>
     </table></div>
+    </form>
     {{else}}<p class="empty-state">No identity providers yet.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V.Providers}} open{{end}}>
     <summary>Add an OpenID Connect provider</summary>

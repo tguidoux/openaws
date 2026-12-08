@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/iam"
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 )
 
 var all = iam.Page{MaxItems: 1000}
@@ -137,6 +139,137 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/users", "User "+name+" deleted", nil)
+}
+
+// bulkOutcome is the result of a bulk action: how many rows it was applied
+// to and why the others were skipped.
+type bulkOutcome struct {
+	done   int
+	failed []string
+}
+
+// finish redirects to the list with the outcome: success when every selected
+// row was handled, otherwise an error that also says how many rows were
+// handled before naming the ones that were not.
+func (o bulkOutcome) finish(w http.ResponseWriter, r *http.Request, list, success string) {
+	if len(o.failed) == 0 {
+		redirect(w, r, list, success, nil)
+		return
+	}
+	msg := fmt.Sprintf("%d not deleted: %s", len(o.failed), strings.Join(o.failed, "; "))
+	if o.done > 0 {
+		msg = success + ". " + msg
+	}
+	redirect(w, r, list, "", fmt.Errorf("%s", msg))
+}
+
+// bulkEntity deletes the users, groups or roles selected on a list page.
+// Every selected row is attempted; rows that cannot be deleted (a user that
+// still has access keys, a role in an instance profile, ...) are reported
+// and the others are deleted.
+func (h *handler) bulkEntity(w http.ResponseWriter, r *http.Request) {
+	// The route is "POST /{users|groups|roles}/bulk": the kind is the first
+	// path segment.
+	segment, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	kind, ok := kindOf(segment)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	list := "/" + segment
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, list, "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, list, "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	out := bulkOutcome{}
+	for _, name := range sel.IDs {
+		var err error
+		switch kind {
+		case iam.KindUser:
+			err = h.engine.DeleteUser(name)
+		case iam.KindGroup:
+			err = h.engine.DeleteGroup(name)
+		case iam.KindRole:
+			err = h.engine.DeleteRole(name)
+		}
+		if err != nil {
+			out.failed = append(out.failed, name+": "+iam.AsError(err).Message)
+			continue
+		}
+		out.done++
+	}
+	out.finish(w, r, list, fmt.Sprintf("%d %s deleted", out.done, pluralEntity(kind, out.done)))
+}
+
+func pluralEntity(kind string, n int) string {
+	switch kind {
+	case iam.KindUser:
+		if n == 1 {
+			return "user"
+		}
+		return "users"
+	case iam.KindGroup:
+		if n == 1 {
+			return "group"
+		}
+		return "groups"
+	default:
+		if n == 1 {
+			return "role"
+		}
+		return "roles"
+	}
+}
+
+// bulkPolicy deletes the customer managed policies selected on the policies
+// page. AWS managed policies cannot be deleted and are reported.
+func (h *handler) bulkPolicy(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/policies", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/policies", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	out := bulkOutcome{}
+	for _, arn := range sel.IDs {
+		if err := h.engine.DeletePolicy(arn); err != nil {
+			out.failed = append(out.failed, arn+": "+iam.AsError(err).Message)
+			continue
+		}
+		out.done++
+	}
+	out.finish(w, r, "/policies", fmt.Sprintf("%d policies deleted", out.done))
+}
+
+// bulkProvider deletes the identity providers selected on the identity
+// providers page.
+func (h *handler) bulkProvider(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/identity-providers", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/identity-providers", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	out := bulkOutcome{}
+	for _, arn := range sel.IDs {
+		if err := h.engine.DeleteOpenIDConnectProvider(arn); err != nil {
+			out.failed = append(out.failed, arn+": "+iam.AsError(err).Message)
+			continue
+		}
+		out.done++
+	}
+	out.finish(w, r, "/identity-providers", fmt.Sprintf("%d identity providers deleted", out.done))
 }
 
 func (h *handler) createKey(w http.ResponseWriter, r *http.Request) {

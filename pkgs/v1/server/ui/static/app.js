@@ -2,7 +2,8 @@
 // works without it. Service pages may rely on the helpers exposed here:
 // window.copyToClipboard, window.toggleCreateForm, window.toggleFifoHint,
 // window.openawsRefreshPage and the optional window.openawsRefresh hook
-// (see the Refresh control below).
+// (see the Refresh control below). Tables with row selection and bulk
+// actions (form[data-bulk], see Bulk actions below) are handled here too.
 // uiPath prefixes an absolute UI path with the base path the page is served
 // under (set by the openaws console proxy, e.g. /services/sqs), so the same
 // UI works standalone and embedded in the console.
@@ -13,6 +14,10 @@ function uiPath(path) {
 
 (function() {
 'use strict';
+
+// JavaScript is available: styles that must differ without it key off this
+// class (e.g. the bulk action bar is always shown when it is missing).
+document.documentElement.classList.add('oa-js');
 
 // Sidebar collapse (persisted; theme.js applies it before paint).
 const SIDEBAR_KEY = 'openaws-sidebar';
@@ -116,6 +121,153 @@ function copiedFeedback(btn) {
 }
 
 // ---------------------------------------------------------------------------
+// Bulk actions: a <form data-bulk> holds a table whose rows have a checkbox
+// (data-select-row) and an action bar (data-bulk-bar) with one submit button
+// per action. The form works without this script; the script adds select
+// all, shift-click ranges, a live count, actions enabled only while rows are
+// selected, and it keeps the selection when the page refreshes in place.
+// Everything is delegated, so content swapped in by the Refresh control is
+// covered too.
+// ---------------------------------------------------------------------------
+const bulkMemory = new Map(); // data-bulk-name -> Set of selected ids
+
+// bulkForm returns the bulk form a checkbox belongs to: its own form, which
+// is the ancestor form or the one its "form" attribute names (rows that
+// cannot be nested in the form, see ui.SelectCellForm).
+function bulkForm(el) {
+    if (!el) return null;
+    const f = el.form || (el.closest ? el.closest('form[data-bulk]') : null);
+    return f && f.matches('form[data-bulk]') ? f : null;
+}
+
+// bulkRows lists the row checkboxes of a bulk form, nested or associated.
+function bulkRows(form) {
+    const out = [];
+    form.querySelectorAll('[data-select-row]').forEach(function(c) { out.push(c); });
+    document.querySelectorAll('[data-select-row][form]').forEach(function(c) {
+        if (c.form === form && Array.prototype.indexOf.call(out, c) < 0) out.push(c);
+    });
+    return out;
+}
+
+// bulkSelectAll finds the "select all" checkbox of a bulk form: inside it, or
+// associated with it by its form attribute.
+function bulkSelectAll(form) {
+    const inner = form.querySelector('[data-select-all]');
+    if (inner) return inner;
+    let found = null;
+    document.querySelectorAll('[data-select-all][form]').forEach(function(c) { if (c.form === form) found = c; });
+    return found;
+}
+
+function bulkSync(form) {
+    const rows = bulkRows(form);
+    const selected = rows.filter(function(c) { return c.checked; });
+    const all = bulkSelectAll(form);
+    if (all) {
+        all.checked = rows.length > 0 && selected.length === rows.length;
+        all.indeterminate = selected.length > 0 && selected.length < rows.length;
+    }
+    // Highlight the row of every selected checkbox: a table row, or the
+    // element marked as its row (lists that are not tables).
+    rows.forEach(function(c) {
+        const row = c.closest('tr, [data-select-row-wrap]');
+        if (row) row.classList.toggle('is-selected', c.checked);
+    });
+    const bar = form.querySelector('[data-bulk-bar]');
+    if (!bar) return;
+    bar.hidden = selected.length === 0;
+    const count = bar.querySelector('[data-bulk-count]');
+    if (count) count.textContent = selected.length + ' selected';
+    bar.querySelectorAll('button[name="action"]').forEach(function(b) { b.disabled = selected.length === 0; });
+    // An action that needs a value (a status) waits for one; an action that
+    // accepts the empty value (unassign) only lists the fields it requires.
+    bar.querySelectorAll('button[name="action"][data-needs]').forEach(function(btn) {
+        const field = bar.querySelector('select[name="' + btn.getAttribute('data-needs') + '"]');
+        if (field && selected.length) btn.disabled = field.value === '' && btn.getAttribute('data-needs-empty') !== '1';
+    });
+    const name = form.getAttribute('data-bulk-name');
+    if (name) {
+        if (selected.length) bulkMemory.set(name, new Set(selected.map(function(c) { return c.value; })));
+        else bulkMemory.delete(name);
+    }
+}
+
+// bulkRestore re-checks the rows the user had selected before the content
+// was swapped in (ids that are gone from the list are dropped).
+function bulkRestore(root) {
+    root.querySelectorAll('form[data-bulk]').forEach(function(form) {
+        const name = form.getAttribute('data-bulk-name');
+        const saved = name ? bulkMemory.get(name) : null;
+        if (saved) {
+            bulkRows(form).forEach(function(c) { c.checked = saved.has(c.value); });
+        }
+        bulkSync(form);
+    });
+}
+
+let bulkAnchor = null; // last row checkbox clicked, for shift-click ranges
+
+document.addEventListener('change', function(e) {
+    const c = e.target;
+    if (!c.matches) return;
+    // A value field of the action bar re-evaluates the buttons that need it.
+    if (c.matches('select') && c.closest && c.closest('[data-bulk-bar]')) {
+        const form = bulkForm(c);
+        if (form) bulkSync(form);
+        return;
+    }
+    if (c.hasAttribute('data-select-all')) {
+        const form = bulkForm(c);
+        if (!form) return;
+        bulkRows(form).forEach(function(row) { row.checked = c.checked; });
+        bulkAnchor = null;
+        bulkSync(form);
+        return;
+    }
+    if (c.hasAttribute('data-select-row')) {
+        const form = bulkForm(c);
+        if (!form) return;
+        // Shift-click selects the range from the last clicked row.
+        if (e.shiftKey && bulkAnchor && bulkAnchor.form === c.form) {
+            const rows = bulkRows(form);
+            const a = rows.indexOf(bulkAnchor), b = rows.indexOf(c);
+            if (a >= 0 && b >= 0) {
+                for (let i = Math.min(a, b); i <= Math.max(a, b); i++) rows[i].checked = c.checked;
+            }
+        }
+        bulkAnchor = c;
+        bulkSync(form);
+    }
+});
+
+// A click anywhere in a select cell toggles its checkbox (the checkbox itself
+// handles its own clicks).
+document.addEventListener('click', function(e) {
+    const cell = e.target.closest ? e.target.closest('.select-cell') : null;
+    if (!cell || e.target.matches('input[type="checkbox"]')) return;
+    const c = cell.querySelector('input[type="checkbox"]');
+    if (!c) return;
+    e.preventDefault();
+    c.checked = !c.checked;
+    c.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+// A bulk form that is submitted marks the pressed action busy so it cannot
+// be sent twice (the shared submit handler only covers the default button).
+document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (!form.matches || !form.matches('form[data-bulk]')) return;
+    const btn = e.submitter || null;
+    if (btn && btn.name === 'action') {
+        btn.setAttribute('aria-busy', 'true');
+        window.addEventListener('pageshow', function() { btn.removeAttribute('aria-busy'); }, { once: true });
+    }
+});
+
+bulkRestore(document);
+
+// ---------------------------------------------------------------------------
 // Refresh control (the layout's "oa-refresh" in the panel header): a Refresh
 // button, an auto-refresh interval (Off/5s/10s/30s/1m, remembered per service)
 // and a "Last updated" status. A refresh fetches the current URL with the
@@ -161,6 +313,7 @@ function isEditing() {
     const a = document.activeElement;
     if (a && root.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return 'typing';
     if (root.querySelector('form[data-oa-dirty], details.oa-create[open][data-oa-opened], dialog[open], [aria-busy="true"]')) return 'editing';
+    if (root.querySelector('form[data-bulk] [data-select-row]:checked')) return 'selecting rows';
     const sel = window.getSelection ? window.getSelection() : null;
     if (sel && !sel.isCollapsed && sel.anchorNode && root.contains(sel.anchorNode)) return 'selecting';
     return '';
@@ -499,6 +652,7 @@ syncKmsGroup();
 // Content swapped in by the Refresh control: re-run the per-page setup.
 document.addEventListener('openaws:refresh', function(e) {
     openInvalidCreateForms(e.detail.root);
+    bulkRestore(e.detail.root);
     syncKmsGroup();
 });
 
