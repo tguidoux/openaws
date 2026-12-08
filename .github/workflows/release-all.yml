@@ -124,6 +124,22 @@ jobs:
         # --test_env forwards the PostgreSQL DSN to the tests that use it.
         run: bazel test //... --test_output=errors --test_env=TEST_POSTGRES_DSN
 
+      # A skipped test also passes, and without verbose output a run and a
+      # skip look the same. Re-run the two PostgreSQL tests verbosely and
+      # fail the release if the backend was not exercised (#81).
+      - name: PostgreSQL backend coverage
+        run: |
+          set -euo pipefail
+          for target in //pkgs/v1/common/kv/tests:go_default_test //pkgs/v1/s3/tests:go_default_test; do
+            out="$(bazel test "$target" --test_arg=-test.v --test_output=all --test_env=TEST_POSTGRES_DSN 2>&1)"
+            if grep -q -- '--- PASS: Test.*Postgres' <<<"$out"; then
+              echo "✅ ${target}: PostgreSQL backend exercised"
+            else
+              echo "::error::The PostgreSQL backend was not exercised by ${target} (the test was skipped or failed)"
+              exit 1
+            fi
+          done
+
       - name: Helm charts
         run: deploy/helm/test.sh
 
