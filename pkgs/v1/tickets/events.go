@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -98,6 +99,13 @@ func (w *txn) emitTo(targets []*Webhook, wsID, resourceType, action, arn, actorI
 type deliveryRecord struct {
 	WebhookDelivery
 	Payload string `json:"Payload"`
+	// DueKey is the delivery's entry in the due index ("" when none). It is
+	// stored rather than recomputed because timestamps lose precision when
+	// the record is encoded.
+	DueKey string `json:"DueKey,omitempty"`
+	// LeaseUntil is when an in-flight attempt may be taken over by another
+	// worker (nil when no attempt is in flight).
+	LeaseUntil *types.Timestamp `json:"LeaseUntil,omitempty"`
 }
 
 func deliveryKey(webhookID string, created time.Time, deliveryID string) string {
@@ -120,8 +128,26 @@ func (w *txn) queueDelivery(webhookID, eventID, detailType, payload string, now 
 	if err := w.Put(bOutbox, d.DeliveryId, []byte(key)); err != nil {
 		return err
 	}
+	d.DueKey = dueKey(now, d.DeliveryId)
+	if err := w.Put(bDue, d.DueKey, []byte(key)); err != nil {
+		return err
+	}
+	if err := kv.PutJSON(w, bDeliveries, key, d); err != nil {
+		return err
+	}
 	w.queued = true
 	return nil
+}
+
+// dueKey orders pending deliveries by next attempt then delivery ID.
+func dueKey(at time.Time, deliveryID string) string {
+	return at.UTC().Format("20060102T150405.000000000") + "\x00" + deliveryID
+}
+
+// dueKeyTime is the due time encoded in a due index key.
+func dueKeyTime(key string) time.Time {
+	t, _ := time.Parse("20060102T150405.000000000", key[:26])
+	return t
 }
 
 // PendingDelivery is a delivery due for an attempt, returned to the
@@ -140,32 +166,92 @@ type PendingDelivery struct {
 func (e *Engine) DueDeliveries(now time.Time, limit int) ([]PendingDelivery, error) {
 	var out []PendingDelivery
 	err := e.view(func(r kv.Reader) error {
-		entries, err := r.List(bOutbox, "")
-		if err != nil {
-			return err
-		}
-		for _, en := range entries {
+		// The due index is ordered by next attempt, so the scan stops at the
+		// first delivery that is not due yet.
+		return r.Scan(bDue, "", func(en kv.Entry) error {
 			if len(out) >= limit {
-				break
+				return kv.ErrStopScan
+			}
+			if dueKeyTime(en.Key).After(now) {
+				return kv.ErrStopScan
 			}
 			var d deliveryRecord
 			if err := kv.GetJSON(r, bDeliveries, string(en.Value), &d); err != nil {
-				continue
-			}
-			if d.NextAttemptAt != nil && d.NextAttemptAt.After(now) {
-				continue
+				return nil
 			}
 			h, err := getWebhook(r, d.WebhookId)
 			if err != nil {
-				continue
+				return nil
 			}
 			out = append(out, PendingDelivery{
 				Key: string(en.Value), DeliveryID: d.DeliveryId, WebhookID: d.WebhookId,
 				URL: h.Url, Secret: h.Secret, Payload: d.Payload, Attempts: d.Attempts,
 			})
+			return nil
+		})
+	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
+	return out, err
+}
+
+// ClaimDeliveries returns up to limit deliveries due at or before now and
+// leases them until now+lease: a concurrent caller (or a worker that died
+// mid-flight) does not take them again before the lease ends.
+// RecordDeliveryAttempt ends the lease.
+func (e *Engine) ClaimDeliveries(now time.Time, limit int, lease time.Duration) ([]PendingDelivery, error) {
+	var out []PendingDelivery
+	err := e.store.Update(func(tx kv.Tx) error {
+		// The scan only collects; the writes happen once it has closed,
+		// because deleting rows while a store cursor iterates them can make
+		// the cursor visit a row twice.
+		type candidate struct {
+			key string
+			d   deliveryRecord
+		}
+		var found []candidate
+		err := tx.Scan(bDue, "", func(en kv.Entry) error {
+			if len(found) >= limit {
+				return kv.ErrStopScan
+			}
+			// The index is ordered by due time, so the first entry in the
+			// future ends the scan.
+			if dueKeyTime(en.Key).After(now) {
+				return kv.ErrStopScan
+			}
+			var d deliveryRecord
+			if err := kv.GetJSON(tx, bDeliveries, string(en.Value), &d); err != nil {
+				return nil
+			}
+			if d.LeaseUntil != nil && d.LeaseUntil.After(now) {
+				return nil
+			}
+			found = append(found, candidate{key: string(en.Value), d: d})
+			return nil
+		})
+		if err != nil && !errors.Is(err, kv.ErrStopScan) {
+			return err
+		}
+		for _, c := range found {
+			h, err := getWebhook(tx, c.d.WebhookId)
+			if err != nil {
+				continue
+			}
+			c.d.LeaseUntil = types.NewTimestamp(now.Add(lease))
+			if err := kv.PutJSON(tx, bDeliveries, c.key, c.d); err != nil {
+				return err
+			}
+			out = append(out, PendingDelivery{
+				Key: c.key, DeliveryID: c.d.DeliveryId, WebhookID: c.d.WebhookId,
+				URL: h.Url, Secret: h.Secret, Payload: c.d.Payload, Attempts: c.d.Attempts,
+			})
 		}
 		return nil
 	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
 	return out, err
 }
 
@@ -174,22 +260,20 @@ func (e *Engine) DueDeliveries(now time.Time, limit int) ([]PendingDelivery, err
 func (e *Engine) NextDeliveryAt() (time.Time, error) {
 	var next time.Time
 	err := e.view(func(r kv.Reader) error {
-		entries, err := r.List(bOutbox, "")
-		if err != nil {
-			return err
-		}
-		for _, en := range entries {
+		// The due index is ordered by next attempt: its first entry is the
+		// earliest pending delivery.
+		return r.Scan(bDue, "", func(en kv.Entry) error {
 			var d deliveryRecord
 			if err := kv.GetJSON(r, bDeliveries, string(en.Value), &d); err != nil {
-				continue
+				return nil
 			}
-			at := types.TimeOf(d.NextAttemptAt)
-			if next.IsZero() || at.Before(next) {
-				next = at
-			}
-		}
-		return nil
+			next = types.TimeOf(d.NextAttemptAt)
+			return kv.ErrStopScan
+		})
 	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
 	return next, err
 }
 
@@ -206,6 +290,15 @@ func (e *Engine) RecordDeliveryAttempt(key string, statusCode int, attemptErr st
 		d.LastStatusCode = statusCode
 		d.LastError = attemptErr
 		d.UpdatedAt = types.NewTimestamp(now)
+		// The due index entry of the attempt just made goes away; a retry
+		// gets a new one at its new time.
+		if d.DueKey != "" {
+			if err := tx.Delete(bDue, d.DueKey); err != nil {
+				return err
+			}
+			d.DueKey = ""
+		}
+		d.LeaseUntil = nil
 		switch {
 		case success:
 			d.Status = DeliverySucceeded
@@ -218,6 +311,11 @@ func (e *Engine) RecordDeliveryAttempt(key string, statusCode int, attemptErr st
 		}
 		if d.Status != DeliveryPending {
 			if err := tx.Delete(bOutbox, d.DeliveryId); err != nil {
+				return err
+			}
+		} else {
+			d.DueKey = dueKey(retryAt, d.DeliveryId)
+			if err := tx.Put(bDue, d.DueKey, []byte(key)); err != nil {
 				return err
 			}
 		}

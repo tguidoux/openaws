@@ -143,13 +143,13 @@ func (s *Service) ListKeys() ([]*KeyInfo, error) {
 		if err != nil {
 			return err
 		}
-		aliases, err := r.List(bucketAliases, "")
+		byKey := make(map[string][]string)
+		err = r.Scan(bucketAliases, "", func(a kv.Entry) error {
+			byKey[string(a.Value)] = append(byKey[string(a.Value)], a.Key)
+			return nil
+		})
 		if err != nil {
 			return err
-		}
-		byKey := make(map[string][]string)
-		for _, a := range aliases {
-			byKey[string(a.Value)] = append(byKey[string(a.Value)], a.Key)
 		}
 		for i := range keys {
 			out = append(out, s.info(&keys[i], byKey[keys[i].KeyID]))

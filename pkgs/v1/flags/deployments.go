@@ -525,25 +525,25 @@ func (e *Engine) GetDeployment(appID, envID string, n int) (*Deployment, error) 
 
 // ListDeployments lists an environment's deployments, newest first.
 func (e *Engine) ListDeployments(appID, envID string, maxResults int, nextToken string) (Page[Deployment], error) {
-	var out []Deployment
+	var out Page[Deployment]
 	err := e.store.View(func(r kv.Reader) error {
 		var env Environment
 		if err := getEnv(r, appID, envID, &env); err != nil {
 			return err
 		}
-		all, err := kv.ListJSON[deploymentRecord](r, bucketDeployments, key(appID, envID)+"/")
+		// Deployments are numbered in creation order and listed newest first.
+		page, err := pageNewestFirst[deploymentRecord](r, bucketDeployments, key(appID, envID)+"/", nextToken, maxResults, nil)
 		if err != nil {
 			return err
 		}
-		for i := len(all) - 1; i >= 0; i-- {
-			out = append(out, all[i].Deployment)
+		out.Items = make([]Deployment, len(page.Items))
+		for i := range page.Items {
+			out.Items[i] = page.Items[i].Deployment
 		}
+		out.NextToken = page.NextToken
 		return nil
 	})
-	if err != nil {
-		return Page[Deployment]{}, err
-	}
-	return paginate(out, maxResults, nextToken)
+	return out, err
 }
 
 // StopDeployment stops an in-progress deployment (rolling back to the

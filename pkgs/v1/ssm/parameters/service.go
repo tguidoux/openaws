@@ -264,18 +264,32 @@ func (s *Service) GetByPath(ctx context.Context, in *GetParametersByPathInput) (
 		prefix += "/"
 	}
 
+	offset, err := types.DecodeNextToken(in.NextToken)
+	if err != nil {
+		return nil, err
+	}
+	limit := in.MaxResults
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 10 {
+		return nil, types.NewValidationError("1 validation error detected: Value '%d' at 'maxResults' failed to satisfy constraint: Member must have value less than or equal to 10", limit)
+	}
+	label := filterLabel(in.ParameterFilters)
+	// Only the requested window is kept: matches before it are counted and
+	// matches after it only decide whether there is a next page.
 	var all []*Parameter
-	err := s.store.View(func(r kv.Reader) error {
-		recs, err := s.list(r, prefix)
-		if err != nil {
-			return err
-		}
-		for _, rec := range recs {
-			if !in.Recursive && strings.Contains(rec.Name[len(prefix):], "/") {
-				continue
+	matched := 0
+	err = s.store.View(func(r kv.Reader) error {
+		return kv.ScanJSON[record](r, bucket, prefix, func(key string, rec *record) error {
+			if s.live(rec) == nil {
+				return nil
+			}
+			if !in.Recursive && strings.Contains(key[len(prefix):], "/") {
+				return nil
 			}
 			v := rec.latest()
-			if label := filterLabel(in.ParameterFilters); label != nil {
+			if label != nil {
 				v = nil
 				for _, l := range label {
 					if lv := rec.findLabel(l); lv != nil {
@@ -284,7 +298,7 @@ func (s *Service) GetByPath(ctx context.Context, in *GetParametersByPathInput) (
 					}
 				}
 				if v == nil {
-					continue
+					return nil
 				}
 			}
 			ok, err := s.matches(r, rec, v, in.ParameterFilters)
@@ -292,27 +306,36 @@ func (s *Service) GetByPath(ctx context.Context, in *GetParametersByPathInput) (
 				return err
 			}
 			if !ok {
-				continue
+				return nil
 			}
-			p, err := s.toParameter(r, rec.Name, v, "", in.WithDecryption)
-			if err != nil {
-				return err
+			if matched >= offset && len(all) < limit {
+				p, err := s.toParameter(r, rec.Name, v, "", in.WithDecryption)
+				if err != nil {
+					return err
+				}
+				all = append(all, p)
 			}
-			all = append(all, p)
-		}
-		return nil
+			matched++
+			if matched > offset+limit {
+				return kv.ErrStopScan
+			}
+			return nil
+		})
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, kv.ErrStopScan) {
 		return nil, err
 	}
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults, 10, 10)
-	if err != nil {
-		return nil, err
+	if offset > matched {
+		return nil, types.NewInvalidNextToken()
 	}
-	if page == nil {
-		page = []*Parameter{}
+	next := ""
+	if matched > offset+limit {
+		next = types.EncodeNextToken(offset + limit)
 	}
-	return &GetParametersByPathOutput{Parameters: page, NextToken: next}, nil
+	if all == nil {
+		all = []*Parameter{}
+	}
+	return &GetParametersByPathOutput{Parameters: all, NextToken: next}, nil
 }
 
 // Describe lists parameter metadata (DescribeParameters).
@@ -337,36 +360,60 @@ func (s *Service) Describe(ctx context.Context, in *DescribeParametersInput) (*D
 		return nil, err
 	}
 
-	all := []*ParameterMetadata{}
-	if !in.Shared {
-		err := s.store.View(func(r kv.Reader) error {
-			recs, err := s.list(r, "")
-			if err != nil {
-				return err
-			}
-			for _, rec := range recs {
-				ok, err := s.matches(r, rec, rec.latest(), filters)
-				if err != nil {
-					return err
-				}
-				if ok {
-					all = append(all, s.toMetadata(rec.Name, rec.latest()))
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
+	if in.Shared {
+		return &DescribeParametersOutput{Parameters: []*ParameterMetadata{}}, nil
 	}
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults, 10, 50)
+	offset, err := types.DecodeNextToken(in.NextToken)
 	if err != nil {
 		return nil, err
 	}
-	if page == nil {
-		page = []*ParameterMetadata{}
+	limit := in.MaxResults
+	if limit <= 0 {
+		limit = 10
 	}
-	return &DescribeParametersOutput{Parameters: page, NextToken: next}, nil
+	if limit > 50 {
+		return nil, types.NewValidationError("1 validation error detected: Value '%d' at 'maxResults' failed to satisfy constraint: Member must have value less than or equal to 50", limit)
+	}
+	// Only the requested window is kept: matches before it are counted and
+	// matches after it only decide whether there is a next page.
+	var all []*ParameterMetadata
+	matched := 0
+	err = s.store.View(func(r kv.Reader) error {
+		return kv.ScanJSON[record](r, bucket, "", func(_ string, rec *record) error {
+			if s.live(rec) == nil {
+				return nil
+			}
+			ok, err := s.matches(r, rec, rec.latest(), filters)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return nil
+			}
+			if matched >= offset && len(all) < limit {
+				all = append(all, s.toMetadata(rec.Name, rec.latest()))
+			}
+			matched++
+			if matched > offset+limit {
+				return kv.ErrStopScan
+			}
+			return nil
+		})
+	})
+	if err != nil && !errors.Is(err, kv.ErrStopScan) {
+		return nil, err
+	}
+	if offset > matched {
+		return nil, types.NewInvalidNextToken()
+	}
+	next := ""
+	if matched > offset+limit {
+		next = types.EncodeNextToken(offset + limit)
+	}
+	if all == nil {
+		all = []*ParameterMetadata{}
+	}
+	return &DescribeParametersOutput{Parameters: all, NextToken: next}, nil
 }
 
 // History returns every retained version (GetParameterHistory).
@@ -562,24 +609,16 @@ func (s *Service) Unlabel(ctx context.Context, in *UnlabelParameterVersionInput)
 func (s *Service) Sweep(ctx context.Context) ([]string, error) {
 	var deleted []string
 	err := s.store.Update(func(tx kv.Tx) error {
-		entries, err := tx.List(bucket, "")
-		if err != nil {
-			return err
-		}
 		now := types.Now()
-		for _, e := range entries {
-			var rec record
-			if err := kv.GetJSON(tx, bucket, e.Key, &rec); err != nil {
-				return err
-			}
+		return kv.ScanJSON[record](tx, bucket, "", func(key string, rec *record) error {
 			if t, ok := expiresAt(rec.latest().Policies); ok && !now.Before(t) {
 				if err := s.deleteTx(tx, rec.Name); err != nil {
 					return err
 				}
 				deleted = append(deleted, rec.Name)
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	return deleted, err
 }
@@ -588,12 +627,14 @@ func (s *Service) Sweep(ctx context.Context) ([]string, error) {
 func (s *Service) Counts() (map[[2]string]int, error) {
 	counts := make(map[[2]string]int)
 	err := s.store.View(func(r kv.Reader) error {
-		recs, err := s.list(r, "")
-		for _, rec := range recs {
+		return kv.ScanJSON[record](r, bucket, "", func(_ string, rec *record) error {
+			if s.live(rec) == nil {
+				return nil
+			}
 			v := rec.latest()
 			counts[[2]string{v.Type, v.Tier}]++
-		}
-		return err
+			return nil
+		})
 	})
 	return counts, err
 }
@@ -617,31 +658,29 @@ func (s *Service) load(r kv.Reader, name string) (*record, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(rec.Versions) == 0 {
-		return nil, nil
-	}
-	if t, ok := expiresAt(rec.latest().Policies); ok && !types.Now().Before(t) {
-		return nil, nil
-	}
-	return &rec, nil
+	return s.live(&rec), nil
 }
 
 func (s *Service) list(r kv.Reader, prefix string) ([]*record, error) {
-	entries, err := r.List(bucket, prefix)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*record, 0, len(entries))
-	for _, e := range entries {
-		rec, err := s.load(r, e.Key)
-		if err != nil {
-			return nil, err
+	var out []*record
+	err := kv.ScanJSON[record](r, bucket, prefix, func(_ string, rec *record) error {
+		if live := s.live(rec); live != nil {
+			out = append(out, live)
 		}
-		if rec != nil {
-			out = append(out, rec)
-		}
+		return nil
+	})
+	return out, err
+}
+
+// live returns rec when it has versions and has not expired, else nil.
+func (s *Service) live(rec *record) *record {
+	if len(rec.Versions) == 0 {
+		return nil
 	}
-	return out, nil
+	if t, ok := expiresAt(rec.latest().Policies); ok && !types.Now().Before(t) {
+		return nil
+	}
+	return rec
 }
 
 func (s *Service) getOne(r kv.Reader, ref string, decrypt bool) (*Parameter, error) {
@@ -726,15 +765,15 @@ func (s *Service) checkCountLimit(r kv.Reader, tier string) error {
 	if limit <= 0 {
 		return nil
 	}
-	recs, err := s.list(r, "")
-	if err != nil {
-		return err
-	}
 	count := 0
-	for _, rec := range recs {
-		if rec.latest().Tier == tier {
+	err := kv.ScanJSON[record](r, bucket, "", func(_ string, rec *record) error {
+		if s.live(rec) != nil && rec.latest().Tier == tier {
 			count++
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if count >= limit {
 		return types.NewError(types.ErrParameterLimitExceeded, "You have exceeded the number of %s parameters allowed (%d).", strings.ToLower(tier), limit)

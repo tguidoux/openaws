@@ -6,6 +6,7 @@ openaws_go_test(
         "deployments_test.go",
         "flagops_test.go",
         "helpers_test.go",
+        "pagination_test.go",
         "resources_test.go",
         "versions_test.go",
     ],

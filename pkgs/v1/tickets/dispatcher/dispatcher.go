@@ -207,9 +207,11 @@ func (d *Dispatcher) loop() {
 
 // RunOnce attempts every due delivery once and returns how many it attempted.
 func (d *Dispatcher) RunOnce(ctx context.Context) int {
-	due, err := d.engine.DueDeliveries(time.Now(), 100)
+	// Deliveries are claimed with a lease so that concurrent runs (or a
+	// worker that died mid-flight) never deliver the same event twice.
+	due, err := d.engine.ClaimDeliveries(time.Now(), 100, d.opts.Timeout+time.Minute)
 	if err != nil {
-		d.log.Errorf("listing due webhook deliveries: %v", err)
+		d.log.Errorf("claiming due webhook deliveries: %v", err)
 		return 0
 	}
 	sem := make(chan struct{}, d.opts.Concurrency)

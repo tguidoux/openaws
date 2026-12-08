@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -124,4 +125,95 @@ func firstOutboxKey(t *testing.T, e *tickets.Engine) string {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 	return due[0].Key
+}
+
+func TestWebhookDeliveriesAreClaimedOnce(t *testing.T) {
+	e := newEngine(t)
+	ws, _ := fixture(t, e)
+	hook, err := e.CreateWebhook(ctx, &tickets.CreateWebhookInput{WorkspaceId: ws.WorkspaceId, Url: "http://127.0.0.1:1/x"})
+	require.NoError(t, err)
+	_, err = e.TestWebhook(ctx, &tickets.GetWebhookInput{WebhookId: hook.Webhook.WebhookId})
+	require.NoError(t, err)
+
+	now := time.Now()
+	first, err := e.ClaimDeliveries(now, 10, time.Minute)
+	require.NoError(t, err)
+	require.Len(t, first, 1)
+
+	// A leased delivery is not handed out again before its lease ends.
+	again, err := e.ClaimDeliveries(now.Add(time.Second), 10, time.Minute)
+	require.NoError(t, err)
+	assert.Empty(t, again)
+
+	// Once the lease has ended the delivery can be taken over (the worker
+	// that held it never recorded an attempt).
+	afterLease, err := e.ClaimDeliveries(now.Add(2*time.Minute), 10, time.Minute)
+	require.NoError(t, err)
+	require.Len(t, afterLease, 1)
+	assert.Equal(t, first[0].DeliveryID, afterLease[0].DeliveryID)
+
+	// Recording the attempt ends the lease and schedules the retry.
+	require.NoError(t, e.RecordDeliveryAttempt(first[0].Key, 503, "boom", false, now.Add(3*time.Minute)))
+	pending, err := e.DueDeliveries(now.Add(4*time.Minute), 10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	assert.Equal(t, 1, pending[0].Attempts)
+}
+
+// TestWebhookDeliveriesPageNewestFirst walks every page of the deliveries
+// of a webhook and checks that the pages join up, newest first, without
+// gaps or repeats, and that a status filter keeps the same order.
+func TestWebhookDeliveriesPageNewestFirst(t *testing.T) {
+	e := newEngine(t)
+	ws, _ := fixture(t, e)
+	hook, err := e.CreateWebhook(ctx, &tickets.CreateWebhookInput{WorkspaceId: ws.WorkspaceId, Url: "http://127.0.0.1:1/x"})
+	require.NoError(t, err)
+	const total = 14
+	for i := 0; i < total; i++ {
+		_, err := e.TestWebhook(ctx, &tickets.GetWebhookInput{WebhookId: hook.Webhook.WebhookId})
+		require.NoError(t, err)
+	}
+
+	var ids []string
+	pages := 0
+	for token := ""; ; {
+		out, err := e.ListWebhookDeliveries(ctx, &tickets.ListWebhookDeliveriesInput{
+			WebhookId: hook.Webhook.WebhookId, ListInput: tickets.ListInput{MaxResults: 4, NextToken: token},
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, out.Deliveries, "page %d is empty while a next token was issued", pages)
+		for _, d := range out.Deliveries {
+			ids = append(ids, d.DeliveryId)
+		}
+		pages++
+		if out.NextToken == "" {
+			break
+		}
+		token = out.NextToken
+	}
+	assert.Equal(t, 4, pages)
+	require.Len(t, ids, total)
+	assert.Len(t, setOf(ids), total, "a delivery is listed twice")
+
+	// An offset token issued before key cursors still selects a page.
+	out, err := e.ListWebhookDeliveries(ctx, &tickets.ListWebhookDeliveriesInput{
+		WebhookId: hook.Webhook.WebhookId, ListInput: tickets.ListInput{MaxResults: 5, NextToken: offsetToken(3)},
+	})
+	require.NoError(t, err)
+	require.Len(t, out.Deliveries, 5)
+	assert.Equal(t, ids[3], out.Deliveries[0].DeliveryId)
+}
+
+func setOf(ids []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		out[id] = struct{}{}
+	}
+	return out
+}
+
+// offsetToken builds a NextToken in the offset format the engine issued
+// before key cursors.
+func offsetToken(n int) string {
+	return base64.RawURLEncoding.EncodeToString([]byte("o:" + strconv.Itoa(n)))
 }

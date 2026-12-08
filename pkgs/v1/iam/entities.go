@@ -1,6 +1,8 @@
 package iam
 
 import (
+	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -150,16 +152,32 @@ func loadUser(r kv.Reader, name string) (*User, error) {
 
 // ListUsers lists users, optionally filtered by path prefix.
 func (e *Engine) ListUsers(pathPrefix string, p Page) ([]*User, string, error) {
-	var users []*User
-	if err := e.store.View(func(r kv.Reader) error {
-		var err error
-		users, err = kv.ListJSON[*User](r, bucketUsers, "")
-		return err
-	}); err != nil {
+	limit, err := pageLimit(p)
+	if err != nil {
 		return nil, "", err
 	}
-	users = filterPath(users, pathPrefix, func(u *User) string { return u.Path })
-	return paginate(users, p)
+	prefix := normalizedPathPrefix(pathPrefix)
+	var out []*User
+	var next string
+	err = e.store.View(func(r kv.Reader) error {
+		var err error
+		page, marker, err := listPage[User](r, bucketUsers, p.Marker, limit, func(v *User) bool {
+			return prefix == "" || strings.HasPrefix(v.Path, prefix)
+		})
+		if err != nil {
+			return err
+		}
+		out = make([]*User, len(page))
+		for i := range page {
+			out[i] = &page[i]
+		}
+		next = marker
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, next, nil
 }
 
 // UpdateUser renames a user and/or changes its path.
@@ -295,16 +313,32 @@ func groupMembers(r kv.Reader, group string) ([]*User, error) {
 
 // ListGroups lists groups.
 func (e *Engine) ListGroups(pathPrefix string, p Page) ([]*Group, string, error) {
-	var groups []*Group
-	if err := e.store.View(func(r kv.Reader) error {
-		var err error
-		groups, err = kv.ListJSON[*Group](r, bucketGroups, "")
-		return err
-	}); err != nil {
+	limit, err := pageLimit(p)
+	if err != nil {
 		return nil, "", err
 	}
-	groups = filterPath(groups, pathPrefix, func(g *Group) string { return g.Path })
-	return paginate(groups, p)
+	prefix := normalizedPathPrefix(pathPrefix)
+	var out []*Group
+	var next string
+	err = e.store.View(func(r kv.Reader) error {
+		var err error
+		page, marker, err := listPage[Group](r, bucketGroups, p.Marker, limit, func(v *Group) bool {
+			return prefix == "" || strings.HasPrefix(v.Path, prefix)
+		})
+		if err != nil {
+			return err
+		}
+		out = make([]*Group, len(page))
+		for i := range page {
+			out[i] = &page[i]
+		}
+		next = marker
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, next, nil
 }
 
 // UpdateGroup renames a group and/or changes its path.
@@ -544,16 +578,32 @@ func (e *Engine) GetRole(name string) (*Role, error) {
 
 // ListRoles lists roles.
 func (e *Engine) ListRoles(pathPrefix string, p Page) ([]*Role, string, error) {
-	var roles []*Role
-	if err := e.store.View(func(r kv.Reader) error {
-		var err error
-		roles, err = kv.ListJSON[*Role](r, bucketRoles, "")
-		return err
-	}); err != nil {
+	limit, err := pageLimit(p)
+	if err != nil {
 		return nil, "", err
 	}
-	roles = filterPath(roles, pathPrefix, func(r *Role) string { return r.Path })
-	return paginate(roles, p)
+	prefix := normalizedPathPrefix(pathPrefix)
+	var out []*Role
+	var next string
+	err = e.store.View(func(r kv.Reader) error {
+		var err error
+		page, marker, err := listPage[Role](r, bucketRoles, p.Marker, limit, func(v *Role) bool {
+			return prefix == "" || strings.HasPrefix(v.Path, prefix)
+		})
+		if err != nil {
+			return err
+		}
+		out = make([]*Role, len(page))
+		for i := range page {
+			out[i] = &page[i]
+		}
+		next = marker
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, next, nil
 }
 
 // UpdateRole updates the description and/or maximum session duration.
@@ -669,11 +719,17 @@ func (e *Engine) PutPermissionsBoundary(kind, name, arn string) error {
 			if err != nil {
 				return err
 			}
+			if err := trackBoundaryUse(tx, u.PermissionsBoundary, arn); err != nil {
+				return err
+			}
 			u.PermissionsBoundary = arn
 			return kv.PutJSON(tx, bucketUsers, key(u.UserName), u)
 		case KindRole:
 			r, err := loadRole(tx, name)
 			if err != nil {
+				return err
+			}
+			if err := trackBoundaryUse(tx, r.PermissionsBoundary, arn); err != nil {
 				return err
 			}
 			r.PermissionsBoundary = arn
@@ -710,7 +766,8 @@ func (e *Engine) updateRole(name string, fn func(*Role) error) error {
 }
 
 // mutateHolder loads the user, group or role name, applies fn to its policies
-// and saves it.
+// and saves it, keeping the policy usage index in step with the attached
+// policies.
 func (e *Engine) mutateHolder(tx kv.Tx, kind, name string, fn func(h *PolicyHolder) error) error {
 	switch kind {
 	case KindUser:
@@ -718,7 +775,11 @@ func (e *Engine) mutateHolder(tx kv.Tx, kind, name string, fn func(h *PolicyHold
 		if err != nil {
 			return err
 		}
+		before := slices.Clone(u.AttachedPolicies)
 		if err := fn(&u.PolicyHolder); err != nil {
+			return err
+		}
+		if err := trackPolicyUse(tx, before, u.AttachedPolicies); err != nil {
 			return err
 		}
 		return kv.PutJSON(tx, bucketUsers, key(u.UserName), u)
@@ -727,7 +788,11 @@ func (e *Engine) mutateHolder(tx kv.Tx, kind, name string, fn func(h *PolicyHold
 		if err != nil {
 			return err
 		}
+		before := slices.Clone(g.AttachedPolicies)
 		if err := fn(&g.PolicyHolder); err != nil {
+			return err
+		}
+		if err := trackPolicyUse(tx, before, g.AttachedPolicies); err != nil {
 			return err
 		}
 		return kv.PutJSON(tx, bucketGroups, key(g.GroupName), g)
@@ -736,12 +801,76 @@ func (e *Engine) mutateHolder(tx kv.Tx, kind, name string, fn func(h *PolicyHold
 		if err != nil {
 			return err
 		}
+		before := slices.Clone(r.AttachedPolicies)
 		if err := fn(&r.PolicyHolder); err != nil {
+			return err
+		}
+		if err := trackPolicyUse(tx, before, r.AttachedPolicies); err != nil {
 			return err
 		}
 		return kv.PutJSON(tx, bucketRoles, key(r.RoleName), r)
 	}
 	return errInvalidInput("unknown entity kind %q", kind)
+}
+
+// trackBoundaryUse applies the change of permissions boundary of one entity
+// to the policy usage index.
+func trackBoundaryUse(tx kv.Tx, before, after string) error {
+	if before == after {
+		return nil
+	}
+	for arn, d := range map[string]int{before: -1, after: 1} {
+		if arn == "" {
+			continue
+		}
+		var use policyUse
+		if err := kv.GetJSON(tx, bucketPolicyUse, arn, &use); err != nil && !errors.Is(err, kv.ErrNotFound) {
+			return err
+		}
+		use.Boundaries += d
+		if use.Attached <= 0 && use.Boundaries <= 0 {
+			if err := tx.Delete(bucketPolicyUse, arn); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := kv.PutJSON(tx, bucketPolicyUse, arn, &use); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// trackPolicyUse applies the change of attached policies of one entity to
+// the policy usage index.
+func trackPolicyUse(tx kv.Tx, before, after []string) error {
+	delta := map[string]int{}
+	for _, arn := range before {
+		delta[arn]--
+	}
+	for _, arn := range after {
+		delta[arn]++
+	}
+	for arn, d := range delta {
+		if d == 0 {
+			continue
+		}
+		var use policyUse
+		if err := kv.GetJSON(tx, bucketPolicyUse, arn, &use); err != nil && !errors.Is(err, kv.ErrNotFound) {
+			return err
+		}
+		use.Attached += d
+		if use.Attached <= 0 && use.Boundaries <= 0 {
+			if err := tx.Delete(bucketPolicyUse, arn); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := kv.PutJSON(tx, bucketPolicyUse, arn, &use); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func loadHolder(r kv.Reader, kind, name string) (*PolicyHolder, error) {

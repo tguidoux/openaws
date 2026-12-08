@@ -229,25 +229,32 @@ func (s *Service) List(ctx context.Context, in *ListDocumentsInput) (*ListDocume
 		}
 		filters = append(filters, DocumentKeyValuesFilter{Key: key, Values: []string{f.Value}})
 	}
+	// Tags are only read when a filter needs them or the caller asked for
+	// them: one tag read per document instead of two on the common path.
+	needTags := false
+	for _, f := range filters {
+		if strings.HasPrefix(f.Key, "tag:") {
+			needTags = true
+		}
+	}
 	var all []*DocumentIdentifier
 	err := s.store.View(func(r kv.Reader) error {
-		recs, err := kv.ListJSON[record](r, bucket, "")
-		if err != nil {
-			return err
-		}
-		for i := range recs {
-			rec := &recs[i]
+		return kv.ScanJSON[record](r, bucket, "", func(_ string, rec *record) error {
 			v := rec.defaultVersion()
-			tagMap, err := tags.GetMapTx(r, tags.ResourceDocument, rec.Name)
-			if err != nil {
-				return err
+			var tagMap map[string]string
+			if needTags {
+				var err error
+				tagMap, err = tags.GetMapTx(r, tags.ResourceDocument, rec.Name)
+				if err != nil {
+					return err
+				}
 			}
 			ok, err := matchDocument(rec, v, tagMap, filters)
 			if err != nil {
 				return err
 			}
 			if !ok {
-				continue
+				return nil
 			}
 			tagList, err := tags.GetTx(r, tags.ResourceDocument, rec.Name)
 			if err != nil {
@@ -259,8 +266,8 @@ func (s *Service) List(ctx context.Context, in *ListDocumentsInput) (*ListDocume
 				DocumentVersion: v.Version, DocumentType: rec.DocumentType, SchemaVersion: v.SchemaVersion,
 				DocumentFormat: v.Format, TargetType: rec.TargetType, Tags: tagList,
 			})
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -384,13 +391,12 @@ func (s *Service) Resolve(name, ver string) (*Resolved, error) {
 func (s *Service) CountOwned() (int, error) {
 	n := 0
 	err := s.store.View(func(r kv.Reader) error {
-		recs, err := kv.ListJSON[record](r, bucket, "")
-		for _, rec := range recs {
+		return kv.ScanJSON[record](r, bucket, "", func(_ string, rec *record) error {
 			if rec.Owner == OwnerSelf {
 				n++
 			}
-		}
-		return err
+			return nil
+		})
 	})
 	return n, err
 }

@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"testing"
 	"time"
@@ -188,4 +189,46 @@ func TestDashboardShareLinks(t *testing.T) {
 	require.NoError(t, e.DeleteDashboards(acct, []string{"ops"}))
 	_, err = e.ResolveDashboardShare(token2)
 	assert.ErrorIs(t, err, cloudwatch.ErrShareNotFound, "links die with their dashboard")
+}
+
+// TestListDashboardsPagesByName walks every page of the dashboards of an
+// account and checks that the pages join up in name order without gaps or
+// repeats, and that an offset token issued before name cursors still
+// selects a page.
+func TestListDashboardsPagesByName(t *testing.T) {
+	e := cloudwatch.New(memory.New(), cloudwatch.Options{})
+	const total = 19
+	for i := 0; i < total; i++ {
+		_, err := e.PutDashboard(acct, fmt.Sprintf("dash-%02d", i), []byte(`{"widgets":[]}`), "")
+		require.NoError(t, err)
+	}
+	_, err := e.PutDashboard("210987654321", "dash-00", []byte(`{"widgets":[]}`), "")
+	require.NoError(t, err)
+
+	var names []string
+	pages := 0
+	for token := ""; ; {
+		page, next, err := e.ListDashboards(acct, "", token, 4)
+		require.NoError(t, err)
+		require.NotEmpty(t, page, "page %d is empty while a next token was issued", pages)
+		for _, d := range page {
+			names = append(names, d.Name)
+		}
+		pages++
+		if next == "" {
+			break
+		}
+		token = next
+	}
+	assert.Equal(t, 5, pages)
+	require.Len(t, names, total, "dashboards of other accounts are not listed")
+	for i, name := range names {
+		assert.Equal(t, fmt.Sprintf("dash-%02d", i), name, "dashboards are listed in name order")
+	}
+
+	// An offset token issued before name cursors still selects a page.
+	page, _, err := e.ListDashboards(acct, "", base64.RawURLEncoding.EncodeToString([]byte("7")), 3)
+	require.NoError(t, err)
+	require.Len(t, page, 3)
+	assert.Equal(t, "dash-07", page[0].Name)
 }

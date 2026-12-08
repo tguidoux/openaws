@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -82,20 +84,12 @@ func (e *Engine) CreateDashboardShare(account, dashboard, createdBy string, expi
 func (e *Engine) DashboardShares(account, dashboard string) ([]DashboardShare, error) {
 	var out []DashboardShare
 	err := e.store.View(func(r kv.Reader) error {
-		entries, err := r.List(dashboardShareBucket, "")
-		if err != nil {
-			return err
-		}
-		for _, en := range entries {
-			var s DashboardShare
-			if err := kv.GetJSON(r, dashboardShareBucket, en.Key, &s); err != nil {
-				return err
-			}
+		return kv.ScanJSON[DashboardShare](r, dashboardShareBucket, "", func(_ string, s *DashboardShare) error {
 			if s.Account == account && s.Dashboard == dashboard {
-				out = append(out, s)
+				out = append(out, *s)
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, err
@@ -104,20 +98,25 @@ func (e *Engine) DashboardShares(account, dashboard string) ([]DashboardShare, e
 // RevokeDashboardShare deletes a share link by ID.
 func (e *Engine) RevokeDashboardShare(account, dashboard, id string) error {
 	return e.store.Update(func(tx kv.Tx) error {
-		entries, err := tx.List(dashboardShareBucket, id)
+		found := false
+		err := tx.Scan(dashboardShareBucket, id, func(en kv.Entry) error {
+			var s DashboardShare
+			if err := json.Unmarshal(en.Value, &s); err != nil {
+				return fmt.Errorf("decoding %s/%s: %w", dashboardShareBucket, en.Key, err)
+			}
+			if s.Account == account && s.Dashboard == dashboard && s.ID == id {
+				found = true
+				return tx.Delete(dashboardShareBucket, en.Key)
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
-		for _, en := range entries {
-			var s DashboardShare
-			if err := kv.GetJSON(tx, dashboardShareBucket, en.Key, &s); err != nil {
-				return err
-			}
-			if s.Account == account && s.Dashboard == dashboard && s.ID == id {
-				return tx.Delete(dashboardShareBucket, en.Key)
-			}
+		if !found {
+			return apiErr(CodeResourceNotFound, "Share link %s does not exist.", id)
 		}
-		return apiErr(CodeResourceNotFound, "Share link %s does not exist.", id)
+		return nil
 	})
 }
 

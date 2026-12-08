@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -37,7 +38,17 @@ const (
 	bucketSessions = "iam_sessions"
 
 	bucketInstanceProfiles = "iam_instance_profiles"
+	// bucketPolicyUse counts, per managed policy ARN, how many entities
+	// attach it and how many use it as a permissions boundary, so policy
+	// listings do not decode every user, group and role.
+	bucketPolicyUse = "iam_policy_use"
 )
+
+// policyUse is the value stored in bucketPolicyUse.
+type policyUse struct {
+	Attached   int `json:"attached"`
+	Boundaries int `json:"boundaries"`
+}
 
 // Limits (AWS IAM quotas).
 const (
@@ -343,6 +354,84 @@ func paginate[T any](items []T, p Page) ([]T, string, error) {
 		return items[start:], "", nil
 	}
 	return items[start:end], strconv.Itoa(end), nil
+}
+
+// pageLimit validates MaxItems the way paginate does and returns the
+// number of entities a page holds.
+func pageLimit(p Page) (int, error) {
+	limit := p.MaxItems
+	if limit <= 0 {
+		limit = DefaultMaxItems
+	}
+	if limit > 1000 {
+		return 0, errValidation("MaxItems must be at most 1000")
+	}
+	return limit, nil
+}
+
+// listPage reads one page of the entities of bucket in key order, starting
+// after the key named by marker. It decodes only the entities it returns,
+// so listing a page does not read the whole bucket. keep filters without
+// keeping the entities it rejects.
+//
+// The marker is the key of the last entity returned. Markers issued before
+// this format (plain offsets) are still accepted: that many entities are
+// skipped first.
+func listPage[T any](r kv.Reader, bucket, marker string, limit int, keep func(*T) bool) ([]T, string, error) {
+	skip := 0
+	seek := ""
+	if marker != "" {
+		if n, err := strconv.Atoi(marker); err == nil && n >= 0 {
+			skip = n
+		} else {
+			seek = marker
+		}
+	}
+	out := make([]T, 0, limit)
+	lastKey := ""
+	full := false
+	err := r.Scan(bucket, "", func(en kv.Entry) error {
+		if seek != "" && en.Key <= seek {
+			return nil
+		}
+		if skip > 0 {
+			skip--
+			return nil
+		}
+		var v T
+		if err := json.Unmarshal(en.Value, &v); err != nil {
+			return fmt.Errorf("decoding %s/%s: %w", bucket, en.Key, err)
+		}
+		if keep != nil && !keep(&v) {
+			return nil
+		}
+		if len(out) == limit {
+			full = true
+			return kv.ErrStopScan
+		}
+		out = append(out, v)
+		lastKey = en.Key
+		return nil
+	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if full {
+		return out, lastKey, nil
+	}
+	return out, "", nil
+}
+
+// normalizedPathPrefix returns the prefix filterPath applies: "" means no
+// filter.
+func normalizedPathPrefix(prefix string) string {
+	if prefix == "" || prefix == "/" {
+		return ""
+	}
+	return prefix
 }
 
 func filterPath[T any](items []T, prefix string, path func(T) string) []T {

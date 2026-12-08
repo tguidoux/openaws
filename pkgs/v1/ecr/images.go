@@ -209,7 +209,12 @@ func getImage(r kv.Reader, accountID, repo, tag, digest string) (*Image, error) 
 
 // ListImages lists the image digests and tags of a repository.
 func (e *Engine) ListImages(ctx context.Context, repo string, maxResults int, nextToken string, filterTag, filterDigest string) ([]Image, string, error) {
-	var images []Image
+	// Only the identity of every image is kept for sorting and paging; the
+	// manifest of the images in the page is loaded afterwards.
+	type ref struct {
+		digest, tag string
+	}
+	var refs []ref
 	err := e.store.View(func(r kv.Reader) error {
 		if _, err := getRepository(r, repo); err != nil {
 			return err
@@ -229,43 +234,52 @@ func (e *Engine) ListImages(ctx context.Context, repo string, maxResults int, ne
 				if filterDigest != "" && digest != filterDigest {
 					continue
 				}
-				var img Image
-				if err := kv.GetJSON(r, bucketImages, imageKey(repo, digest), &img); err != nil {
-					return err
-				}
-				img.ImageTag = tag
-				images = append(images, img)
+				refs = append(refs, ref{digest: digest, tag: tag})
 			}
 		}
 		if filterTag == "" {
-			imgs, err := kv.ListJSON[Image](r, bucketImages, repo+"/")
-			if err != nil {
-				return err
-			}
-			for _, img := range imgs {
-				if filterDigest != "" && img.ImageDigest != filterDigest {
-					continue
+			// Digest view: the keys of the image bucket are the digests, so
+			// no image is decoded to list them.
+			return r.Scan(bucketImages, repo+"/", func(en kv.Entry) error {
+				digest := strings.TrimPrefix(en.Key, repo+"/")
+				if filterDigest != "" && digest != filterDigest {
+					return nil
 				}
-				img.ImageTag = ""
-				images = append(images, img)
-			}
+				refs = append(refs, ref{digest: digest})
+				return nil
+			})
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
-	sort.Slice(images, func(i, j int) bool {
-		if images[i].ImageDigest != images[j].ImageDigest {
-			return images[i].ImageDigest < images[j].ImageDigest
+	sort.Slice(refs, func(i, j int) bool {
+		if refs[i].digest != refs[j].digest {
+			return refs[i].digest < refs[j].digest
 		}
-		return images[i].ImageTag < images[j].ImageTag
+		return refs[i].tag < refs[j].tag
 	})
-	page, err := paginate(len(images), maxResults, nextToken)
+	page, err := paginate(len(refs), maxResults, nextToken)
 	if err != nil {
 		return nil, "", err
 	}
-	return images[page.start:page.end], page.nextToken, nil
+	images := make([]Image, 0, page.end-page.start)
+	err = e.store.View(func(r kv.Reader) error {
+		for _, ref := range refs[page.start:page.end] {
+			var img Image
+			if err := kv.GetJSON(r, bucketImages, imageKey(repo, ref.digest), &img); err != nil {
+				return err
+			}
+			img.ImageTag = ref.tag
+			images = append(images, img)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return images, page.nextToken, nil
 }
 
 // DescribeImages returns the full image detail (manifest, size, tags) of

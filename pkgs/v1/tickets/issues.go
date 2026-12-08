@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -932,8 +933,19 @@ func (e *Engine) ListIssues(ctx context.Context, in *ListIssuesInput) (*ListIssu
 			return nil, err
 		}
 	}
-	var all []*Issue
-	err := e.view(func(r kv.Reader) error {
+	offset, err := types.DecodeNextToken(in.NextToken)
+	if err != nil {
+		return nil, err
+	}
+	limit := in.MaxResults
+	if limit == 0 {
+		limit = types.DefaultMaxResults
+	}
+	// Issues are sorted before paging, so every candidate must be seen; only
+	// the compact header of each is decoded, and the full record of the
+	// issues in the page is loaded afterwards.
+	var headers []*issueHeader
+	err = e.view(func(r kv.Reader) error {
 		if _, err := getWorkspace(r, in.WorkspaceId); err != nil {
 			return err
 		}
@@ -941,13 +953,33 @@ func (e *Engine) ListIssues(ctx context.Context, in *ListIssuesInput) (*ListIssu
 		if err != nil {
 			return err
 		}
+		// The issues of a workspace are contiguous in the issues bucket, so
+		// they are read in one scan instead of one point read per candidate.
+		// A filter that selects a small share of the workspace (a team, a
+		// state, ...) keeps the point reads, which are cheaper than scanning
+		// every issue of the workspace.
+		if len(ids) >= issueScanThreshold {
+			want := make(map[string]struct{}, len(ids))
+			for _, id := range ids {
+				want[id] = struct{}{}
+			}
+			return kv.ScanJSON[issueHeader](r, bIssues, "", func(key string, h *issueHeader) error {
+				if _, ok := want[key]; !ok {
+					return nil
+				}
+				if h.WorkspaceId == in.WorkspaceId && matchIssueHeader(h, f, in) {
+					headers = append(headers, h)
+				}
+				return nil
+			})
+		}
 		for _, id := range ids {
-			is, err := getIssueByID(r, id)
+			h, err := getIssueHeader(r, id)
 			if err != nil {
 				continue
 			}
-			if is.WorkspaceId == in.WorkspaceId && matchIssue(is, f, in) {
-				all = append(all, is)
+			if h.WorkspaceId == in.WorkspaceId && matchIssueHeader(h, f, in) {
+				headers = append(headers, h)
 			}
 		}
 		return nil
@@ -955,12 +987,136 @@ func (e *Engine) ListIssues(ctx context.Context, in *ListIssuesInput) (*ListIssu
 	if err != nil {
 		return nil, err
 	}
-	sortIssues(all, in.SortBy, in.SortOrder == "DESCENDING")
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults)
+	sortIssueHeaders(headers, in.SortBy, in.SortOrder == "DESCENDING")
+	if offset > len(headers) {
+		return nil, types.NewValidationError("The NextToken value is not valid")
+	}
+	end := min(offset+limit, len(headers))
+	page := make([]*Issue, 0, end-offset)
+	err = e.view(func(r kv.Reader) error {
+		for _, h := range headers[offset:end] {
+			is, err := getIssueByID(r, h.IssueId)
+			if err != nil {
+				continue
+			}
+			page = append(page, is)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
+	next := ""
+	if end < len(headers) {
+		next = types.EncodeNextToken(end)
+	}
 	return &ListIssuesOutput{Issues: page, NextToken: next}, nil
+}
+
+// issueScanThreshold is the number of candidates above which ListIssues
+// reads the issues bucket in one scan instead of one point read per issue.
+const issueScanThreshold = 64
+
+// issueHeader is the subset of Issue that filtering and sorting need. It is
+// decoded from the stored issue JSON, which keeps list calls from paying for
+// descriptions and other large fields.
+type issueHeader struct {
+	IssueId     string           `json:"IssueId"`
+	WorkspaceId string           `json:"WorkspaceId"`
+	TeamId      string           `json:"TeamId"`
+	Title       string           `json:"Title"`
+	Description string           `json:"Description"`
+	Identifier  string           `json:"Identifier"`
+	StateId     string           `json:"StateId"`
+	StateType   string           `json:"StateType"`
+	Priority    string           `json:"Priority"`
+	AssigneeId  string           `json:"AssigneeId"`
+	CreatorId   string           `json:"CreatorId"`
+	LabelIds    []string         `json:"LabelIds"`
+	ProjectId   string           `json:"ProjectId"`
+	MilestoneId string           `json:"MilestoneId"`
+	CycleId     string           `json:"CycleId"`
+	ParentId    string           `json:"ParentId"`
+	DueDate     string           `json:"DueDate"`
+	SortOrder   float64          `json:"SortOrder"`
+	CreatedAt   *types.Timestamp `json:"CreatedAt"`
+	UpdatedAt   *types.Timestamp `json:"UpdatedAt"`
+	ArchivedAt  *types.Timestamp `json:"ArchivedAt"`
+}
+
+func getIssueHeader(r kv.Reader, id string) (*issueHeader, error) {
+	var h issueHeader
+	if err := kv.GetJSON(r, bIssues, id, &h); err != nil {
+		return nil, err
+	}
+	return &h, nil
+}
+
+// asIssue lends the header's fields to the shared filter code. It is only
+// used once per candidate, never inside the sort.
+func (h *issueHeader) asIssue() *Issue {
+	return &Issue{
+		IssueId: h.IssueId, WorkspaceId: h.WorkspaceId, TeamId: h.TeamId, Title: h.Title,
+		Description: h.Description, Identifier: h.Identifier,
+		StateId: h.StateId, StateType: h.StateType, Priority: h.Priority, AssigneeId: h.AssigneeId,
+		CreatorId: h.CreatorId, LabelIds: h.LabelIds, ProjectId: h.ProjectId, MilestoneId: h.MilestoneId,
+		CycleId: h.CycleId, ParentId: h.ParentId, DueDate: h.DueDate, SortOrder: h.SortOrder,
+		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, ArchivedAt: h.ArchivedAt,
+	}
+}
+
+func matchIssueHeader(h *issueHeader, f *IssueFilter, in *ListIssuesInput) bool {
+	return matchIssue(h.asIssue(), f, in)
+}
+
+// sortIssueHeaders orders headers with the same rules as sortIssues,
+// without building an Issue for every comparison.
+func sortIssueHeaders(hs []*issueHeader, by string, desc bool) {
+	sort.SliceStable(hs, func(i, j int) bool {
+		a, b := hs[i], hs[j]
+		c := headerCompare(a, b, by)
+		if c == 0 {
+			c = types.TimeOf(b.CreatedAt).Compare(types.TimeOf(a.CreatedAt))
+			if c == 0 {
+				c = strings.Compare(a.IssueId, b.IssueId)
+			}
+			return c < 0
+		}
+		if desc {
+			return c > 0
+		}
+		return c < 0
+	})
+}
+
+func headerCompare(a, b *issueHeader, by string) int {
+	switch by {
+	case SortPriority:
+		return priorityRank(a.Priority) - priorityRank(b.Priority)
+	case SortCreatedAt:
+		return types.TimeOf(a.CreatedAt).Compare(types.TimeOf(b.CreatedAt))
+	case SortUpdatedAt:
+		return types.TimeOf(a.UpdatedAt).Compare(types.TimeOf(b.UpdatedAt))
+	case SortDueDate:
+		switch {
+		case a.DueDate == b.DueDate:
+			return 0
+		case a.DueDate == "":
+			return 1
+		case b.DueDate == "":
+			return -1
+		}
+		return strings.Compare(a.DueDate, b.DueDate)
+	case SortTitle:
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	}
+	switch {
+	case a.SortOrder < b.SortOrder:
+		return -1
+	case a.SortOrder > b.SortOrder:
+		return 1
+	}
+	return 0
 }
 
 // candidateIssues picks the most selective index for the filter.
@@ -1044,50 +1200,55 @@ func priorityRank(p string) int {
 }
 
 func sortIssues(issues []*Issue, by string, desc bool) {
-	less := func(a, b *Issue) int {
-		switch by {
-		case SortPriority:
-			return priorityRank(a.Priority) - priorityRank(b.Priority)
-		case SortCreatedAt:
-			return types.TimeOf(a.CreatedAt).Compare(types.TimeOf(b.CreatedAt))
-		case SortUpdatedAt:
-			return types.TimeOf(a.UpdatedAt).Compare(types.TimeOf(b.UpdatedAt))
-		case SortDueDate:
-			// Issues without a due date go last.
-			switch {
-			case a.DueDate == b.DueDate:
-				return 0
-			case a.DueDate == "":
-				return 1
-			case b.DueDate == "":
-				return -1
-			}
-			return strings.Compare(a.DueDate, b.DueDate)
-		case SortTitle:
-			return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
-		}
-		switch {
-		case a.SortOrder < b.SortOrder:
-			return -1
-		case a.SortOrder > b.SortOrder:
-			return 1
-		}
-		return 0
-	}
-	sort.SliceStable(issues, func(i, j int) bool {
-		c := less(issues[i], issues[j])
+	sort.SliceStable(issues, func(i, j int) bool { return issueBefore(issues[i], issues[j], by, desc) })
+}
+
+// issueBefore reports whether a sorts before b.
+func issueBefore(a, b *Issue, by string, desc bool) bool {
+	c := issueCompare(a, b, by)
+	if c == 0 {
+		c = types.TimeOf(b.CreatedAt).Compare(types.TimeOf(a.CreatedAt))
 		if c == 0 {
-			c = types.TimeOf(issues[j].CreatedAt).Compare(types.TimeOf(issues[i].CreatedAt))
-			if c == 0 {
-				c = strings.Compare(issues[i].IssueId, issues[j].IssueId)
-			}
-			return c < 0
-		}
-		if desc {
-			return c > 0
+			c = strings.Compare(a.IssueId, b.IssueId)
 		}
 		return c < 0
-	})
+	}
+	if desc {
+		return c > 0
+	}
+	return c < 0
+}
+
+// issueCompare is the primary ordering of ListIssues; 0 means equal.
+func issueCompare(a, b *Issue, by string) int {
+	switch by {
+	case SortPriority:
+		return priorityRank(a.Priority) - priorityRank(b.Priority)
+	case SortCreatedAt:
+		return types.TimeOf(a.CreatedAt).Compare(types.TimeOf(b.CreatedAt))
+	case SortUpdatedAt:
+		return types.TimeOf(a.UpdatedAt).Compare(types.TimeOf(b.UpdatedAt))
+	case SortDueDate:
+		// Issues without a due date go last.
+		switch {
+		case a.DueDate == b.DueDate:
+			return 0
+		case a.DueDate == "":
+			return 1
+		case b.DueDate == "":
+			return -1
+		}
+		return strings.Compare(a.DueDate, b.DueDate)
+	case SortTitle:
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	}
+	switch {
+	case a.SortOrder < b.SortOrder:
+		return -1
+	case a.SortOrder > b.SortOrder:
+		return 1
+	}
+	return 0
 }
 
 // BatchUpdateIssues applies the same update to up to 50 issues; each issue
@@ -1116,27 +1277,55 @@ func (e *Engine) BatchUpdateIssues(ctx context.Context, in *BatchUpdateIssuesInp
 
 // ListIssueEvents returns an issue's activity history, oldest first.
 func (e *Engine) ListIssueEvents(ctx context.Context, in *ListIssueEventsInput) (*ListIssueEventsOutput, error) {
+	limit, err := types.PageLimit(in.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	// The activity of an issue is keyed by sequence number, so a page is one
+	// short scan from the token. A token names the last event returned;
+	// offset tokens are still accepted.
+	after, isKey := types.DecodeKeyToken(in.NextToken)
+	skip := 0
+	if !isKey {
+		skip, err = types.DecodeNextToken(in.NextToken)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var all []*IssueEvent
-	err := e.view(func(r kv.Reader) error {
+	next := ""
+	lastKey := ""
+	err = e.view(func(r kv.Reader) error {
 		rec, err := resolveIssue(r, in.IssueId)
 		if err != nil {
 			return err
 		}
-		evs, err := kv.ListJSON[IssueEvent](r, bActivity, rec.IssueId+"/")
-		if err != nil {
-			return err
-		}
-		for i := range evs {
-			all = append(all, &evs[i])
-		}
-		return nil
+		return r.Scan(bActivity, rec.IssueId+"/", func(en kv.Entry) error {
+			if after != "" && en.Key <= after {
+				return nil
+			}
+			if skip > 0 {
+				skip--
+				return nil
+			}
+			if len(all) == limit {
+				next = types.EncodeKeyToken(lastKey)
+				return kv.ErrStopScan
+			}
+			var ev IssueEvent
+			if err := json.Unmarshal(en.Value, &ev); err != nil {
+				return fmt.Errorf("decoding %s/%s: %w", bActivity, en.Key, err)
+			}
+			all = append(all, &ev)
+			lastKey = en.Key
+			return nil
+		})
 	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults)
-	if err != nil {
-		return nil, err
-	}
-	return &ListIssueEventsOutput{Events: page, NextToken: next}, nil
+	return &ListIssueEventsOutput{Events: all, NextToken: next}, nil
 }

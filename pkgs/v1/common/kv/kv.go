@@ -27,7 +27,21 @@ type Reader interface {
 	// List returns all entries in bucket whose key starts with prefix,
 	// sorted by key in ascending byte order.
 	List(bucket, prefix string) ([]Entry, error)
+	// Scan calls fn for each entry in bucket whose key starts with prefix,
+	// in ascending key order, and stops when fn returns a non-nil error,
+	// which Scan then returns unchanged. Use it instead of List when the
+	// caller does not need every entry (a page, a count, a first match):
+	// the store only reads what fn consumes.
+	Scan(bucket, prefix string, fn func(Entry) error) error
+	// ScanReverse is Scan in descending key order. Use it to list the most
+	// recent entries first when keys are ordered by time or sequence number.
+	ScanReverse(bucket, prefix string, fn func(Entry) error) error
 }
+
+// ErrStopScan is a sentinel error for Scan callers that want to stop the
+// iteration early without treating it as a failure: Scan returns it as-is,
+// so callers compare with errors.Is.
+var ErrStopScan = errors.New("kv: stop scan")
 
 // Tx is a read-write transaction.
 type Tx interface {
@@ -88,4 +102,16 @@ func ListJSON[T any](r Reader, bucket, prefix string) ([]T, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// ScanJSON calls fn for each entry under bucket/prefix decoded as T, in key
+// order, and stops when fn returns a non-nil error (returned unchanged).
+func ScanJSON[T any](r Reader, bucket, prefix string, fn func(key string, v *T) error) error {
+	return r.Scan(bucket, prefix, func(e Entry) error {
+		var v T
+		if err := json.Unmarshal(e.Value, &v); err != nil {
+			return fmt.Errorf("decoding %s/%s: %w", bucket, e.Key, err)
+		}
+		return fn(e.Key, &v)
+	})
 }

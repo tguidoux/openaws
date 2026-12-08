@@ -308,30 +308,29 @@ func (s *Service) Describe(ctx context.Context, in *DescribeSessionsInput) (*Des
 	if in.State != "Active" && in.State != "History" {
 		return nil, types.NewValidationError("1 validation error detected: Value '%s' at 'state' failed to satisfy constraint: Member must satisfy enum value set: [Active, History]", in.State)
 	}
-	var all []*Session
+	var matched []*session
 	err := s.store.View(func(r kv.Reader) error {
-		list, err := kv.ListJSON[session](r, bucketSessions, "")
-		if err != nil {
-			return err
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].StartDate.After(list[j].StartDate) })
-		for i := range list {
-			sess := &list[i]
+		return kv.ScanJSON[session](r, bucketSessions, "", func(_ string, sess *session) error {
 			if (in.State == "Active") != sess.active() {
-				continue
+				return nil
 			}
 			ok, err := matchFilters(sess, in.Filters)
 			if err != nil {
 				return err
 			}
 			if ok {
-				all = append(all, toSession(sess))
+				matched = append(matched, sess)
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err
+	}
+	sort.Slice(matched, func(i, j int) bool { return matched[i].StartDate.After(matched[j].StartDate) })
+	all := make([]*Session, len(matched))
+	for i, sess := range matched {
+		all[i] = toSession(sess)
 	}
 	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults, 20, 200)
 	if err != nil {
@@ -425,15 +424,10 @@ func (s *Service) IsActive(sessionID string) bool {
 func (s *Service) Sweep() (int, error) {
 	n := 0
 	err := s.store.Update(func(tx kv.Tx) error {
-		list, err := kv.ListJSON[session](tx, bucketSessions, "")
-		if err != nil {
-			return err
-		}
 		now := types.Now()
-		for i := range list {
-			sess := &list[i]
+		return kv.ScanJSON[session](tx, bucketSessions, "", func(_ string, sess *session) error {
 			if sess.Status != StatusConnecting || now.Sub(sess.StartDate) < connectTimeout {
-				continue
+				return nil
 			}
 			if err := tx.Delete(bucketQueue, sess.Target+"\x00"+sess.SessionID); err != nil {
 				return err
@@ -443,8 +437,8 @@ func (s *Service) Sweep() (int, error) {
 				return err
 			}
 			n++
-		}
-		return nil
+			return nil
+		})
 	})
 	return n, err
 }
@@ -453,13 +447,12 @@ func (s *Service) Sweep() (int, error) {
 func (s *Service) CountActive() (int, error) {
 	n := 0
 	err := s.store.View(func(r kv.Reader) error {
-		list, err := kv.ListJSON[session](r, bucketSessions, "")
-		for i := range list {
-			if list[i].active() {
+		return kv.ScanJSON[session](r, bucketSessions, "", func(_ string, sess *session) error {
+			if sess.active() {
 				n++
 			}
-		}
-		return err
+			return nil
+		})
 	})
 	return n, err
 }
