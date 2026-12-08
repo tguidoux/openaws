@@ -2,8 +2,8 @@ apiVersion: v2
 name: ssm
 description: "OpenSSM - a self-hosted AWS Systems Manager (SSM) compatible server: Parameter Store, Documents, Run Command and Session Manager"
 type: application
-version: "0.11.0"
-appVersion: "v0.11.0"
+version: "0.12.0"
+appVersion: "v0.12.0"
 keywords:
   - ssm
   - parameter-store
