@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -206,9 +207,41 @@ func (e *Engine) GetPolicy(arn string) (*ManagedPolicy, error) {
 }
 
 func (e *Engine) countUsage(r kv.Reader, policies []*ManagedPolicy) error {
-	attached := map[string]int{}
-	boundaries := map[string]int{}
-	err := e.forEachHolder(r, func(kind, name, boundary string, h *PolicyHolder) {
+	// Counts come from the policy usage index; when it has no entry for a
+	// policy the entities are scanned once and the index is rebuilt, so
+	// data written before the index existed is still counted right.
+	missing := false
+	for _, p := range policies {
+		var use policyUse
+		err := kv.GetJSON(r, bucketPolicyUse, p.Arn, &use)
+		if errors.Is(err, kv.ErrNotFound) {
+			missing = true
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		p.AttachmentCount = use.Attached
+		p.PermissionsBoundaryUsageCount = use.Boundaries
+	}
+	if !missing {
+		return nil
+	}
+	attached, boundaries, err := e.scanPolicyUse(r)
+	if err != nil {
+		return err
+	}
+	for _, p := range policies {
+		p.AttachmentCount = attached[p.Arn]
+		p.PermissionsBoundaryUsageCount = boundaries[p.Arn]
+	}
+	return nil
+}
+
+// scanPolicyUse computes the usage of every policy from the entities.
+func (e *Engine) scanPolicyUse(r kv.Reader) (attached, boundaries map[string]int, err error) {
+	attached, boundaries = map[string]int{}, map[string]int{}
+	err = e.forEachHolder(r, func(kind, name, boundary string, h *PolicyHolder) {
 		for _, a := range h.AttachedPolicies {
 			attached[a]++
 		}
@@ -216,11 +249,7 @@ func (e *Engine) countUsage(r kv.Reader, policies []*ManagedPolicy) error {
 			boundaries[boundary]++
 		}
 	})
-	for _, p := range policies {
-		p.AttachmentCount = attached[p.Arn]
-		p.PermissionsBoundaryUsageCount = boundaries[p.Arn]
-	}
-	return err
+	return attached, boundaries, err
 }
 
 // forEachHolder calls fn for every user, group and role.
@@ -545,34 +574,31 @@ func (e *Engine) ListEntitiesForPolicy(arn string) (*PolicyEntities, error) {
 		if _, err := e.loadManagedPolicy(r, arn); err != nil {
 			return err
 		}
-		users, err := kv.ListJSON[*User](r, bucketUsers, "")
-		if err != nil {
-			return err
-		}
-		for _, u := range users {
+		// Only the entities that attach the policy are decoded: the holders
+		// are streamed and the ones without it are skipped without being
+		// kept.
+		if err := kv.ScanJSON[User](r, bucketUsers, "", func(_ string, u *User) error {
 			if containsFold(u.AttachedPolicies, arn) {
 				out.Users = append(out.Users, u)
 			}
-		}
-		groups, err := kv.ListJSON[*Group](r, bucketGroups, "")
-		if err != nil {
+			return nil
+		}); err != nil {
 			return err
 		}
-		for _, g := range groups {
+		if err := kv.ScanJSON[Group](r, bucketGroups, "", func(_ string, g *Group) error {
 			if containsFold(g.AttachedPolicies, arn) {
 				out.Groups = append(out.Groups, g)
 			}
-		}
-		roles, err := kv.ListJSON[*Role](r, bucketRoles, "")
-		if err != nil {
+			return nil
+		}); err != nil {
 			return err
 		}
-		for _, role := range roles {
+		return kv.ScanJSON[Role](r, bucketRoles, "", func(_ string, role *Role) error {
 			if containsFold(role.AttachedPolicies, arn) {
 				out.Roles = append(out.Roles, role)
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	return out, err
 }

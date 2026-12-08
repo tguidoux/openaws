@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -128,6 +130,139 @@ func TestPermissionsBoundary(t *testing.T) {
 	assert.False(t, evaluate(t, p.Identity, "iam:CreateUser", "*"))
 
 	assert.Equal(t, "DeleteConflict", code(t, f.engine.DeletePolicy(boundary.Arn)), "boundary in use")
+}
+
+func TestPolicyUsageCountsFollowAttachments(t *testing.T) {
+	f := newFixture(t)
+	p, err := f.engine.CreatePolicy(iam.CreatePolicyInput{PolicyName: "counted", PolicyDocument: sqsAll})
+	require.NoError(t, err)
+	usage := func() (attached, boundaries int) {
+		t.Helper()
+		got, err := f.engine.GetPolicy(p.Arn)
+		require.NoError(t, err)
+		return got.AttachmentCount, got.PermissionsBoundaryUsageCount
+	}
+
+	_, err = f.engine.CreateUser(iam.CreateUserInput{UserName: "alice"})
+	require.NoError(t, err)
+	_, err = f.engine.CreateRole(iam.CreateRoleInput{RoleName: "worker", AssumeRolePolicyDocument: trustRoot})
+	require.NoError(t, err)
+
+	require.NoError(t, f.engine.AttachPolicy(iam.KindUser, "alice", p.Arn))
+	require.NoError(t, f.engine.AttachPolicy(iam.KindRole, "worker", p.Arn))
+	attached, _ := usage()
+	assert.Equal(t, 2, attached)
+
+	// Attaching twice does not count twice.
+	require.NoError(t, f.engine.AttachPolicy(iam.KindUser, "alice", p.Arn))
+	attached, _ = usage()
+	assert.Equal(t, 2, attached)
+
+	require.NoError(t, f.engine.DetachPolicy(iam.KindUser, "alice", p.Arn))
+	attached, _ = usage()
+	assert.Equal(t, 1, attached)
+
+	// A permissions boundary is counted separately from attachments.
+	require.NoError(t, f.engine.PutPermissionsBoundary(iam.KindRole, "worker", p.Arn))
+	attached, boundaries := usage()
+	assert.Equal(t, 1, attached)
+	assert.Equal(t, 1, boundaries)
+
+	require.NoError(t, f.engine.DetachPolicy(iam.KindRole, "worker", p.Arn))
+	attached, boundaries = usage()
+	assert.Equal(t, 0, attached)
+	assert.Equal(t, 1, boundaries)
+
+	require.NoError(t, f.engine.PutPermissionsBoundary(iam.KindRole, "worker", ""))
+	attached, boundaries = usage()
+	assert.Equal(t, 0, attached)
+	assert.Equal(t, 0, boundaries)
+}
+
+// TestListEntitiesPageByKey walks every page of users and roles and checks
+// that the pages join up in key order without gaps or repeats, that a path
+// prefix keeps the same order, and that an offset marker issued before key
+// markers still selects a page.
+func TestListEntitiesPageByKey(t *testing.T) {
+	f := newFixture(t)
+	const total = 37
+	for i := 0; i < total; i++ {
+		path := "/eng/"
+		if i%3 == 0 {
+			path = "/ops/"
+		}
+		_, err := f.engine.CreateUser(iam.CreateUserInput{UserName: fmt.Sprintf("user-%02d", i), Path: path})
+		require.NoError(t, err)
+		_, err = f.engine.CreateRole(iam.CreateRoleInput{RoleName: fmt.Sprintf("role-%02d", i), AssumeRolePolicyDocument: trustRoot})
+		require.NoError(t, err)
+	}
+
+	walk := func(list func(p iam.Page) ([]string, string, error)) []string {
+		t.Helper()
+		var names []string
+		for marker := ""; ; {
+			page, next, err := list(iam.Page{Marker: marker, MaxItems: 5})
+			require.NoError(t, err)
+			require.NotEmpty(t, page, "empty page while a marker was issued")
+			names = append(names, page...)
+			if next == "" {
+				return names
+			}
+			marker = next
+		}
+	}
+
+	users := walk(func(p iam.Page) ([]string, string, error) {
+		page, next, err := f.engine.ListUsers("", p)
+		names := make([]string, len(page))
+		for i, u := range page {
+			names[i] = u.UserName
+		}
+		return names, next, err
+	})
+	require.Len(t, users, total)
+	assert.True(t, sort.StringsAreSorted(users), "users are listed in key order")
+	assert.Len(t, map[string]struct{}(setOfNames(users)), total, "a user is listed twice")
+
+	roles := walk(func(p iam.Page) ([]string, string, error) {
+		page, next, err := f.engine.ListRoles("", p)
+		names := make([]string, len(page))
+		for i, r := range page {
+			names[i] = r.RoleName
+		}
+		return names, next, err
+	})
+	require.Len(t, roles, total)
+
+	// A path prefix is applied while paging.
+	var ops []string
+	for marker := ""; ; {
+		page, next, err := f.engine.ListUsers("/ops/", iam.Page{Marker: marker, MaxItems: 5})
+		require.NoError(t, err)
+		for _, u := range page {
+			assert.Equal(t, "/ops/", u.Path, "only /ops/ users are listed")
+			ops = append(ops, u.UserName)
+		}
+		if next == "" {
+			break
+		}
+		marker = next
+	}
+	assert.Len(t, ops, 13)
+
+	// An offset marker issued before key markers still selects a page.
+	page, _, err := f.engine.ListUsers("", iam.Page{Marker: "4", MaxItems: 3})
+	require.NoError(t, err)
+	require.Len(t, page, 3)
+	assert.Equal(t, users[4], page[0].UserName)
+}
+
+func setOfNames(names []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(names))
+	for _, n := range names {
+		out[n] = struct{}{}
+	}
+	return out
 }
 
 func TestManagedPolicyVersions(t *testing.T) {

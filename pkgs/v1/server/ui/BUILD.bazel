@@ -4,6 +4,7 @@ openaws_go_library(
     name = "go_default_library",
     srcs = [
         "auth.go",
+        "bulk.go",
         "cells.go",
         "json.go",
         "metrics.go",

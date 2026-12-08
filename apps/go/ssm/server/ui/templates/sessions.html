@@ -19,11 +19,14 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
 </div>
 
 {{if .Sessions}}
+<form method="POST" action="/sessions/bulk" data-bulk data-bulk-name="sessions">
+{{if eq .State "Active"}}{{bulkBar "sessions" (bulkConfirm "terminate" "Terminate" "Terminate the selected sessions?" true)}}{{end}}
 <div class="table-wrap"><table class="table" id="session-table">
-    <thead><tr><th>Session ID</th><th>Target</th><th>Status</th><th>Document</th><th>Owner</th><th>Started</th><th>Ended</th><th></th></tr></thead>
+    <thead><tr>{{selectCell ""}}<th>Session ID</th><th>Target</th><th>Status</th><th>Document</th><th>Owner</th><th>Started</th><th>Ended</th></tr></thead>
     <tbody>
     {{range .Sessions}}
     <tr>
+        {{selectCell .SessionID (printf "session %s" .SessionID)}}
         <td data-label="Session ID" class="small">{{copyCell .SessionID 20}}</td>
         <td data-label="Target" class="mono">{{.Target}}</td>
         <td data-label="Status"><span class="badge {{statusClass .Status}}">{{.Status}}</span></td>
@@ -31,18 +34,11 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
         <td data-label="Owner" class="small">{{.Owner}}</td>
         <td data-label="Started">{{fmtTime .StartDate}}</td>
         <td data-label="Ended">{{fmtTime .EndDate}}</td>
-        <td data-label="Actions" class="action-cell">
-            {{if eq $.Data.State "Active"}}
-            <form method="POST" action="/sessions/terminate" class="inline" data-confirm="Terminate session {{.SessionID}}?">
-                <input type="hidden" name="id" value="{{.SessionID}}">
-                <button type="submit" class="btn btn-sm btn-danger">Terminate</button>
-            </form>
-            {{end}}
-        </td>
     </tr>
     {{end}}
     </tbody>
 </table></div>
+</form>
 {{else}}
 <p class="empty-state">No {{if eq .State "Active"}}active{{else}}past{{end}} sessions.</p>
 {{end}}

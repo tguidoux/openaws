@@ -2,11 +2,14 @@
 {{template "iamstyles"}}
 <div class="oa-page-head"><h1>Roles</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create role</a></div>
     {{if .V.Roles}}
+    <form method="POST" action="/roles/bulk" data-bulk data-bulk-name="roles">
+    {{bulkBar "roles" (bulkConfirm "delete" "Delete" "Delete the selected roles?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr><th>Name</th><th>Description</th><th>ARN</th><th>Last used</th></tr></thead>
+        <thead><tr>{{selectCell ""}}<th>Name</th><th>Description</th><th>ARN</th><th>Last used</th></tr></thead>
         <tbody>
         {{range .V.Roles}}
         <tr>
+            {{selectCell .RoleName (printf "role %s" .RoleName)}}
             <td data-label="Name" class="cell-wrap"><a href="/roles/{{pathEsc .RoleName}}">{{.RoleName}}</a></td>
             <td data-label="Description" class="cell-wrap">{{.Description}}</td>
             <td data-label="ARN" class="small">{{copyCell .Arn 40}}</td>
@@ -15,6 +18,7 @@
         {{end}}
         </tbody>
     </table></div>
+    </form>
     {{else}}<p class="empty-state">No roles yet.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V.Roles}} open{{end}}>
     <summary>Create role</summary>

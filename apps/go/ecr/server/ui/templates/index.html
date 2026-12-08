@@ -4,11 +4,14 @@
 <p class="muted">Docker/OCI image registry, compatible with AWS ECR. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Repos}}
+<form method="POST" action="/repos-bulk" data-bulk data-bulk-name="repos">
+{{bulkBar "repositories" (bulkConfirm "delete" "Delete" "Delete the selected repositories? Repositories that still hold images are kept." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>URI</th><th>Images</th><th>Tag mutability</th><th>Scan on push</th><th>Created</th></tr></thead>
+    <thead><tr>{{selectCell ""}}<th>Name</th><th>URI</th><th>Images</th><th>Tag mutability</th><th>Scan on push</th><th>Created</th></tr></thead>
     <tbody>
     {{range .V.Repos}}
     <tr>
+        {{selectCell .RepositoryName (printf "repository %s" .RepositoryName)}}
         <td data-label="Name" class="cell-wrap"><a href="/repos/{{.RepositoryName}}">{{.RepositoryName}}</a></td>
         <td data-label="URI">{{copyCell .RepositoryURI 40}}</td>
         <td data-label="Images" class="num">{{.ImageCount}}</td>
@@ -19,6 +22,7 @@
     {{end}}
     </tbody>
 </table></div>
+</form>
 {{else}}
 <p class="empty-state">No repositories yet. Create one below, or push an image with docker.</p>
 {{end}}

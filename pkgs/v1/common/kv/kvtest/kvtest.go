@@ -153,6 +153,97 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 	})
 
+	t.Run("ScanStopsEarly", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for i := range 50 {
+				if err := tx.Put("s", fmt.Sprintf("k%03d", i), []byte{byte(i)}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var seen []string
+			err := r.Scan("s", "", func(e kv.Entry) error {
+				seen = append(seen, e.Key)
+				if len(seen) == 5 {
+					return kv.ErrStopScan
+				}
+				return nil
+			})
+			assert.ErrorIs(t, err, kv.ErrStopScan)
+			assert.Equal(t, []string{"k000", "k001", "k002", "k003", "k004"}, seen)
+			return nil
+		}))
+	})
+
+	t.Run("ScanPrefixAndOrder", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"/app/c", "/app/a", "/other", "/app/b/x", "/app/a\x00z"} {
+				if err := tx.Put("p", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return tx.Put("q", "/app/z", []byte("z"))
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var keys []string
+			require.NoError(t, r.Scan("p", "/app/", func(e kv.Entry) error {
+				keys = append(keys, e.Key)
+				assert.Equal(t, e.Key, string(e.Value))
+				return nil
+			}))
+			assert.Equal(t, []string{"/app/a", "/app/a\x00z", "/app/b/x", "/app/c"}, keys)
+			return nil
+		}))
+	})
+
+	t.Run("ScanReverseNewestFirst", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"n/0001", "n/0002", "n/0003", "n/0004", "o/0009"} {
+				if err := tx.Put("r", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var keys []string
+			err := r.ScanReverse("r", "n/", func(e kv.Entry) error {
+				keys = append(keys, e.Key)
+				if len(keys) == 2 {
+					return kv.ErrStopScan
+				}
+				return nil
+			})
+			assert.ErrorIs(t, err, kv.ErrStopScan)
+			assert.Equal(t, []string{"n/0004", "n/0003"}, keys)
+			return nil
+		}))
+	})
+
+	t.Run("ScanSeesTxWrites", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			if err := tx.Put("b", "x/1", []byte("1")); err != nil {
+				return err
+			}
+			if err := tx.Put("b", "x/2", []byte("2")); err != nil {
+				return err
+			}
+			return tx.Delete("b", "x/1")
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var keys []string
+			require.NoError(t, r.Scan("b", "x/", func(e kv.Entry) error { keys = append(keys, e.Key); return nil }))
+			assert.Equal(t, []string{"x/2"}, keys)
+			return nil
+		}))
+	})
+
 	t.Run("ConcurrentUpdates", func(t *testing.T) {
 		s := newStore(t)
 		const n = 20

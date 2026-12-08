@@ -100,6 +100,20 @@
 .ot-list { border-top: 1px solid var(--ot-row-border); }
 .ot-group-head { list-style: none; display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; background: var(--ot-hover); font-size: 0.83rem; font-weight: 600; cursor: pointer; position: sticky; top: 0; z-index: 1; }
 .ot-group-head::-webkit-details-marker { display: none; }
+/* Issue selection and bulk actions (issuesBody): a checkbox beside each row
+   and an action bar that appears while rows are selected. */
+.ot-bulk-form { display: block; }
+.ot-row-wrap { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--ot-row-border); }
+.ot-row-wrap .ot-row { border-bottom: none; }
+.ot-row-wrap.is-selected { background: color-mix(in srgb, var(--ot-accent) 12%, transparent); }
+.ot-row-select { display: grid; place-items: center; cursor: pointer; height: 100%; }
+.ot-bulk-bar { position: sticky; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.5rem; padding: 0.45rem 0.6rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
+.ot-bulk-bar[hidden] { display: none; }
+.ot-bulk-count { font-size: 0.8rem; font-weight: 600; white-space: nowrap; margin-right: 0.3rem; }
+.ot-bulk-field { display: inline-flex; }
+.ot-bulk-bar .input-sm { width: auto; min-width: 120px; min-height: 24px; }
+html:not(.oa-js) .ot-bulk-bar[hidden] { display: flex; }
+html:not(.oa-js) .ot-bulk-count { display: none; }
 .ot-row { display: grid; grid-template-columns: 22px 72px 22px minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--ot-row-border); color: var(--text); text-decoration: none; font-size: 0.875rem; }
 @media (hover: hover) { .ot-row:hover { background: var(--ot-hover); text-decoration: none; } }
 .ot-row.ot-archived { opacity: 0.55; }

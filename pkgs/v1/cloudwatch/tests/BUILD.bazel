@@ -6,6 +6,7 @@ openaws_go_test(
         "alarms_test.go",
         "dashboards_test.go",
         "engine_test.go",
+        "scale_test.go",
     ],
     deps = [
         "//pkgs/v1/cloudwatch:go_default_library",

@@ -368,6 +368,53 @@ func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queu
 	http.Redirect(w, r, "/?success=Queue+deleted", http.StatusSeeOther)
 }
 
+// handleBulkQueues deletes or purges the queues selected on the index page.
+// Every selected queue is attempted; the ones that fail are reported and the
+// others are handled.
+func (h *handler) handleBulkQueues(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
+	done, failed := 0, []string{}
+	for _, name := range sel.IDs {
+		var err error
+		switch sel.Action {
+		case "delete":
+			err = h.manager.DeleteQueue(name)
+		case "purge":
+			var q *queue.Queue
+			if q, err = h.manager.LookupQueue(name); err == nil {
+				err = q.Store().Purge(r.Context())
+			}
+		default:
+			err = fmt.Errorf("unknown action %q", sel.Action)
+		}
+		if err != nil {
+			h.log.Errorf("bulk %s of queue %q failed: %v", sel.Action, name, err)
+			failed = append(failed, name+": "+err.Error())
+			continue
+		}
+		h.log.Infof("bulk %s of queue %q", sel.Action, name)
+		done++
+	}
+	verb := "deleted"
+	if sel.Action == "purge" {
+		verb = "purged"
+	}
+	msg := fmt.Sprintf("%d queues %s", done, verb)
+	if done == 1 {
+		msg = fmt.Sprintf("1 queue %s", verb)
+	}
+	key := "success"
+	if len(failed) > 0 {
+		msg = fmt.Sprintf("%s. %d not %s: %s", msg, len(failed), verb, strings.Join(failed, "; "))
+		key = "error"
+	}
+	http.Redirect(w, r, "/?"+key+"="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
 // handlePurgeQueue removes all messages from a queue.
 func (h *handler) handlePurgeQueue(w http.ResponseWriter, r *http.Request, queueName string) {
 	if r.Method != http.MethodPost {

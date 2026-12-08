@@ -4,11 +4,14 @@
 <p class="muted">S3-compatible object storage. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Buckets}}
+<form method="POST" action="/buckets/bulk" data-bulk data-bulk-name="buckets">
+{{bulkBar "buckets" (bulkConfirm "delete" "Delete" "Delete the selected buckets? Buckets that still hold objects are kept." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>Region</th><th>Objects</th><th>Size</th><th>Versioning</th><th>Created</th></tr></thead>
+    <thead><tr>{{selectCell ""}}<th>Name</th><th>Region</th><th>Objects</th><th>Size</th><th>Versioning</th><th>Created</th></tr></thead>
     <tbody>
     {{range .V.Buckets}}
     <tr>
+        {{selectCell .Name (printf "bucket %s" .Name)}}
         <td data-label="Name" class="cell-wrap"><a href="/buckets/{{pathEscape .Name}}">{{.Name}}</a></td>
         <td data-label="Region">{{.Region}}</td>
         <td data-label="Objects" class="num">{{.ObjectCount}}</td>
@@ -19,6 +22,7 @@
     {{end}}
     </tbody>
 </table></div>
+</form>
 {{else}}
 <p class="empty-state">No buckets yet. Create one below, or run <code>aws s3 mb s3://my-bucket</code>.</p>
 {{end}}

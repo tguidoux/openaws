@@ -260,35 +260,52 @@ func (s *Service) DescribeInstanceInformation(ctx context.Context, in *DescribeI
 	for _, f := range in.InstanceInformationFilterList {
 		filters = append(filters, InstanceInformationStringFilter{Key: f.Key, Values: f.ValueSet})
 	}
+	offset, err := types.DecodeNextToken(in.NextToken)
+	if err != nil {
+		return nil, err
+	}
+	limit := in.MaxResults
+	if limit == 0 {
+		limit = 50
+	}
+	// Only the requested window is kept: matches before it are counted and
+	// matches after it only decide whether there is a next page.
 	var all []*InstanceInformation
-	err := s.store.View(func(r kv.Reader) error {
-		list, err := kv.ListJSON[Instance](r, bucketInstances, "")
-		if err != nil {
-			return err
-		}
-		for i := range list {
-			info := s.toInfo(&list[i])
+	matched := 0
+	err = s.store.View(func(r kv.Reader) error {
+		return kv.ScanJSON[Instance](r, bucketInstances, "", func(_ string, inst *Instance) error {
+			info := s.toInfo(inst)
 			ok, err := matchInstance(r, info, filters)
 			if err != nil {
 				return err
 			}
-			if ok {
+			if !ok {
+				return nil
+			}
+			if matched >= offset && len(all) < limit {
 				all = append(all, info)
 			}
-		}
-		return nil
+			matched++
+			if matched > offset+limit {
+				return kv.ErrStopScan
+			}
+			return nil
+		})
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, kv.ErrStopScan) {
 		return nil, err
 	}
-	page, next, err := types.Paginate(all, in.NextToken, in.MaxResults, 50, 50)
-	if err != nil {
-		return nil, err
+	if offset > matched {
+		return nil, types.NewInvalidNextToken()
 	}
-	if page == nil {
-		page = []*InstanceInformation{}
+	next := ""
+	if matched > offset+limit {
+		next = types.EncodeNextToken(offset + limit)
 	}
-	return &DescribeInstanceInformationOutput{InstanceInformationList: page, NextToken: next}, nil
+	if all == nil {
+		all = []*InstanceInformation{}
+	}
+	return &DescribeInstanceInformationOutput{InstanceInformationList: all, NextToken: next}, nil
 }
 
 // Deregister removes a managed instance (DeregisterManagedInstance).
@@ -388,11 +405,10 @@ func (s *Service) ResolveTargetsTx(r kv.Reader, targets []types.Target) ([]strin
 func (s *Service) PingCounts() (map[string]int, error) {
 	counts := map[string]int{PingOnline: 0, PingConnectionLost: 0}
 	err := s.store.View(func(r kv.Reader) error {
-		list, err := kv.ListJSON[Instance](r, bucketInstances, "")
-		for i := range list {
-			counts[s.PingStatus(&list[i])]++
-		}
-		return err
+		return kv.ScanJSON[Instance](r, bucketInstances, "", func(_ string, inst *Instance) error {
+			counts[s.PingStatus(inst)]++
+			return nil
+		})
 	})
 	return counts, err
 }

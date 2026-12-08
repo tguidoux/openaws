@@ -100,7 +100,7 @@ type Page struct {
 	// HideRefreshControl hides the panel header's Refresh control on static
 	// pages (Terraform, CLI setup, forms) where there is no data to refresh.
 	HideRefreshControl bool
-	Data    any
+	Data               any
 	// Crumbs are the ancestor pages between the service home and this page
 	// (e.g. a metric's namespace), rendered in the breadcrumb.
 	Crumbs []NavLink
@@ -402,6 +402,15 @@ func Funcs() template.FuncMap {
 		"copyCell":        CopyCell,
 		"copyLink":        CopyLink,
 		"middle":          MiddleEllipsis,
+		"selectCell":      SelectCell,
+		"selectCellForm":  SelectCellForm,
+		"bulkBar":         BulkBar,
+		"bulkAction": func(value, label string, danger bool) BulkAction {
+			return BulkAction{Value: value, Label: label, Danger: danger}
+		},
+		"bulkConfirm": func(value, label, confirm string, danger bool) BulkAction {
+			return BulkAction{Value: value, Label: label, Confirm: confirm, Danger: danger}
+		},
 	}
 }
 

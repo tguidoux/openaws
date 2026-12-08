@@ -1,11 +1,14 @@
 {{define "content"}}
 <div class="oa-page-head"><h1>Groups</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create group</a></div>
     {{if .V}}
+    <form method="POST" action="/groups/bulk" data-bulk data-bulk-name="groups">
+    {{bulkBar "groups" (bulkConfirm "delete" "Delete" "Delete the selected groups?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr><th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
+        <thead><tr>{{selectCell ""}}<th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
         <tbody>
         {{range .V}}
         <tr>
+            {{selectCell .GroupName (printf "group %s" .GroupName)}}
             <td data-label="Name" class="cell-wrap"><a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></td>
             <td data-label="Path" class="mono cell-wrap">{{.Path}}</td>
             <td data-label="ARN" class="small">{{copyCell .Arn 40}}</td>
@@ -14,6 +17,7 @@
         {{end}}
         </tbody>
     </table></div>
+    </form>
     {{else}}<p class="empty-state">No groups yet.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V}} open{{end}}>
     <summary>Create group</summary>

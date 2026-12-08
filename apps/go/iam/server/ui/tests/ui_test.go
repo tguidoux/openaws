@@ -132,3 +132,55 @@ func TestTerraformPage(t *testing.T) {
 	assert.Contains(t, body, `sts = &#34;http://localhost:9380&#34;`)
 	assert.Contains(t, body, `aws_iam_role`)
 }
+
+// TestBulkDeleteFromUI selects rows on a list page and deletes them in one
+// request: the rows that can be deleted go, the ones that cannot are
+// reported, and an empty selection is rejected.
+func TestBulkDeleteFromUI(t *testing.T) {
+	log := logger.New("test", logger.UncontextualLoggerType, slog.LevelError)
+	engine := iam.New(memory.New(), iam.Options{Region: "us-east-1", AccountID: "123456789012"})
+	for _, name := range []string{"alice", "bob", "carol"} {
+		_, err := engine.CreateUser(iam.CreateUserInput{UserName: name})
+		require.NoError(t, err)
+	}
+	// bob still has an access key and cannot be deleted.
+	_, err := engine.CreateAccessKey("bob")
+	require.NoError(t, err)
+	srv := openUI(ui.NewServer(0, engine, credentials.NewMemoryCredentialStore(), "http://localhost:9380", "us-east-1", "123456789012", false, log))
+	post := func(path string, form url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "http://"+req.Host)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// The list page renders a checkbox per row and the bulk form.
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/users", nil))
+	body := rec.Body.String()
+	assert.Contains(t, body, `action="/users/bulk" data-bulk`)
+	assert.Contains(t, body, `name="ids" value="alice"`)
+	assert.Contains(t, body, `data-select-all`)
+
+	// Nothing selected: the form is rejected.
+	rec = post("/users/bulk", url.Values{"action": {"delete"}})
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "error=select+at+least+one+row")
+
+	// alice and bob are selected: alice is deleted, bob is reported.
+	rec = post("/users/bulk", url.Values{"action": {"delete"}, "ids": {"alice", "bob", "alice"}})
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "1 user deleted. 1 not deleted: bob:", loc.Query().Get("error")[:len("1 user deleted. 1 not deleted: bob:")])
+
+	users, _, err := engine.ListUsers("", iam.Page{})
+	require.NoError(t, err)
+	names := make([]string, len(users))
+	for i, u := range users {
+		names[i] = u.UserName
+	}
+	assert.Equal(t, []string{"bob", "carol"}, names)
+}

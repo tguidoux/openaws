@@ -183,30 +183,27 @@ func (e *Engine) LatestHostedConfigurationVersion(appID, profileID string) (*Hos
 // ListHostedConfigurationVersions lists versions newest first, without
 // content. versionLabel filters by label (a trailing * matches a prefix).
 func (e *Engine) ListHostedConfigurationVersions(appID, profileID, versionLabel string, maxResults int, nextToken string) (Page[HostedConfigurationVersion], error) {
-	var out []HostedConfigurationVersion
+	var out Page[HostedConfigurationVersion]
 	err := e.store.View(func(r kv.Reader) error {
 		var p ConfigurationProfile
 		if err := getProfile(r, appID, profileID, &p); err != nil {
 			return err
 		}
-		all, err := kv.ListJSON[HostedConfigurationVersion](r, bucketVersions, key(appID, profileID)+"/")
+		// Versions are numbered in creation order and listed newest first.
+		// The content is not part of the listing.
+		page, err := pageNewestFirst[HostedConfigurationVersion](r, bucketVersions, key(appID, profileID)+"/", nextToken, maxResults, func(v *HostedConfigurationVersion) bool {
+			return labelMatches(versionLabel, v.VersionLabel)
+		})
 		if err != nil {
 			return err
 		}
-		for i := len(all) - 1; i >= 0; i-- {
-			v := all[i]
-			if !labelMatches(versionLabel, v.VersionLabel) {
-				continue
-			}
-			v.Content = nil
-			out = append(out, v)
+		for i := range page.Items {
+			page.Items[i].Content = nil
 		}
+		out = page
 		return nil
 	})
-	if err != nil {
-		return Page[HostedConfigurationVersion]{}, err
-	}
-	return paginate(out, maxResults, nextToken)
+	return out, err
 }
 
 func labelMatches(filter, label string) bool {

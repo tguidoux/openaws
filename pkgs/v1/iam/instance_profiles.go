@@ -2,6 +2,7 @@ package iam
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv"
@@ -117,16 +118,35 @@ func listInstanceProfiles(r kv.Reader) ([]*InstanceProfile, error) {
 // ListInstanceProfiles lists instance profiles, optionally filtered by path
 // prefix.
 func (e *Engine) ListInstanceProfiles(pathPrefix string, p Page) ([]*InstanceProfile, string, error) {
-	var profiles []*InstanceProfile
-	if err := e.store.View(func(r kv.Reader) error {
-		var err error
-		profiles, err = listInstanceProfiles(r)
-		return err
-	}); err != nil {
+	limit, err := pageLimit(p)
+	if err != nil {
 		return nil, "", err
 	}
-	profiles = filterPath(profiles, pathPrefix, func(p *InstanceProfile) string { return p.Path })
-	return paginate(profiles, p)
+	prefix := normalizedPathPrefix(pathPrefix)
+	var out []*InstanceProfile
+	var next string
+	err = e.store.View(func(r kv.Reader) error {
+		var err error
+		page, marker, err := listPage[InstanceProfile](r, bucketInstanceProfiles, p.Marker, limit, func(v *InstanceProfile) bool {
+			return prefix == "" || strings.HasPrefix(v.Path, prefix)
+		})
+		if err != nil {
+			return err
+		}
+		out = make([]*InstanceProfile, len(page))
+		for i := range page {
+			if err := resolveRoles(r, &page[i]); err != nil {
+				return err
+			}
+			out[i] = &page[i]
+		}
+		next = marker
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, next, nil
 }
 
 // ListInstanceProfilesForRole lists the instance profiles that contain a

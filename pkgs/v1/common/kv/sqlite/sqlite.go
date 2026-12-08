@@ -130,28 +130,55 @@ func (r *reader) Get(bucket, key string) ([]byte, error) {
 // functions are undefined for text containing NUL bytes, which domain
 // packages use as key separators, while BINARY comparisons are memcmp-based.
 func (r *reader) List(bucket, prefix string) ([]kv.Entry, error) {
-	query := `SELECT key, value FROM kv WHERE bucket = ? AND key >= ? ORDER BY key`
+	var out []kv.Entry
+	err := r.Scan(bucket, prefix, func(e kv.Entry) error {
+		out = append(out, e)
+		return nil
+	})
+	return out, err
+}
+
+// Scan implements kv.Reader. Rows are streamed: only the entries fn accepts
+// are read from the database, so a caller that stops early does not pay for
+// the rest of the range.
+func (r *reader) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+	return r.scan(bucket, prefix, fn, false)
+}
+
+// ScanReverse implements kv.Reader.
+func (r *reader) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+	return r.scan(bucket, prefix, fn, true)
+}
+
+func (r *reader) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
+	order := "ASC"
+	if reverse {
+		order = "DESC"
+	}
+	query := fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = ?1 AND key >= ?2 ORDER BY key %s`, order)
 	args := []any{bucket, prefix}
 	if end, ok := prefixEnd(prefix); ok {
-		query = `SELECT key, value FROM kv WHERE bucket = ? AND key >= ? AND key < ? ORDER BY key`
+		query = fmt.Sprintf(`SELECT key, value FROM kv WHERE bucket = ?1 AND key >= ?2 AND key < ?3 ORDER BY key %s`, order)
 		args = append(args, end)
 	}
 	rows, err := r.q.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("listing %s/%s: %w", bucket, prefix, err)
+		return fmt.Errorf("listing %s/%s: %w", bucket, prefix, err)
 	}
 	defer rows.Close()
-	var out []kv.Entry
 	for rows.Next() {
 		var e kv.Entry
 		if err := rows.Scan(&e.Key, &e.Value); err != nil {
-			return nil, fmt.Errorf("scanning %s: %w", bucket, err)
+			return fmt.Errorf("scanning %s: %w", bucket, err)
 		}
-		if strings.HasPrefix(e.Key, prefix) {
-			out = append(out, e)
+		if !strings.HasPrefix(e.Key, prefix) {
+			continue
+		}
+		if err := fn(e); err != nil {
+			return err
 		}
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 type tx struct {

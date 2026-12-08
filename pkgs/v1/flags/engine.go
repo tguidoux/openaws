@@ -13,6 +13,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -180,6 +182,64 @@ func paginate[T any](items []T, maxResults int, nextToken string) (Page[T], erro
 	}
 	if page.Items == nil {
 		page.Items = []T{}
+	}
+	return page, nil
+}
+
+// pageNewestFirst reads one page of the records of bucket stored under
+// prefix, newest first (keys are zero-padded sequence numbers, so descending
+// key order is newest first). Only the records of the page are decoded.
+//
+// The token is the key of the last record returned; tokens issued before
+// this format (offsets) are still accepted.
+func pageNewestFirst[T any](r kv.Reader, bucket, prefix, nextToken string, maxResults int, keep func(*T) bool) (Page[T], error) {
+	if maxResults <= 0 || maxResults > maxPageSize {
+		maxResults = maxPageSize
+	}
+	before := ""
+	skip := 0
+	if nextToken != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(nextToken)
+		if err != nil {
+			return Page[T]{}, badRequest("invalid NextToken")
+		}
+		if n, err := strconv.Atoi(string(raw)); err == nil && n >= 0 {
+			skip = n
+		} else {
+			before = string(raw)
+		}
+	}
+	items := make([]T, 0, maxResults)
+	page := Page[T]{Items: items}
+	lastKey := ""
+	err := r.ScanReverse(bucket, prefix, func(en kv.Entry) error {
+		if before != "" && en.Key >= before {
+			return nil
+		}
+		if skip > 0 {
+			skip--
+			return nil
+		}
+		var v T
+		if err := json.Unmarshal(en.Value, &v); err != nil {
+			return fmt.Errorf("decoding %s/%s: %w", bucket, en.Key, err)
+		}
+		if keep != nil && !keep(&v) {
+			return nil
+		}
+		if len(page.Items) == maxResults {
+			page.NextToken = base64.RawURLEncoding.EncodeToString([]byte(lastKey))
+			return kv.ErrStopScan
+		}
+		page.Items = append(page.Items, v)
+		lastKey = en.Key
+		return nil
+	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
+	if err != nil {
+		return Page[T]{}, err
 	}
 	return page, nil
 }

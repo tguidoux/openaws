@@ -107,7 +107,9 @@
 {{end}}
 
 {{define "issueRow"}}{{$app := .App}}{{with .Issue}}
-<a href="{{$app.Base}}/issue/{{.Identifier}}" class="ot-row{{if .ArchivedAt}} ot-archived{{end}}" data-issue="{{.Identifier}}">
+<div class="ot-row-wrap{{if .ArchivedAt}} ot-archived{{end}}" data-select-row-wrap>
+    <label class="ot-row-select"><input type="checkbox" name="ids" value="{{.Identifier}}" data-select-row aria-label="Select issue {{.Identifier}}"></label>
+<a href="{{$app.Base}}/issue/{{.Identifier}}" class="ot-row" data-issue="{{.Identifier}}">
     <span class="ot-row-prio" title="{{priorityLabel .Priority}}">{{priorityIcon .Priority}}</span>
     <span class="ot-row-id">{{.Identifier}}</span>
     <span class="ot-row-state" title="{{with index $app.StateByID .StateId}}{{.Name}}{{end}}">{{stateIcon (index $app.StateByID .StateId)}}</span>
@@ -121,6 +123,7 @@
         {{template "avatar" (index $app.MemberByID .AssigneeId)}}
     </span>
 </a>
+</div>
 {{end}}{{end}}
 
 {{define "issueCard"}}{{$app := .App}}{{with .Issue}}
@@ -169,6 +172,7 @@
         <label class="ot-check"><input type="checkbox" name="archived" value="1"{{if $v.Archived}} checked{{end}} data-autosubmit> Archived</label>
     </form>
     <div class="ot-view-switch">
+        {{if eq $v.View "list"}}<label class="ot-check" title="Select all issues"><input type="checkbox" data-select-all form="ot-bulk-issues" aria-label="Select all issues"></label>{{end}}
         <div class="ot-seg" role="group" aria-label="Group by">
             {{range (list "state" "priority" "assignee" "project")}}<a href="{{$v.Link $v.View .}}" class="ot-seg-btn{{if eq . $v.Group}} active{{end}}">{{title .}}</a>{{end}}
         </div>
@@ -195,6 +199,28 @@
 </div>
 {{else}}
 {{if $v.Groups}}
+<form method="POST" action="{{$app.Base}}/issues/bulk" id="ot-bulk-issues" data-bulk data-bulk-name="issues" class="ot-bulk-form">
+    <input type="hidden" name="back" value="{{$path}}">
+    <div class="ot-bulk-bar" data-bulk-bar hidden>
+        <span class="ot-bulk-count" data-bulk-count aria-live="polite"></span>
+        <label class="ot-bulk-field"><span class="sr-only">Status</span>
+            <select name="bulk_state" class="input-sm" aria-label="Status">
+                <option value="">Set status…</option>
+                {{range stateTypes}}<option value="{{.}}">{{stateTypeName .}}</option>{{end}}
+            </select>
+        </label>
+        <button type="submit" name="action" value="state" class="btn btn-sm btn-secondary" data-needs="bulk_state">Set status</button>
+        <label class="ot-bulk-field"><span class="sr-only">Assignee</span>
+            <select name="bulk_assignee" class="input-sm" aria-label="Assignee">
+                <option value="">Unassigned</option>
+                {{range $app.Members}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}
+            </select>
+        </label>
+        <button type="submit" name="action" value="assign" class="btn btn-sm btn-secondary" data-needs="bulk_assignee" data-needs-empty="1">Assign</button>
+        <button type="submit" name="action" value="archive" class="btn btn-sm btn-secondary">Archive</button>
+        <button type="submit" name="action" value="unarchive" class="btn btn-sm btn-secondary">Restore</button>
+        <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger" data-confirm="Delete the selected issues? This cannot be undone.">Delete</button>
+    </div>
 <div class="ot-list">
     {{range $v.Groups}}
     <details class="ot-group" open>
@@ -206,6 +232,7 @@
     </details>
     {{end}}
 </div>
+</form>
 {{else}}
 <div class="ot-empty">
     <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 20h16M16 26h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>

@@ -2,6 +2,9 @@ package s3
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -41,44 +44,46 @@ func (e *Engine) ListObjects(ctx context.Context, in *ListObjectsInput) (*ListOb
 		if maxKeys == 0 {
 			return nil
 		}
-		entries, err := r.List(bucketObjects, in.Bucket+sep+in.Prefix)
-		if err != nil {
-			return err
-		}
+		// The scan stops as soon as the page is full, so listing a page of a
+		// large bucket does not read the rest of it.
 		lastPrefix := ""
 		count := 0
-		for _, ent := range entries {
+		err := r.Scan(bucketObjects, in.Bucket+sep+in.Prefix, func(ent kv.Entry) error {
 			key := strings.TrimPrefix(ent.Key, in.Bucket+sep)
 			if key <= in.StartAfter {
-				continue
+				return nil
 			}
 			if cp := commonPrefix(key, in.Prefix, in.Delimiter); cp != "" {
 				if cp == lastPrefix || cp <= in.StartAfter && strings.HasPrefix(in.StartAfter, cp) {
-					continue
+					return nil
 				}
 				if count == maxKeys {
 					out.IsTruncated = true
-					return nil
+					return kv.ErrStopScan
 				}
 				lastPrefix = cp
 				out.CommonPrefixes = append(out.CommonPrefixes, cp)
 				out.NextMarker = cp
 				count++
-				continue
+				return nil
 			}
 			if count == maxKeys {
 				out.IsTruncated = true
-				return nil
+				return kv.ErrStopScan
 			}
 			var o Object
-			if err := kv.GetJSON(r, bucketObjects, ent.Key, &o); err != nil {
-				return err
+			if err := json.Unmarshal(ent.Value, &o); err != nil {
+				return fmt.Errorf("decoding %s: %w", ent.Key, err)
 			}
 			out.Objects = append(out.Objects, o)
 			out.NextMarker = key
 			count++
+			return nil
+		})
+		if errors.Is(err, kv.ErrStopScan) {
+			err = nil
 		}
-		return nil
+		return err
 	})
 	return out, err
 }

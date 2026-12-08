@@ -243,6 +243,7 @@ func NewServer(port int, engine *codedeploy.Engine, store credentials.Credential
 
 	mux.HandleFunc("GET /{$}", h.index)
 	mux.HandleFunc("POST /apps", h.createApp)
+	mux.HandleFunc("POST /apps/bulk", h.bulkApps)
 	mux.HandleFunc("GET /apps/{app}", h.appPage)
 	mux.HandleFunc("POST /apps/{app}/delete", h.deleteApp)
 	mux.HandleFunc("POST /apps/{app}/groups", h.createGroup)
@@ -412,6 +413,40 @@ func (h *handler) appPage(w http.ResponseWriter, r *http.Request) {
 		"Approvals": approvals{Deployments: waiting, Return: appPath},
 		"Return":    appPath,
 	})
+}
+
+// bulkApps deletes the applications selected on the index page. Every
+// selected application is attempted; the ones the engine refuses (an
+// application that still has deployment groups) are reported and the others
+// are deleted.
+func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
+	if sel.Action != "delete" {
+		http.Redirect(w, r, "/?error="+url.QueryEscape("Unsupported action "+sel.Action), http.StatusSeeOther)
+		return
+	}
+	done, failed := 0, []string{}
+	for _, name := range sel.IDs {
+		if err := h.engine.DeleteApplication(name); err != nil {
+			failed = append(failed, name+": "+err.Error())
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d applications deleted", done)
+	if done == 1 {
+		msg = "1 application deleted"
+	}
+	key := "success"
+	if len(failed) > 0 {
+		msg = fmt.Sprintf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; "))
+		key = "error"
+	}
+	http.Redirect(w, r, "/?"+key+"="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
 func (h *handler) deleteApp(w http.ResponseWriter, r *http.Request) {

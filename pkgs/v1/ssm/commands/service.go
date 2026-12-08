@@ -165,8 +165,15 @@ func (s *Service) Send(ctx context.Context, in *SendCommandInput) (*SendCommandO
 
 // List lists commands (ListCommands).
 func (s *Service) List(ctx context.Context, in *ListCommandsInput) (*ListCommandsOutput, error) {
+	// Commands are listed newest first, so the whole history must be seen
+	// before the page is known; invocations are read in one scan grouped by
+	// command instead of one range scan per command.
 	var all []*Command
 	err := s.store.View(func(r kv.Reader) error {
+		invs, err := s.invocationsByCommand(r, in.CommandID)
+		if err != nil {
+			return err
+		}
 		cmds, err := s.loadCommands(r, in.CommandID)
 		if err != nil {
 			return err
@@ -175,11 +182,7 @@ func (s *Service) List(ctx context.Context, in *ListCommandsInput) (*ListCommand
 			if in.InstanceID != "" && !slices.Contains(cmd.InstanceIDs, in.InstanceID) {
 				continue
 			}
-			invs, err := s.invocationsFor(r, cmd.CommandID)
-			if err != nil {
-				return err
-			}
-			c := toCommand(cmd, invs)
+			c := toCommand(cmd, invs[cmd.CommandID])
 			ok, err := matchCommandFilters(cmd.RequestedDateTime, c.Status, cmd.DocumentName, in.Filters)
 			if err != nil {
 				return err
@@ -207,16 +210,16 @@ func (s *Service) List(ctx context.Context, in *ListCommandsInput) (*ListCommand
 func (s *Service) ListInvocations(ctx context.Context, in *ListCommandInvocationsInput) (*ListCommandInvocationsOutput, error) {
 	var all []*CommandInvocation
 	err := s.store.View(func(r kv.Reader) error {
+		invs, err := s.invocationsByCommand(r, in.CommandID)
+		if err != nil {
+			return err
+		}
 		cmds, err := s.loadCommands(r, in.CommandID)
 		if err != nil {
 			return err
 		}
 		for _, cmd := range cmds {
-			invs, err := s.invocationsFor(r, cmd.CommandID)
-			if err != nil {
-				return err
-			}
-			for _, inv := range invs {
+			for _, inv := range invs[cmd.CommandID] {
 				if in.InstanceID != "" && inv.InstanceID != in.InstanceID {
 					continue
 				}
@@ -479,6 +482,10 @@ func (s *Service) Report(instanceID, commandID string, res *agentproto.CommandRe
 func (s *Service) Sweep() (int, error) {
 	timedOut := 0
 	err := s.store.Update(func(tx kv.Tx) error {
+		invs, err := s.invocationsByCommand(tx, "")
+		if err != nil {
+			return err
+		}
 		cmds, err := kv.ListJSON[command](tx, bucketCommands, "")
 		if err != nil {
 			return err
@@ -486,11 +493,7 @@ func (s *Service) Sweep() (int, error) {
 		now := types.Now()
 		for i := range cmds {
 			cmd := &cmds[i]
-			invs, err := s.invocationsFor(tx, cmd.CommandID)
-			if err != nil {
-				return err
-			}
-			for _, inv := range invs {
+			for _, inv := range invs[cmd.CommandID] {
 				if isTerminal(inv.Status) {
 					continue
 				}
@@ -578,6 +581,22 @@ func (s *Service) loadInvocation(r kv.Reader, commandID, instanceID string) (*in
 		return nil, err
 	}
 	return &inv, nil
+}
+
+// invocationsByCommand loads the invocations of every command (or of
+// commandID only) in one scan of the invocation bucket, grouped by command.
+func (s *Service) invocationsByCommand(r kv.Reader, commandID string) (map[string][]*invocation, error) {
+	prefix := ""
+	if commandID != "" {
+		prefix = commandID + "\x00"
+	}
+	out := map[string][]*invocation{}
+	err := kv.ScanJSON[invocation](r, bucketInvocations, prefix, func(key string, inv *invocation) error {
+		cmd := key[:strings.IndexByte(key, 0)]
+		out[cmd] = append(out[cmd], inv)
+		return nil
+	})
+	return out, err
 }
 
 func (s *Service) invocationsFor(r kv.Reader, commandID string) ([]*invocation, error) {
@@ -812,15 +831,19 @@ func validateRate(v, field string) error {
 // Stats returns the number of commands and how many are still active.
 func (s *Service) Stats() (total, active int, err error) {
 	err = s.store.View(func(r kv.Reader) error {
-		invs, err := kv.ListJSON[invocation](r, bucketInvocations, "")
-		for i := range invs {
-			if !isTerminal(invs[i].Status) {
+		err := kv.ScanJSON[invocation](r, bucketInvocations, "", func(_ string, inv *invocation) error {
+			if !isTerminal(inv.Status) {
 				active++
 			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
-		cmds, err2 := r.List(bucketCommands, "")
-		total = len(cmds)
-		return errors.Join(err, err2)
+		return r.Scan(bucketCommands, "", func(kv.Entry) error {
+			total++
+			return nil
+		})
 	})
 	return total, active, err
 }

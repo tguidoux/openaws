@@ -131,9 +131,12 @@ func NewServer(port int, engine *flags.Engine, store credentials.CredentialStore
 	mux.HandleFunc("GET /apps/{app}/sdkkeys", h.sdkKeysPage)
 	mux.HandleFunc("POST /apps/{app}/sdkkeys", h.createSDKKey)
 	mux.HandleFunc("POST /apps/{app}/sdkkeys/{id}/delete", h.deleteSDKKey)
+	mux.HandleFunc("POST /apps/{app}/sdkkeys/bulk", h.bulkDelete)
+	mux.HandleFunc("POST /apps/bulk", h.bulkDelete)
 	mux.HandleFunc("GET /strategies", h.strategiesPage)
 	mux.HandleFunc("POST /strategies", h.createStrategy)
 	mux.HandleFunc("POST /strategies/{id}/delete", h.deleteStrategy)
+	mux.HandleFunc("POST /strategies/bulk", h.bulkDelete)
 	mux.HandleFunc("GET /audit", h.auditPage)
 	mux.HandleFunc("GET /api/apps/{app}/environments/{env}/deployments", h.apiDeployments)
 

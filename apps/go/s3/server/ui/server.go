@@ -96,6 +96,7 @@ func NewServer(port int, engine *s3.Engine, store credentials.CredentialStore, e
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", h.index)
 	mux.HandleFunc("POST /buckets", h.createBucket)
+	mux.HandleFunc("POST /buckets/bulk", h.bulkBuckets)
 	mux.HandleFunc("GET /buckets/{bucket}", h.bucketPage)
 	mux.HandleFunc("POST /buckets/{bucket}/delete", h.deleteBucket)
 	mux.HandleFunc("POST /buckets/{bucket}/versioning", h.putVersioning)

@@ -140,3 +140,54 @@ func TestTerraformPage(t *testing.T) {
 	assert.Contains(t, body, "no AWS counterpart")
 	assert.NotContains(t, body, `id="terraform-provider"`)
 }
+
+// TestBulkIssuesFromUI selects issues on the list and applies one action to
+// all of them: a status change, an assignment, archiving and deletion. An
+// action that needs a value is rejected without one.
+func TestBulkIssuesFromUI(t *testing.T) {
+	f := newFixture(t)
+	require.Equal(t, http.StatusSeeOther, f.post(t, "/workspaces", url.Values{"name": {"Acme"}, "urlKey": {"acme"}, "teamKey": {"eng"}, "teamName": {"Engineering"}}, nil).Code)
+	team, err := f.engine.ListTeams(context.Background(), &tickets.ListTeamsInput{WorkspaceId: wsID(t, f)})
+	require.NoError(t, err)
+	teamID := team.Teams[0].TeamId
+	for _, title := range []string{"One", "Two", "Three", "Four"} {
+		require.Equal(t, http.StatusSeeOther, f.post(t, "/w/acme/issues", url.Values{"TeamId": {teamID}, "Title": {title}, "StateType": {"STARTED"}}, nil).Code)
+	}
+	bulk := func(form url.Values) *httptest.ResponseRecorder {
+		return f.post(t, "/w/acme/issues/bulk", form, nil)
+	}
+	stateOf := func(id string) string {
+		is, err := f.engine.GetIssue(context.Background(), &tickets.GetIssueInput{IssueId: id})
+		require.NoError(t, err)
+		return is.Issue.StateType
+	}
+
+	// The list renders a checkbox per issue and the bulk form.
+	body := f.get(t, "/w/acme/issues").Body.String()
+	assert.Contains(t, body, `action="/w/acme/issues/bulk"`)
+	assert.Contains(t, body, `name="ids" value="ENG-1"`)
+
+	// A status change needs a status.
+	rec := bulk(url.Values{"action": {"state"}, "ids": {"ENG-1"}})
+	assert.Contains(t, rec.Header().Get("Location"), "error=choose+a+status+to+apply")
+
+	// Set status: every selected issue moves to the completed state of its team.
+	rec = bulk(url.Values{"action": {"state"}, "bulk_state": {"COMPLETED"}, "ids": {"ENG-1", "ENG-2"}})
+	assert.Contains(t, rec.Header().Get("Location"), "success=2+issues+updated")
+	assert.Equal(t, tickets.StateCompleted, stateOf("ENG-1"))
+	assert.Equal(t, tickets.StateCompleted, stateOf("ENG-2"))
+	assert.Equal(t, tickets.StateStarted, stateOf("ENG-3"))
+
+	// Archive.
+	rec = bulk(url.Values{"action": {"archive"}, "ids": {"ENG-3"}})
+	assert.Contains(t, rec.Header().Get("Location"), "success=1+issue+archived")
+	is, err := f.engine.GetIssue(context.Background(), &tickets.GetIssueInput{IssueId: "ENG-3"})
+	require.NoError(t, err)
+	assert.NotNil(t, is.Issue.ArchivedAt)
+
+	// Delete, with one id that does not exist: the others are deleted and it is reported.
+	rec = bulk(url.Values{"action": {"delete"}, "ids": {"ENG-1", "ENG-9"}})
+	assert.Contains(t, rec.Header().Get("Location"), "error=1+issue+deleted")
+	_, err = f.engine.GetIssue(context.Background(), &tickets.GetIssueInput{IssueId: "ENG-1"})
+	assert.Error(t, err)
+}

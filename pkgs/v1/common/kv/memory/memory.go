@@ -80,6 +80,26 @@ func (t *tx) Get(bucket, key string) ([]byte, error) {
 }
 
 func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
+	var out []kv.Entry
+	err := t.Scan(bucket, prefix, func(e kv.Entry) error {
+		out = append(out, e)
+		return nil
+	})
+	return out, err
+}
+
+// Scan implements kv.Reader. Matching keys are sorted before fn is called
+// so entries are always visited in key order.
+func (t *tx) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+	return t.scan(bucket, prefix, fn, false)
+}
+
+// ScanReverse implements kv.Reader.
+func (t *tx) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+	return t.scan(bucket, prefix, fn, true)
+}
+
+func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
 	merged := make(map[string][]byte)
 	for k, v := range t.store.buckets[bucket] {
 		if strings.HasPrefix(k, prefix) {
@@ -96,12 +116,25 @@ func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
 			merged[k] = v
 		}
 	}
-	out := make([]kv.Entry, 0, len(merged))
-	for k, v := range merged {
-		out = append(out, kv.Entry{Key: k, Value: bytes.Clone(v)})
+	keys := make([]string, 0, len(merged))
+	for k := range merged {
+		keys = append(keys, k)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
-	return out, nil
+	sort.Strings(keys)
+	if reverse {
+		for i := len(keys) - 1; i >= 0; i-- {
+			if err := fn(kv.Entry{Key: keys[i], Value: bytes.Clone(merged[keys[i]])}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, k := range keys {
+		if err := fn(kv.Entry{Key: k, Value: bytes.Clone(merged[k])}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *tx) Put(bucket, key string, value []byte) error {

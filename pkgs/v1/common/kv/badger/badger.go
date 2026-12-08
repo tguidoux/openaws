@@ -88,20 +88,61 @@ func (t *tx) Get(bucket, key string) ([]byte, error) {
 }
 
 func (t *tx) List(bucket, prefix string) ([]kv.Entry, error) {
+	var out []kv.Entry
+	err := t.Scan(bucket, prefix, func(e kv.Entry) error {
+		out = append(out, e)
+		return nil
+	})
+	return out, err
+}
+
+// Scan implements kv.Reader.
+func (t *tx) Scan(bucket, prefix string, fn func(kv.Entry) error) error {
+	return t.scan(bucket, prefix, fn, false)
+}
+
+// ScanReverse implements kv.Reader.
+func (t *tx) ScanReverse(bucket, prefix string, fn func(kv.Entry) error) error {
+	return t.scan(bucket, prefix, fn, true)
+}
+
+func (t *tx) scan(bucket, prefix string, fn func(kv.Entry) error, reverse bool) error {
 	bucketPrefix := []byte(keyPrefix + bucket + "\x00")
 	scan := append(append([]byte{}, bucketPrefix...), prefix...)
-	it := t.txn.NewIterator(badger.IteratorOptions{Prefix: scan, PrefetchValues: true, PrefetchSize: 100})
+	opts := badger.IteratorOptions{Prefix: scan, PrefetchValues: true, PrefetchSize: 100}
+	opts.Reverse = reverse
+	it := t.txn.NewIterator(opts)
 	defer it.Close()
-	var out []kv.Entry
-	for it.Seek(scan); it.ValidForPrefix(scan); it.Next() {
+	// A reverse iterator is positioned at the end of the range: seek to the
+	// first key after it.
+	seek := scan
+	if reverse {
+		seek = prefixEnd(scan)
+	}
+	for it.Seek(seek); it.ValidForPrefix(scan); it.Next() {
 		item := it.Item()
 		v, err := item.ValueCopy(nil)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", bucket, err)
+			return fmt.Errorf("reading %s: %w", bucket, err)
 		}
-		out = append(out, kv.Entry{Key: string(item.Key()[len(bucketPrefix):]), Value: v})
+		if err := fn(kv.Entry{Key: string(item.Key()[len(bucketPrefix):]), Value: v}); err != nil {
+			return err
+		}
 	}
-	return out, nil
+	return nil
+}
+
+// prefixEnd returns the smallest key greater than every key with the given
+// prefix (the prefix itself when it is all 0xff, which cannot be exceeded).
+func prefixEnd(prefix []byte) []byte {
+	end := append([]byte{}, prefix...)
+	for i := len(end) - 1; i >= 0; i-- {
+		if end[i] < 0xff {
+			end[i]++
+			return end[:i+1]
+		}
+	}
+	return prefix
 }
 
 func (t *tx) Put(bucket, key string, value []byte) error {

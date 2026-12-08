@@ -26,11 +26,15 @@
 
 {{$rows := index .Data "Dashboards"}}
 {{if $rows}}
+<form method="POST" action="/dashboards/bulk?account={{.Account}}" id="bulk-dashboards" data-bulk data-bulk-name="dashboards">
+{{if index .Data "CanCreate"}}{{bulkBar "dashboards" (bulkConfirm "delete" "Delete" "Delete the selected dashboards? This cannot be undone." true)}}{{end}}
+</form>
 <div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>Created by</th><th>Last modified</th><th class="num">Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr>{{if index .Data "CanCreate"}}{{selectCellForm "bulk-dashboards" "" ""}}{{else}}<th class="select-cell"></th>{{end}}<th>Name</th><th>Created by</th><th>Last modified</th><th class="num">Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {{range $rows}}
         <tr>
+            {{if index $.Data "CanCreate"}}{{selectCellForm "bulk-dashboards" .Name (printf "dashboard %s" .Name)}}{{else}}<td class="select-cell"></td>{{end}}
             <td data-label="Name" class="cell-wrap"><a href="/dashboards/{{pathEscape .Name}}?account={{$.Account}}">{{.Name}}</a></td>
             <td data-label="Created by" class="cell-wrap">{{.CreatedBy}}</td>
             <td data-label="Last modified">{{.LastModified}}</td>

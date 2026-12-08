@@ -6,11 +6,14 @@
     <a href="/policies?scope=Local" class="nav-link{{if eq .V.Scope "Local"}} active{{end}}">Customer managed</a>
     <a href="/policies?scope=AWS" class="nav-link{{if eq .V.Scope "AWS"}} active{{end}}">AWS managed</a>
 </div>
+    <form method="POST" action="/policies/bulk" data-bulk data-bulk-name="policies">
+    {{bulkBar "policies" (bulkConfirm "delete" "Delete" "Delete the selected customer managed policies? AWS managed policies cannot be deleted." true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr><th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
+        <thead><tr>{{selectCell ""}}<th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
         <tbody>
         {{range .V.Policies}}
         <tr>
+            {{if .AWSManaged}}<td class="select-cell"></td>{{else}}{{selectCell .Arn (printf "policy %s" .PolicyName)}}{{end}}
             <td data-label="Name" class="cell-wrap"><a href="/policy?arn={{.Arn}}" title="{{.Arn}}">{{.PolicyName}}</a></td>
             <td data-label="Type">{{if .AWSManaged}}<span class="badge badge-standard">AWS managed</span>{{else}}<span class="badge badge-success">Customer managed</span>{{end}}</td>
             <td data-label="Attachments" class="num">{{.AttachmentCount}}</td>
@@ -19,6 +22,7 @@
         {{end}}
         </tbody>
     </table></div>
+    </form>
 <details class="card oa-create" id="create">
     <summary>Create policy</summary>
     <form method="POST" action="/policies">

@@ -15,9 +15,14 @@ import (
 	"github.com/tguidoux/openaws/pkgs/v1/common/kv/memory"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
 	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agenthub"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/agentproto"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/parameters"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/sessions"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/tags"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/types"
 )
@@ -26,6 +31,7 @@ type fixture struct {
 	srv    *ui.Server
 	params *parameters.Service
 	docs   *documents.Service
+	inst   *instances.Service
 }
 
 func newFixture(t *testing.T, metrics bool) *fixture {
@@ -293,4 +299,76 @@ func TestTerraformPage(t *testing.T) {
 	assert.Contains(t, body, `ssm = &#34;http://localhost:9330&#34;`)
 	assert.Contains(t, body, `kms = &#34;http://localhost:9330&#34;`)
 	assert.Contains(t, body, `aws_ssm_parameter`)
+}
+
+// TestBulkDeleteParameters selects parameters on the list page and deletes
+// them in one request. More than ten are split into the engine's batches of
+// ten, and names that do not exist are reported.
+func TestBulkDeleteParameters(t *testing.T) {
+	f := newFixture(t, false)
+	for i := 0; i < 13; i++ {
+		f.put(t, "/app/key-"+strings.Repeat("x", i+1), "v", parameters.TypeString)
+	}
+
+	body := f.get("/parameters").Body.String()
+	assert.Contains(t, body, `action="/parameters/bulk" data-bulk`)
+	assert.Contains(t, body, `name="ids" value="/app/key-x"`)
+
+	// Nothing selected is rejected.
+	rec := f.post("/parameters/bulk", url.Values{"action": {"delete"}})
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "error=select+at+least+one+row")
+
+	ids := []string{}
+	for i := 0; i < 13; i++ {
+		ids = append(ids, "/app/key-"+strings.Repeat("x", i+1))
+	}
+	ids = append(ids, "/app/missing")
+	rec = f.post("/parameters/bulk", url.Values{"action": {"delete"}, "ids": ids})
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "13 parameters deleted. 1 not deleted: /app/missing: not found", loc.Query().Get("error"))
+
+	left, err := f.params.Describe(context.Background(), &parameters.DescribeParametersInput{})
+	require.NoError(t, err)
+	assert.Empty(t, left.Parameters)
+}
+
+// newFleetFixture builds the UI with every service, so the fleet pages are
+// registered.
+func newFleetFixture(t *testing.T) *fixture {
+	t.Helper()
+	store := memory.New()
+	account := types.Account{AccountID: "123456789012", Region: "us-east-1"}
+	k, err := kms.New(store, account, kms.Options{MasterKey: "test"})
+	require.NoError(t, err)
+	tg := tags.New(store)
+	p := parameters.New(store, k, tg, account, parameters.Options{})
+	d, err := documents.New(store, tg, account)
+	require.NoError(t, err)
+	inst := instances.New(store, tg, instances.Options{})
+	hub := agenthub.New()
+	srv := openUI(ui.NewServer(0, ui.Deps{
+		Parameters: p, Documents: d, Instances: inst,
+		Commands: commands.New(store, d, inst, hub, nil), Sessions: sessions.New(store, d, inst, hub, account, sessions.Options{}, nil),
+		KMS: k, Tags: tg, Credentials: credentials.NewMemoryCredentialStore(),
+		EndpointURL: "http://localhost:9330", Region: "us-east-1", AccountID: "123456789012",
+	}, logger.New("ui-test", logger.UncontextualLoggerType), nil))
+	return &fixture{srv: srv, params: p, docs: d, inst: inst}
+}
+
+// TestFleetPageRendersBulkForms checks that the fleet page offers selection
+// for instances and activations although their rows hold forms of their own.
+func TestFleetPageRendersBulkForms(t *testing.T) {
+	f := newFleetFixture(t)
+	act, err := f.inst.CreateActivation(context.Background(), &instances.CreateActivationInput{IamRole: "r"})
+	require.NoError(t, err)
+	_, err = f.inst.Register(context.Background(), &agentproto.RegisterRequest{ActivationID: act.ActivationID, ActivationCode: act.ActivationCode, AgentInfo: agentproto.AgentInfo{ComputerName: "h"}})
+	require.NoError(t, err)
+
+	body := f.get("/instances").Body.String()
+	assert.Contains(t, body, `id="bulk-instances" data-bulk`)
+	assert.Contains(t, body, `id="bulk-activations" data-bulk`)
+	assert.Contains(t, body, `data-select-all aria-label="Select all rows"`, "the header checkbox is rendered")
 }

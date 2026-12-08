@@ -35,6 +35,7 @@ func NewServer(port int, manager *queue.QueueManager, credStore credentials.Cred
 	mux.HandleFunc("/queues/new", h.handleCreateQueueForm)
 	mux.HandleFunc("/queues/create", h.handleCreateQueue)
 	mux.HandleFunc("/queues/", h.handleQueueRoutes)
+	mux.HandleFunc("/queues/bulk", h.handleBulkQueues)
 	mux.HandleFunc("/credentials", h.creds.List)
 	mux.HandleFunc("/credentials/create", h.handleCreateCredential)
 	mux.HandleFunc("/credentials/", h.handleCredentialRoutes)

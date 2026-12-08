@@ -25,11 +25,15 @@
 </div>
 
 {{if .Instances}}
+<form method="POST" action="/instances/bulk" id="bulk-instances" data-bulk data-bulk-name="instances">
+{{bulkBar "instances" (bulkConfirm "deregister" "Deregister" "Deregister the selected instances? Their agents will need a new activation." true)}}
+</form>
 <div class="table-wrap"><table class="table" id="instance-table">
-    <thead><tr><th>Instance ID</th><th>Name</th><th>Ping</th><th>Platform</th><th>IP</th><th>Agent</th><th>Last ping</th><th>Tags</th><th></th></tr></thead>
+    <thead><tr>{{selectCellForm "bulk-instances" "" ""}}<th>Instance ID</th><th>Name</th><th>Ping</th><th>Platform</th><th>IP</th><th>Agent</th><th>Last ping</th><th>Tags</th><th></th></tr></thead>
     <tbody>
     {{range .Instances}}
     <tr>
+        {{selectCellForm "bulk-instances" .InstanceID (printf "instance %s" .InstanceID)}}
         <td data-label="Instance ID" class="mono">{{.InstanceID}}</td>
         <td data-label="Name">{{.Name}}</td>
         <td data-label="Ping"><span class="badge {{statusClass .PingStatus}}">{{.PingStatus}}</span></td>
@@ -57,10 +61,6 @@
         <td data-label="Actions" class="action-cell">
             <a href="/commands/new?instance={{.InstanceID}}" class="btn btn-sm btn-primary">Run</a>
             <a href="/sessions" class="btn btn-sm btn-secondary" title="aws ssm start-session --target {{.InstanceID}}">Sessions</a>
-            <form method="POST" action="/instances/deregister" class="inline" data-confirm="Deregister {{.InstanceID}}? The agent will need a new activation.">
-                <input type="hidden" name="id" value="{{.InstanceID}}">
-                <button type="submit" class="btn btn-sm btn-danger">Deregister</button>
-            </form>
         </td>
     </tr>
     {{end}}
@@ -104,22 +104,20 @@
 {{if .Activations}}
 <div class="card">
     <h2>Activations</h2>
+    <form method="POST" action="/activations/bulk" id="bulk-activations" data-bulk data-bulk-name="activations">
+    {{bulkBar "activations" (bulkConfirm "delete" "Delete" "Delete the selected activations?" true)}}
+    </form>
     <div class="table-wrap"><table class="table table-compact">
-        <thead><tr><th>Activation ID</th><th>Description</th><th>Registrations</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <thead><tr>{{selectCellForm "bulk-activations" "" ""}}<th>Activation ID</th><th>Description</th><th>Registrations</th><th>Expires</th><th>Status</th></tr></thead>
         <tbody>
         {{range .Activations}}
         <tr>
+            {{selectCellForm "bulk-activations" .ActivationID (printf "activation %s" .ActivationID)}}
             <td class="mono small">{{.ActivationID}}</td>
             <td class="cell-wrap">{{.Description}}</td>
             <td class="num">{{.RegistrationsCount}} / {{.RegistrationLimit}}</td>
             <td>{{fmtTime .ExpirationDate}}</td>
             <td>{{if .Expired}}<span class="badge badge-danger">Expired</span>{{else}}<span class="badge badge-success">Active</span>{{end}}</td>
-            <td class="action-cell">
-                <form method="POST" action="/activations/delete" class="inline" data-confirm="Delete activation?">
-                    <input type="hidden" name="id" value="{{.ActivationID}}">
-                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                </form>
-            </td>
         </tr>
         {{end}}
         </tbody>

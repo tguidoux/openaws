@@ -118,6 +118,37 @@ func DecodeNextToken(token string) (int, error) {
 	return n, nil
 }
 
+// EncodeKeyToken encodes a pagination cursor that names the last key
+// returned. Lists whose records are stored in their listing order use it to
+// read one page instead of every record.
+func EncodeKeyToken(key string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte("k:" + key))
+}
+
+// DecodeKeyToken decodes a token from EncodeKeyToken. ok is false for any
+// other token (including the offset tokens of EncodeNextToken).
+func DecodeKeyToken(token string) (key string, ok bool) {
+	if token == "" {
+		return "", true
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(raw) < 3 || string(raw[:2]) != "k:" {
+		return "", false
+	}
+	return string(raw[2:]), true
+}
+
+// PageLimit returns the number of items a page holds for maxResults.
+func PageLimit(maxResults int) (int, error) {
+	if maxResults < 0 || maxResults > MaxMaxResults {
+		return 0, NewValidationError("1 validation error detected: Value '%d' at 'maxResults' failed to satisfy constraint: Member must have value between 1 and %d", maxResults, MaxMaxResults)
+	}
+	if maxResults == 0 {
+		maxResults = DefaultMaxResults
+	}
+	return maxResults, nil
+}
+
 // Paginate slices items according to nextToken/maxResults and returns the
 // page plus the token for the following page ("" when exhausted).
 func Paginate[T any](items []T, nextToken string, maxResults int) ([]T, string, error) {

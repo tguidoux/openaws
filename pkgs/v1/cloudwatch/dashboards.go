@@ -1,11 +1,12 @@
 package cloudwatch
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -411,23 +412,53 @@ func (e *Engine) ListDashboards(account, prefix, nextToken string, limit int) ([
 	if limit <= 0 {
 		limit = ListDashboardsPageSize
 	}
-	var all []Dashboard
+	// Dashboards are stored in name order, so a page is one short scan from
+	// the token: listing a page does not read every dashboard of the account.
+	// The token is the name of the last dashboard returned; tokens issued
+	// before this format (offsets) are still accepted.
+	after := ""
+	skip := 0
+	if nextToken != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(nextToken)
+		if err != nil {
+			return nil, "", apiErr(CodeInvalidNextToken, "The service couldn't process your request because the NextToken is invalid.")
+		}
+		if n, err := strconv.Atoi(string(raw)); err == nil && n >= 0 {
+			skip = n
+		} else {
+			after = string(raw)
+		}
+	}
+	out := make([]Dashboard, 0, limit)
+	next := ""
 	err := e.store.View(func(r kv.Reader) error {
-		var err error
-		all, err = kv.ListJSON[Dashboard](r, dashboardBucket, account+"/")
-		return err
+		return r.Scan(dashboardBucket, account+"/", func(en kv.Entry) error {
+			var d Dashboard
+			if err := json.Unmarshal(en.Value, &d); err != nil {
+				return fmt.Errorf("decoding %s/%s: %w", dashboardBucket, en.Key, err)
+			}
+			if !strings.HasPrefix(d.Name, prefix) || d.Name <= after {
+				return nil
+			}
+			if skip > 0 {
+				skip--
+				return nil
+			}
+			if len(out) == limit {
+				next = base64.RawURLEncoding.EncodeToString([]byte(out[limit-1].Name))
+				return kv.ErrStopScan
+			}
+			out = append(out, d)
+			return nil
+		})
 	})
+	if errors.Is(err, kv.ErrStopScan) {
+		err = nil
+	}
 	if err != nil {
 		return nil, "", err
 	}
-	matched := all[:0]
-	for _, d := range all {
-		if strings.HasPrefix(d.Name, prefix) {
-			matched = append(matched, d)
-		}
-	}
-	sort.Slice(matched, func(i, j int) bool { return matched[i].Name < matched[j].Name })
-	return pageOf(matched, nextToken, limit)
+	return out, next, nil
 }
 
 // DeleteDashboards deletes dashboards. Existing dashboards are deleted even

@@ -126,9 +126,41 @@ func (h *handler) deleteRepo(w http.ResponseWriter, r *http.Request, name string
 	redirect(w, r, "/", "Repository deleted", nil)
 }
 
+// bulkRepos deletes the repositories selected on the index page. A
+// repository that still holds images is kept and reported (deleting it
+// needs the force flag on its own page).
+func (h *handler) bulkRepos(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	done, failed := 0, []string{}
+	for _, name := range sel.IDs {
+		if err := h.engine.DeleteRepository(r.Context(), name, false); err != nil {
+			failed = append(failed, name+": "+ecr.AsError(err).Message)
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d repositories deleted", done)
+	if done == 1 {
+		msg = "1 repository deleted"
+	}
+	if len(failed) > 0 {
+		redirect(w, r, "/", "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, "/", msg, nil)
+}
+
 func (h *handler) deleteImages(w http.ResponseWriter, r *http.Request, name string) {
 	var ids []ecr.ImageIdentifier
-	for _, digest := range r.Form["digests"] {
+	for _, digest := range r.Form["ids"] {
 		ids = append(ids, ecr.ImageIdentifier{ImageDigest: digest})
 	}
 	if len(ids) == 0 {

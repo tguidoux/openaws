@@ -31,6 +31,10 @@ const (
 	// bOutbox is keyed "<deliveryId>" and holds the delivery key of every
 	// delivery still to attempt.
 	bOutbox = "tickets_outbox"
+	// bDue indexes pending deliveries by their next attempt, keyed
+	// "<sortable time>\x00<deliveryId>" -> delivery key, so the dispatcher
+	// scans only the deliveries that are due instead of the whole outbox.
+	bDue = "tickets_due"
 	// bIndex holds secondary indexes: "<name>/<scope>/<id>" -> id.
 	bIndex = "tickets_idx"
 	// bUnique holds unique constraints: "<name>\x00<scope>\x00<value>" -> id.

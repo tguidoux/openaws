@@ -6,6 +6,7 @@ openaws_go_library(
         "activity.go",
         "funcs.go",
         "handler.go",
+        "handlers_bulk.go",
         "handlers_issues.go",
         "handlers_planning.go",
         "handlers_settings.go",

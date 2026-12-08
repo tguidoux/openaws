@@ -642,6 +642,35 @@ a.card { display: block; color: var(--ink); transition: border-color var(--dur-f
 th.num { text-align: right; }
 .mono { font-family: var(--mono); font-size: var(--text-small); }
 .action-cell { white-space: nowrap; text-align: right; }
+/* Bulk actions: select rows, apply one action to all of them (ui.BulkBar,
+   ui.SelectCell; behaviour in app.js). The bar sticks to the bottom of the
+   viewport so it stays in reach on long lists. */
+.table .select-cell { width: 36px; padding-right: 0; }
+.table tbody tr.is-selected > td { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.table tbody tr.is-selected:hover > td { background: color-mix(in oklab, var(--accent) 18%, transparent); }
+form[data-bulk] .bulk-bar { display: none; }
+form[data-bulk] .bulk-bar:not([hidden]) { display: flex; }
+.bulk-bar {
+    position: sticky; bottom: 12px; z-index: 5;
+    align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 8px; padding: 8px 8px 8px 14px;
+    background: var(--surface-3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-3);
+}
+.bulk-count { font-size: var(--text-body); font-weight: var(--w-medium); color: var(--ink); white-space: nowrap; }
+.bulk-noun { font-size: var(--text-small); color: var(--ink-muted); margin-right: auto; }
+.bulk-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.bulk-actions .btn[aria-busy="true"] { opacity: 0.6; }
+/* Without JavaScript the bar is always visible and the buttons submit the
+   selected rows. */
+html:not(.oa-js) form[data-bulk] .bulk-bar { display: flex; }
+html:not(.oa-js) .bulk-count, html:not(.oa-js) .bulk-noun { display: none; }
+@media (max-width: 640px) {
+    .bulk-bar { bottom: 8px; padding-left: 10px; }
+    .bulk-noun { display: none; }
+}
 .action-cell .btn + .btn, .action-cell form + form, .action-cell .btn + form, .action-cell form + .btn { margin-left: 6px; }
 :is(.card, main) > :is(.btn, form.inline) + :is(.btn, form.inline) { margin-left: 8px; }
 

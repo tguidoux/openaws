@@ -187,6 +187,47 @@ line by default; mark the ones that can hold long values:
 
 On narrow screens (stacked `data-label` cards) every cell wraps, and chips and clamped values go under their label.
 
+### Row selection and bulk actions
+
+A list page lets the user select rows and apply one action to all of them (delete, archive, change a status, ...).
+Wrap the table and the action bar in one POST form marked `data-bulk`, give every row a checkbox and put one submit
+button per action in the bar:
+
+```html
+<form method="POST" action="/users/bulk" data-bulk data-bulk-name="users">
+{{bulkBar "users" (bulkConfirm "delete" "Delete" "Delete the selected users?" true)}}
+<div class="table-wrap"><table class="table">
+    <thead><tr>{{selectCell ""}}<th>Name</th>…</tr></thead>
+    <tbody>{{range .Items}}<tr>{{selectCell .Id (printf "user %s" .Name)}}<td>…</td></tr>{{end}}</tbody>
+</table></div>
+</form>
+```
+
+- `{{selectCell ""}}` is the header checkbox that selects or clears every row; `{{selectCell id label}}` is a row's
+  checkbox (`ids` is posted with the selected ids, `label` names the row for screen readers).
+- `{{bulkBar "users" actions…}}` renders the bar: a live count, the plural noun, and one button per action built with
+  `{{bulkAction value label danger}}` or `{{bulkConfirm value label question danger}}` (asks before submitting).
+  The form posts `action` (the pressed button's value) and `ids`.
+- The handler reads the form with `ui.ParseBulk(r)` (`Action`, `IDs`; it rejects a missing action or an empty
+  selection), applies the action to **every** selected row and reports the outcome in one flash: how many rows were
+  handled and, when some were refused by the engine, which ones and why. Never stop at the first failure.
+- `data-bulk-name` identifies the list in the browser (the selection is kept while the page is open); it must be
+  unique on a page that shows several selectable lists.
+- **Rows that hold forms of their own** (per-row buttons, tag forms) must not be nested in the bulk form. Put the
+  form before the table with an `id`, and join the checkboxes to it with `{{selectCellForm "bulk-id" id label}}`
+  (and `{{selectCellForm "bulk-id" "" ""}}` for the header). The shared JavaScript finds them through their `form`
+  attribute.
+- **Rows that are not table rows** (a list of cards or links): mark each row's wrapper with `data-select-row-wrap`
+  so it is highlighted while selected. A checkbox must never sit inside a link.
+- An action that needs a value (a status, an assignee) adds a `<select>` to the bar and a button with
+  `data-needs="<field name>"`: the button stays disabled until the field has a value (`data-needs-empty="1"` when
+  the empty value is allowed, e.g. unassign). Give such fields names that do not collide with the page's filter
+  form (`bulk_state`, not `state`).
+
+`static/app.js` adds select all, shift-click ranges, the live count, actions enabled only while rows are selected,
+and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
+JavaScript the form still works: the buttons are always shown and submit the selected rows.
+
 ### Refresh control
 
 Every page with a panel header shows a **Refresh** control on the right of the breadcrumb: a *Refresh* button, an
