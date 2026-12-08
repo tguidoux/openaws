@@ -96,6 +96,45 @@ func Run(t *testing.T, newStore func(t *testing.T) kv.Store) {
 		}))
 	})
 
+	// The same keys through Scan and ScanReverse: the key bounds are sent to
+	// the store the same way for every method, and a backend that encodes
+	// them as text (PostgreSQL rejects NUL bytes in text) fails here.
+	t.Run("ScanPrefixWithNULSeparator", func(t *testing.T) {
+		s := newStore(t)
+		require.NoError(t, s.Update(func(tx kv.Tx) error {
+			for _, k := range []string{"a\x00one", "a\x00two", "ab\x00x", "a", "b\x00y"} {
+				if err := tx.Put("n", k, []byte(k)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		require.NoError(t, s.View(func(r kv.Reader) error {
+			var keys []string
+			require.NoError(t, r.Scan("n", "a\x00", func(e kv.Entry) error {
+				keys = append(keys, e.Key)
+				return nil
+			}))
+			assert.Equal(t, []string{"a\x00one", "a\x00two"}, keys)
+
+			keys = nil
+			require.NoError(t, r.ScanReverse("n", "a\x00", func(e kv.Entry) error {
+				keys = append(keys, e.Key)
+				return nil
+			}))
+			assert.Equal(t, []string{"a\x00two", "a\x00one"}, keys)
+
+			// An empty prefix over keys that start with a NUL-bearing one.
+			keys = nil
+			require.NoError(t, r.Scan("n", "", func(e kv.Entry) error {
+				keys = append(keys, e.Key)
+				return nil
+			}))
+			assert.Equal(t, []string{"a", "a\x00one", "a\x00two", "ab\x00x", "b\x00y"}, keys)
+			return nil
+		}))
+	})
+
 	t.Run("ListPrefixHighBytes", func(t *testing.T) {
 		s := newStore(t)
 		require.NoError(t, s.Update(func(tx kv.Tx) error {
