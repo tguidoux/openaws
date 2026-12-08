@@ -6,6 +6,7 @@ package ui
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -105,6 +106,7 @@ func NewServer(port int, engine *s3.Engine, store credentials.CredentialStore, e
 	mux.HandleFunc("GET /buckets/{bucket}/object", h.objectPage)
 	mux.HandleFunc("GET /buckets/{bucket}/download", h.download)
 	mux.HandleFunc("POST /buckets/{bucket}/object/delete", h.deleteObject)
+	mux.HandleFunc("POST /buckets/{bucket}/objects/bulk", h.bulkObjects)
 
 	sharedui.NewCredentialHandler(store, log, endpointURL, region, accountID,
 		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {
@@ -126,10 +128,21 @@ func NewServer(port int, engine *s3.Engine, store credentials.CredentialStore, e
 }
 
 // redirect sends the browser to path with a success or error flash message.
+// errorText is the message shown for err: the S3 error's own message, or
+// the text of any other error (the messages the UI writes itself, such as
+// "select at least one row").
+func errorText(err error) string {
+	var e *s3.Error
+	if errors.As(err, &e) {
+		return e.Message
+	}
+	return err.Error()
+}
+
 func redirect(w http.ResponseWriter, r *http.Request, path, success string, err error) {
 	q := url.Values{}
 	if err != nil {
-		q.Set("error", s3.AsError(err).Message)
+		q.Set("error", errorText(err))
 	} else if success != "" {
 		q.Set("success", success)
 	}

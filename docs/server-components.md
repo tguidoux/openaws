@@ -224,6 +224,9 @@ button per action in the bar:
   the empty value is allowed, e.g. unassign). Give such fields names that do not collide with the page's filter
   form (`bulk_state`, not `state`).
 
+A list whose rows are **folders and objects** (OpenS3) selects both: the handler resolves a selected folder to the
+objects it holds before applying the action.
+
 `static/app.js` adds select all, shift-click ranges, the live count, actions enabled only while rows are selected,
 and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
 JavaScript the form still works: the buttons are always shown and submit the selected rows.
