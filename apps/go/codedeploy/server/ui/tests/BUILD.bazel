@@ -2,7 +2,10 @@ load("//tools/rules/golang:defs.bzl", "openaws_go_test")
 
 openaws_go_test(
     name = "go_default_test",
-    srcs = ["ui_test.go"],
+    srcs = [
+        "history_test.go",
+        "ui_test.go",
+    ],
     deps = [
         "//apps/go/codedeploy/server/ui:go_default_library",
         "//pkgs/v1/codedeploy:go_default_library",

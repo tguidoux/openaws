@@ -160,6 +160,7 @@ func main() {
 		DefaultAPIURL: console.HTTPURL(cfg.S3.NodeAddress, cfg.Server.TLS.Enabled),
 		DefaultUIURL:  uiURL,
 		Credentials:   credStore,
+		Overview:      ui.Overview(engine),
 	}, middleware.Chain(middlewares...)(mux), log)
 	defer stopConsole()
 	// The LLM documentation (llm.txt) is public; signed requests keep the

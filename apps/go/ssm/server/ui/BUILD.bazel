@@ -10,6 +10,7 @@ openaws_go_library(
         "handlers_misc.go",
         "handlers_parameters.go",
         "handlers_sessions.go",
+        "overview.go",
         "server.go",
     ],
     embedsrcs = [
@@ -32,6 +33,7 @@ openaws_go_library(
         "//examples/ssm/terraform:go_default_library",
         "//pkgs/v1/common/credentials:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
+        "//pkgs/v1/server/admin:go_default_library",
         "//pkgs/v1/server/ui:go_default_library",
         "//pkgs/v1/ssm/commands:go_default_library",
         "//pkgs/v1/ssm/documents:go_default_library",

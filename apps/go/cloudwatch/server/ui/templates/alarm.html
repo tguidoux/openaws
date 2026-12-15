@@ -1,0 +1,29 @@
+{{define "content"}}
+<a href="/alarms?account={{.Account}}" class="back-link">{{icon "back"}}Alarms</a>
+{{with .Data}}{{with index . "Alarm"}}{{$d := $.Data}}
+<h1>{{.Name}} <span class="badge {{index $d "Badge"}}">{{.StateValue}}</span></h1>
+{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
+
+<div class="grid two-col">
+    <div class="card">
+        <h2>Details</h2>
+        <dl class="details">
+            <dt>Condition</dt><dd><span class="mono small">{{index $d "Condition"}}</span>{{template "dimChips" (index $d "Dimensions")}}</dd>
+            <dt>State reason</dt><dd>{{or .StateReason "—"}}</dd>
+            <dt>State since</dt><dd>{{if .StateTransitioned.IsZero}}—{{else}}{{fmtGoTime .StateTransitioned}}{{end}}</dd>
+            <dt>Missing data</dt><dd>{{or .TreatMissingData "missing"}}</dd>
+            <dt>Actions</dt><dd>{{if .ActionsEnabled}}Enabled — recorded in the history, not delivered{{else}}Disabled{{end}}</dd>
+            <dt>Account</dt><dd class="mono">{{$.Account}}</dd>
+            <dt>ARN</dt><dd class="small">{{copyCell .ARN 48}}</dd>
+        </dl>
+    </div>
+    <div class="card">
+        <h2>History</h2>
+        {{template "history" (history (index $d "History") "No change recorded yet. State changes, configuration updates and actions appear here.")}}
+    </div>
+</div>
+{{else}}
+<h1>Alarm not found</h1>
+<p class="empty-state">It may have been deleted. Pick an alarm from the <a href="/alarms?account={{$.Account}}">alarm list</a>.</p>
+{{end}}{{end}}
+{{end}}

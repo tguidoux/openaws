@@ -59,6 +59,7 @@ Every service has three ways to manage access keys. None of them needs the conso
    | `GET /openaws/admin/v1/credentials` | List keys (secrets are never returned) |
    | `POST /openaws/admin/v1/credentials` | `{"label"}` generates a key. Add `{"accessKeyId","secretAccessKey"}` to import an existing key (409 if it already exists). Optional `region` and `accountId` default to the service's own. The secret is returned only in this response. |
    | `DELETE /openaws/admin/v1/credentials/{id}` | Delete a key |
+   | `GET /openaws/admin/v1/overview` | At-a-glance state for the console home: `stats` (counts), `attention` (what needs someone now, most urgent first, at most 5, `attentionTotal`), `recent` (latest recorded changes). 404 when the service publishes none |
 
    The admin API runs on the API port, in front of SigV4. It authenticates with the token only.
 3. **`openaws` CLI**, built from `apps/go/cli` (`bazel run //apps/go/cli:openaws -- ...`):
@@ -92,6 +93,14 @@ The console is a separate, optional binary and image: `ghcr.io/tguidoux/openaws/
   - Cookies a service UI sets (e.g. the OpenTickets acting member) are scoped to `/services/<name>/` and forwarded
     back to that service only. The console session cookie never reaches services and services cannot overwrite it.
   - New services get this for free when their UI is built on `pkgs/v1/server/ui`.
+- **Overview on the home page.** Above the service directory, the home page shows what needs attention across
+  services (CloudWatch alarms in ALARM or with insufficient data, CodeDeploy deployments waiting for approval,
+  SQS dead-letter queues holding messages, OpenFlags environments deploying or rolled back, SSM instances that lost
+  their connection, urgent open OpenTickets issues), a few counts per service, and the latest recorded changes
+  (alarm history, deployments, the OpenFlags audit log, Run Command, updated issues). Everything comes from each
+  service's `GET /openaws/admin/v1/overview` (`console.Service.Overview`), read in parallel with a 2s timeout per
+  service. A service without the admin API, without an overview (older version) or that does not answer is named
+  under the overview with the reason, and shown nowhere else: the page never guesses.
 - **Access keys across services.** The Access keys page lists every access key once, with the services that hold it (read through each service's admin API). Creating a key
   there generates one key pair and imports it into every service, so a single AWS profile works everywhere. The
   console never stores secrets.

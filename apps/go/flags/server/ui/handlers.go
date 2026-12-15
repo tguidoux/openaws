@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -150,6 +151,7 @@ func (h *handler) appPage(w http.ResponseWriter, r *http.Request) {
 	p := page(r, app.Name, "apps")
 	h.render(w, "app.html", p, map[string]any{
 		"App": app, "Environments": envs.Items, "Profiles": profiles.Items, "Arn": h.engine.ApplicationArn(app.Id),
+		"History": h.history(flags.AuditFilter{ApplicationId: app.Id}),
 	})
 }
 
@@ -398,6 +400,7 @@ func (h *handler) profilePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile := data["Profile"].(*flags.ConfigurationProfile)
+	data["History"] = h.history(flags.AuditFilter{ApplicationId: profile.ApplicationId, ResourceID: profile.Id})
 	h.render(w, "profile.html", page(r, profile.Name, "apps"), data)
 }
 
@@ -546,7 +549,8 @@ func (h *handler) envPage(w http.ResponseWriter, r *http.Request) {
 	if env.State == flags.EnvDeploying {
 		p.Refresh = 5
 	}
-	h.render(w, "environment.html", p, map[string]any{"App": app, "Env": env, "Deployments": deployments.Items})
+	h.render(w, "environment.html", p, map[string]any{"App": app, "Env": env, "Deployments": deployments.Items,
+		"History": h.history(flags.AuditFilter{ApplicationId: appID, ResourceID: envID})})
 }
 
 func (h *handler) stopDeployment(w http.ResponseWriter, r *http.Request) {
@@ -693,4 +697,54 @@ func parseJSONField(r *http.Request, name string, out any) error {
 		return fmt.Errorf("%s is not valid JSON: %v", name, err)
 	}
 	return nil
+}
+
+// historyLimit is how many audit events a detail page shows; the audit log
+// page has the rest.
+const historyLimit = 10
+
+// history is the shared History timeline of a detail page, read from the
+// audit log: the latest changes of the application (or of one of its
+// resources), with a link to the filtered audit log.
+func (h *handler) history(f flags.AuditFilter) sharedui.History {
+	f.Limit = historyLimit
+	events, err := h.engine.ListAudit(f)
+	empty := "No change recorded yet. Changes made through the API or this UI appear here."
+	if err != nil {
+		empty = "The audit log could not be read: " + err.Error()
+	}
+	more := "/audit"
+	if f.ApplicationId != "" {
+		more += "?application=" + url.QueryEscape(f.ApplicationId)
+	}
+	return sharedui.NewHistoryMore(AuditHistoryEntries(events), empty, more, "Open the audit log")
+}
+
+// AuditHistoryEntries turns audit events into timeline entries: deletions in
+// red, stopped deployments in amber, everything else neutral.
+func AuditHistoryEntries(events []flags.AuditEvent) []sharedui.HistoryEntry {
+	out := make([]sharedui.HistoryEntry, 0, len(events))
+	for _, ev := range events {
+		e := sharedui.HistoryEntry{Title: sentence(ev.Summary), Detail: ev.Details, Actor: ev.Actor, Source: ev.Action}
+		if ev.Time != nil {
+			e.Time = ev.Time.Time
+		}
+		switch {
+		case strings.HasPrefix(ev.Action, "Delete"):
+			e.Tone = "danger"
+		case strings.HasPrefix(ev.Action, "Stop"):
+			e.Tone = "warning"
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// sentence capitalises the first letter of an audit summary ("created
+// version 3" → "Created version 3").
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

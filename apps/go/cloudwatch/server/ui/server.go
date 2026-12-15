@@ -34,6 +34,8 @@ var (
 	intakeHTML string
 	//go:embed templates/alarms.html
 	alarmsHTML string
+	//go:embed templates/alarm.html
+	alarmHTML string
 	//go:embed templates/dashboards.html
 	dashboardsHTML string
 	//go:embed templates/dashboard.html
@@ -60,6 +62,7 @@ var templates = sharedui.ParsePages(map[string]string{
 	"metric.html":      metricHTML + dimChipsTemplate,
 	"intake.html":      intakeHTML,
 	"alarms.html":      alarmsHTML + dimChipsTemplate,
+	"alarm.html":       alarmHTML + dimChipsTemplate,
 	"dashboards.html":  dashboardsHTML,
 	"dashboard.html":   dashboardHTML,
 	"credentials.html": sharedui.CredentialsTemplate(),
@@ -133,6 +136,7 @@ func NewServer(opts Options) *sharedui.Server {
 	mux.HandleFunc("GET /api/series/{id}/data", s.seriesData)
 	mux.HandleFunc("GET /intake", s.intake)
 	mux.HandleFunc("GET /alarms", s.alarms)
+	mux.HandleFunc("GET /alarm", s.alarm)
 	s.dashboardRoutes(mux)
 	sharedui.NewCredentialHandler(opts.Credentials, opts.Log, opts.EndpointURL, opts.Region, opts.AccountID,
 		func(w http.ResponseWriter, cp *sharedui.CredentialsPage) {

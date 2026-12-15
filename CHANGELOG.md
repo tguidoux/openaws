@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   independent of the size of the bucket.
 
 ### Added
+- **console**: the home page opens on an overview of every connected service: what needs attention (alarms in
+  ALARM, deployments waiting for approval, dead-letter queues holding messages, environments rolling back, instances
+  that lost their connection, urgent issues), a few counts per service and the latest recorded changes. Each service
+  serves it at the new admin endpoint `GET /openaws/admin/v1/overview`; services that cannot answer are named with
+  the reason instead of guessed.
+- **ui**: a shared History timeline (`{{template "history"}}`) on detail pages. OpenCloudWatch alarms get a detail
+  page with their state, configuration and action history; OpenFlags applications, profiles and environments show
+  their audit trail; OpenCodeDeploy deployments show when they were created, approved, started and completed.
 - **s3**: the bucket page of the web UI paginates (25 to 1000 objects per page, previous and next page) and lets
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 

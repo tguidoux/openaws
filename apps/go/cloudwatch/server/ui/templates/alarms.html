@@ -16,7 +16,7 @@
     <tbody>
     {{range $rows}}
         <tr>
-            <td data-label="Name" class="cell-wrap">{{.Name}}{{if .Description}}<div class="hint">{{.Description}}</div>{{end}}</td>
+            <td data-label="Name" class="cell-wrap"><a href="{{.Href}}">{{.Name}}</a>{{if .Description}}<div class="hint">{{.Description}}</div>{{end}}</td>
             <td data-label="State"><span class="badge {{.Badge}}">{{.State}}</span>{{if not .ActionsEnabled}} <span class="hint">actions disabled</span>{{end}}</td>
             <td data-label="Condition" class="cell-wrap"><span class="mono small">{{.Condition}}</span>{{template "dimChips" .Dimensions}}</td>
             <td data-label="Reason" class="small cell-wrap">{{.Reason}}</td>

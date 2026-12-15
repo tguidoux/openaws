@@ -47,7 +47,8 @@ stores into the same model (Namespace + MetricName + Dimensions), so a metric se
   buckets (24 h), 1-minute rollups (15 days) and 1-hour rollups (63 days), all configurable. Percentiles survive
   rollups (mergeable sketches, ~1% relative accuracy).
 - **Web UI**: namespace/metric browser (dimensions as `name=value` chips: click one to filter on it), chart with
-  statistic and range selection, alarms and their state, intake setup snippets, access keys.
+  statistic and range selection, alarms and their state (each alarm page shows its history: state changes,
+  configuration updates, recorded actions), intake setup snippets, access keys.
 
 ## Quick Start
 

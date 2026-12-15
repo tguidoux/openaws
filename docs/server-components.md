@@ -258,6 +258,39 @@ needs no JavaScript for it:
   edit forms). Pages that re-render a submitted form (`Page.Form`) and pages showing a secret only once (a
   `.credential-created-card`) hide it automatically.
 
+### History
+
+Detail pages show the change history the engine records with one shared timeline, newest first:
+
+```html
+<div class="card">
+    <h2>History</h2>
+    {{template "history" (history .V.History "No change recorded yet.")}}
+</div>
+```
+
+Build the entries in Go as `[]ui.HistoryEntry` (`Time`, `Title`, optional `Detail`, `Actor`, `Source`, `Href` and
+`Tone`: `ok`, `danger`, `warning`, `info` or neutral); `ui.NewHistoryMore(entries, empty, href, text)` adds a link
+to the complete history (OpenFlags links its audit log). Each entry shows its relative time (`ui.Ago`, "—" for a
+zero time) with the exact time in the `<time>` title. Only show what the engine actually records:
+
+| Page | Source |
+|------|--------|
+| OpenCloudWatch alarm (`/alarm?name=`) | `DescribeAlarmHistory`: state changes, configuration updates, recorded actions |
+| OpenFlags application, profile, environment | the audit log (`ListAudit`), filtered to the resource |
+| OpenCodeDeploy deployment | the deployment's created, started (with its approval) and completed times |
+| OpenTickets issue | its own Activity timeline (events and comments) |
+| OpenSSM parameter, OpenS3 object, OpenIAM policy, OpenFlags profile versions | their version tables |
+
+### Console overview
+
+`console.Setup` takes an optional `Overview` (`admin.OverviewFunc`) that the admin API serves at
+`GET /openaws/admin/v1/overview` and the console home shows (see [console.md](console.md#the-console)): `Stats`
+(counts linking to the service's list pages), `Attention` (what needs someone now, most urgent first) and `Recent`
+(the latest recorded changes, left empty when the service keeps no history). Hrefs are root-relative UI paths; the
+console prefixes them with the service's proxy path. Each service builds it in `apps/go/<svc>/server/ui/overview.go`
+from its engine, never from estimates.
+
 ### Terraform tab
 
 `ui.TerraformRoutes` serves `GET /terraform`: how to manage the service with the `hashicorp/aws` provider. It takes

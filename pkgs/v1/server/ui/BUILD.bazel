@@ -6,6 +6,7 @@ openaws_go_library(
         "auth.go",
         "bulk.go",
         "cells.go",
+        "history.go",
         "json.go",
         "metrics.go",
         "notfound.go",

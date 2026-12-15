@@ -405,6 +405,9 @@ func Funcs() template.FuncMap {
 		"selectCell":      SelectCell,
 		"selectCellForm":  SelectCellForm,
 		"bulkBar":         BulkBar,
+		"history":         NewHistory,
+		"historyMore":     NewHistoryMore,
+		"historyAgo":      Ago,
 		"bulkAction": func(value, label string, danger bool) BulkAction {
 			return BulkAction{Value: value, Label: label, Danger: danger}
 		},
@@ -461,7 +464,7 @@ func Icon(name string) template.HTML {
 // own *template.Template instance so {{define "content"}} blocks don't
 // conflict across pages. Extra funcs are merged over the shared Funcs().
 func ParsePages(pages map[string]string, extra template.FuncMap) map[string]*template.Template {
-	layout := Layout() + fieldErrorTemplate
+	layout := Layout() + fieldErrorTemplate + historyTemplate
 	funcs := Funcs()
 	for k, v := range extra {
 		funcs[k] = v

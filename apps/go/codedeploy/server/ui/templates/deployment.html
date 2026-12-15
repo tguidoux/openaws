@@ -52,6 +52,11 @@
 </div>
 {{end}}
 
+<div class="card">
+    <h2>History</h2>
+    {{template "history" (history .V.History "Nothing has happened to this deployment yet.")}}
+</div>
+
 <h2>Instances</h2>
 {{range .V.Instances}}
 <div class="card">

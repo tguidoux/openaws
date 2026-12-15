@@ -91,17 +91,19 @@ var funcs = template.FuncMap{
 	"decision": func(d codedeploy.Deployment, ret string) decisionView {
 		return decisionView{D: d, Return: ret}
 	},
-	"approvalLabel": func(mode string) string {
-		switch mode {
-		case codedeploy.ApprovalManual:
-			return "Approved manually"
-		case codedeploy.ApprovalAutoDeployment:
-			return "Auto-approved (deployment)"
-		case codedeploy.ApprovalAutoGroup:
-			return "Auto-approved (group setting)"
-		}
-		return mode
-	},
+	"approvalLabel": approvalLabel,
+}
+
+func approvalLabel(mode string) string {
+	switch mode {
+	case codedeploy.ApprovalManual:
+		return "Approved manually"
+	case codedeploy.ApprovalAutoDeployment:
+		return "Auto-approved (deployment)"
+	case codedeploy.ApprovalAutoGroup:
+		return "Auto-approved (group setting)"
+	}
+	return mode
 }
 
 // revisionSummary is a one-line description of a deployment's revision.
@@ -608,7 +610,53 @@ func (h *handler) deploymentPage(w http.ResponseWriter, r *http.Request) {
 		"Group":      groupName,
 		"Deployment": d,
 		"Instances":  instances,
+		"History":    DeploymentHistory(d),
 	})
+}
+
+// DeploymentHistory is the timeline of a deployment, built from the times the
+// engine records: created, started (after approval when the group requires
+// one) and completed, newest first. Steps that have not happened are left out.
+func DeploymentHistory(d *codedeploy.Deployment) []sharedui.HistoryEntry {
+	var out []sharedui.HistoryEntry
+	if d.CompleteTime != nil {
+		e := sharedui.HistoryEntry{Time: d.CompleteTime.Time, Title: d.Status, Tone: deploymentTone(d.Status), Detail: d.StatusReason}
+		if d.ErrorInformation != nil {
+			e.Detail = strings.TrimSpace(d.ErrorInformation.Code + ": " + d.ErrorInformation.Message)
+		}
+		out = append(out, e)
+	}
+	if d.StartTime != nil {
+		e := sharedui.HistoryEntry{Time: d.StartTime.Time, Title: "Started", Tone: "info"}
+		if d.ApprovalMode != "" {
+			e.Detail = approvalLabel(d.ApprovalMode)
+			e.Actor = d.ApprovedBy
+		}
+		out = append(out, e)
+	}
+	if d.CreateTime != nil {
+		e := sharedui.HistoryEntry{Time: d.CreateTime.Time, Title: "Created", Actor: d.CreatedBy}
+		if e.Actor == "" {
+			e.Actor = d.Creator
+		}
+		if d.Description != "" {
+			e.Detail = d.Description
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func deploymentTone(status string) string {
+	switch status {
+	case codedeploy.DeploymentSucceeded:
+		return "ok"
+	case codedeploy.DeploymentFailed:
+		return "danger"
+	case codedeploy.DeploymentStopped:
+		return "warning"
+	}
+	return ""
 }
 
 // stopDeployment stops an in-progress deployment or rejects one waiting for

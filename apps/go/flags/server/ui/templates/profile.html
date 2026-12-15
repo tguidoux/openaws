@@ -163,4 +163,9 @@ curl -X POST {{.V.Endpoint}}/openflags/v1/evaluate (SigV4 signed) \
     </form>
 </div>
 {{end}}
+
+<div class="card">
+    <h2>History</h2>
+    {{template "history" .V.History}}
+</div>
 {{end}}
