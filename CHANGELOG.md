@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: clearer labels and help text in every service UI and the console. The SQS queue page shows plain
+  attribute names with units (seconds, bytes) and keeps the AWS attribute name as a hint; every form control has
+  a label; settings like bake time, growth factor, hash attribute, approval timeout, parameter tier and the IAM
+  simulator inputs get a short hint; empty lists say what to do next; generic buttons name their action
+  (`Run command`, `Add tag`, `Create key`, ...).
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,

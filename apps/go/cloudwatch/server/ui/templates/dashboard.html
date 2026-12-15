@@ -34,7 +34,7 @@
         <div class="alert alert-error" role="alert" data-cwd-error hidden></div>
     </div>
     <div class="cwd-grid" data-cwd-grid aria-label="Widgets"></div>
-    <p class="empty-state" data-cwd-empty hidden>This dashboard has no widget yet.</p>
+    <p class="empty-state" data-cwd-empty hidden>This dashboard has no widget yet.{{if not (index . "Shared")}} Select Edit, then Add widget.{{end}}</p>
 
     <aside class="cwd-panel" data-cwd-panel hidden aria-label="Widget editor">
         <div class="cwd-panel-head">

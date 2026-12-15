@@ -1324,3 +1324,7 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
 @media (forced-colors: active) {
     .oa-refresh-dot.active { background: Highlight; forced-color-adjust: none; }
 }
+
+/* ---- API name hint: a plain label with the AWS wire name under it ---- */
+.api-name { display: block; font-family: var(--mono); font-size: var(--text-caption); color: var(--ink-muted); font-weight: var(--w-normal); }
+.table th:has(> .api-name) { color: var(--ink); }

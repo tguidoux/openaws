@@ -1,7 +1,7 @@
 {{define "content"}}
 {{template "iamstyles"}}
 <h1>Policy simulator</h1>
-<p class="muted">Check what a user, group or role may do, with the same evaluation every openaws service applies.</p>
+<p class="muted">Check what a user, group or role may do, with the same evaluation every openaws service applies. Nothing is changed: the simulator only evaluates the attached policies.</p>
 <div class="card">
     <form method="POST" action="/simulator">
         <div class="form-group">
@@ -13,11 +13,13 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="sim-actions">Actions (comma or newline separated)</label>
-                <textarea id="sim-actions" name="actions" class="doc-input" required placeholder="sqs:SendMessage&#10;ssm:GetParameter">{{.V.Actions}}</textarea>
+                <textarea id="sim-actions" name="actions" class="doc-input" required placeholder="sqs:SendMessage&#10;ssm:GetParameter" aria-describedby="sim-actions-hint">{{.V.Actions}}</textarea>
+                <p class="hint" id="sim-actions-hint">Format <code>service:Action</code>, for example <code>s3:GetObject</code>.</p>
             </div>
             <div class="form-group">
                 <label for="sim-resources">Resource ARNs</label>
-                <textarea id="sim-resources" name="resources" class="doc-input">{{.V.Resources}}</textarea>
+                <textarea id="sim-resources" name="resources" class="doc-input" aria-describedby="sim-resources-hint">{{.V.Resources}}</textarea>
+                <p class="hint" id="sim-resources-hint">One ARN per line. <code>*</code> checks every resource.</p>
             </div>
         </div>
         <button type="submit" class="btn btn-primary">Simulate</button>

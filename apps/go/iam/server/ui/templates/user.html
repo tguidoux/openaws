@@ -48,7 +48,7 @@ export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
         {{end}}
         </tbody>
     </table></div>
-    {{else}}<p class="empty-state">No access keys.</p>{{end}}
+    {{else}}<p class="empty-state">No access keys. Create one below.</p>{{end}}
     <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/keys"><button type="submit" class="btn btn-primary">Create access key</button></form>
 </div>
 
@@ -61,7 +61,7 @@ export AWS_ENDPOINT_URL={{$.V.Endpoint}}</pre>
             <form method="POST" action="/users/{{pathEsc $.V.User.UserName}}/groups/{{pathEsc .}}/remove" class="inline"><button class="btn btn-sm btn-secondary">Remove</button></form></li>
     {{end}}
     </ul>
-    {{else}}<p class="empty-state">Not a member of any group.</p>{{end}}
+    {{else}}<p class="empty-state">Not a member of any group. Add the user to one below.</p>{{end}}
     {{if .V.Groups}}
     <form method="POST" action="/users/{{pathEsc .V.User.UserName}}/groups" class="inline-form">
         <select name="group" aria-label="Group">{{range .V.Groups}}<option value="{{.GroupName}}">{{.GroupName}}</option>{{end}}</select>

@@ -32,7 +32,7 @@
             {{end}}
             </tbody>
         </table></div>
-        {{else}}<p class="empty-state">No configuration profiles.</p>{{end}}
+        {{else}}<p class="empty-state">No configuration profiles. Create one below.</p>{{end}}
         <form method="POST" action="/apps/{{.V.App.Id}}/profiles">
             <div class="form-row">
                 <div class="form-group">
@@ -49,7 +49,8 @@
             </div>
             <details class="form-group">
                 <summary>JSON schema validator (optional)</summary>
-                <textarea name="jsonSchema" rows="5" class="mono" placeholder='{"type": "object"}'></textarea>
+                <label for="profile-schema" class="small">JSON schema the content must match</label>
+                <textarea id="profile-schema" name="jsonSchema" rows="5" class="mono" placeholder='{"type": "object"}'></textarea>
             </details>
             <button type="submit" class="btn btn-primary">Create profile</button>
         </form>
@@ -75,7 +76,7 @@
             {{end}}
             </tbody>
         </table></div>
-        {{else}}<p class="empty-state">No environments.</p>{{end}}
+        {{else}}<p class="empty-state">No environments. Add one below to deploy profiles.</p>{{end}}
         <form method="POST" action="/apps/{{.V.App.Id}}/environments" class="form-row inline-form">
             <div class="form-group">
                 <label for="env-name">Name</label>

@@ -18,7 +18,7 @@
         </tbody>
     </table></div>
     </form>
-    {{else}}<p class="empty-state">No groups yet.</p>{{end}}
+    {{else}}<p class="empty-state">No groups yet. Create one below.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V}} open{{end}}>
     <summary>Create group</summary>
     <form method="POST" action="/groups">

@@ -150,6 +150,28 @@ func TestQueueDetailPage(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "Send message")
 }
 
+func TestQueueDetailShowsHumanAttributeLabelsWithUnits(t *testing.T) {
+	manager := newTestManager()
+	log := logger.New("ui-test", logger.UncontextualLoggerType)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
+
+	attrs := queue.NewDefaultQueueAttributes()
+	attrs.VisibilityTimeout = 60
+	attrs.MaximumMessageSize = 262144
+	_, err := manager.CreateQueue("units-queue", attrs)
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodGet, "/queues/units-queue", nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+
+	body := w.Body.String()
+	assert.Contains(t, body, "Visibility timeout")
+	assert.Contains(t, body, "VisibilityTimeout", "the API attribute name stays visible as a hint")
+	assert.Contains(t, body, "60 seconds (1 minute)")
+	assert.Contains(t, body, "262144 bytes (256 KiB)")
+}
+
 func TestQueueDetailNotFound(t *testing.T) {
 	srv := newTestServer()
 	req := httptest.NewRequest(http.MethodGet, "/queues/nonexistent", nil)

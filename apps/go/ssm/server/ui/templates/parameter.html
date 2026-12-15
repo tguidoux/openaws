@@ -62,7 +62,7 @@
         {{end}}
         </tbody>
     </table></div>
-    {{else}}<p class="muted">No tags.</p>{{end}}
+    {{else}}<p class="muted">No tags. Add one below.</p>{{end}}
     <form method="POST" action="/parameter/tags" class="form-row inline-form">
         <input type="hidden" name="name" value="{{.Meta.Name}}">
         <div class="form-group"><input type="text" name="key" placeholder="Key" required aria-label="Tag key"></div>
@@ -97,7 +97,7 @@
                     <input type="hidden" name="name" value="{{$.Data.Meta.Name}}">
                     <input type="hidden" name="version" value="{{.Version}}">
                     <input type="text" name="label" placeholder="label" class="input-sm" required aria-label="Label for version {{.Version}}">
-                    <button type="submit" class="btn btn-sm btn-secondary">Add</button>
+                    <button type="submit" class="btn btn-sm btn-secondary">Add label</button>
                 </form>
             </td>
         </tr>

@@ -104,7 +104,7 @@
         </tbody>
     </table></div>
     {{else}}
-    <p class="empty-state">No flags yet.</p>
+    <p class="empty-state">No flags yet. Create one below.</p>
     {{end}}
     <h3>Create flag</h3>
     <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/flags">
@@ -140,10 +140,10 @@ curl -X POST {{.V.Endpoint}}/openflags/v1/evaluate (SigV4 signed) \
 </div>
 {{else}}
 <div class="card">
-    <h2>Configuration content</h2>
+    <h2 id="profile-content-label">Configuration content</h2>
     <form method="POST" action="/apps/{{.V.App.Id}}/profiles/{{.V.Profile.Id}}/content">
         <div class="form-group">
-            <textarea name="content" rows="16" class="mono" required>{{.V.Content}}</textarea>
+            <textarea name="content" aria-labelledby="profile-content-label" rows="16" class="mono" required>{{.V.Content}}</textarea>
         </div>
         <div class="form-row">
             <div class="form-group">
