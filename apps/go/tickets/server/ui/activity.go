@@ -11,12 +11,13 @@ import (
 
 var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-// safeColor returns a validated #rrggbb color usable in style attributes.
+// safeColor returns a validated #rrggbb color usable in style attributes,
+// or the shared muted token when the stored value is not one.
 func safeColor(c string) template.CSS {
 	if hexColorRe.MatchString(c) {
 		return template.CSS(c)
 	}
-	return template.CSS("#95a2b3")
+	return template.CSS("var(--ink-muted)")
 }
 
 // EventText describes an activity entry ("changed status from Todo to Done").

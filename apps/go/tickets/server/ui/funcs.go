@@ -126,16 +126,18 @@ func stateIconSVG(typ, color string) template.HTML {
 	return template.HTML(`<svg class="ot-icon" viewBox="0 0 16 16" aria-hidden="true">` + body + `</svg>`)
 }
 
+// stateTypeColor is the theme colour of a workflow state without a colour
+// of its own (shared tokens, so it follows the dark and light themes).
 func stateTypeColor(t string) string {
 	switch t {
 	case tickets.StateStarted:
-		return "#f2c94c"
+		return "var(--warn)"
 	case tickets.StateCompleted:
-		return "#3ccf7a"
+		return "var(--ok)"
 	case tickets.StateBacklog, tickets.StateCanceled:
-		return "#95a2b3"
+		return "var(--ink-muted)"
 	}
-	return "#c4c4c4"
+	return "var(--ink-2)"
 }
 
 func stateTypeName(t string) string {

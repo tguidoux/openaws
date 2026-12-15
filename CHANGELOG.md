@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: every service UI and the console meet the 3:1 contrast floor on control boundaries in the dark and light
+  themes: secondary, danger and warning buttons, the OpenFlags switch and the OpenTickets controls carry a visible
+  edge. The sidebar service glyph is a plain category swatch (its 7.5px label was unreadable), the brand mark and
+  the console tile glyphs are 11px, and the OpenTickets and OpenCloudWatch dashboard styles use the shared tokens.
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,

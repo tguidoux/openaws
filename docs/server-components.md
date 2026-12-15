@@ -171,6 +171,14 @@ Page conventions (follow them in new pages):
 - Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
 - Long values never widen the page (see [Long values](#long-values)).
 
+### Contrast and control boundaries
+Text meets 4.5:1 and every control boundary meets 3:1 in both themes. A button whose fill is a faint tint
+(`btn-secondary`, `btn-danger`, `btn-warning`) also draws a 1px edge from `--control-line` (hover:
+`--control-line-hover`); semantic buttons use `--danger-line`, `--warning-line`, `--info-line`, `--ok-line`.
+Service stylesheets use the tokens of `style.css` (`--line`, `--hover`, `--warn`, `--scrim`, ...) rather than
+literal colours, so they follow the theme. Text inside a glyph is at least 11px: the sidebar service glyph is a
+plain category swatch with no text.
+
 ### Long values
 
 The page never scrolls sideways: `.container` and `.oa-page` have `min-width: 0`, and every table sits in
