@@ -519,6 +519,7 @@ details[open] > .oa-side-btn { background: var(--active); }
 
 .oa-crumbs {
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    min-width: 0; flex: 1 1 auto;
     font-size: var(--text-small); color: var(--ink-muted);
 }
 .oa-crumbs a { color: var(--ink-muted); }
@@ -838,6 +839,7 @@ details > summary {
     font-size: var(--text-body); color: var(--ink-2);
     font-weight: var(--w-medium);
     user-select: none;
+    min-height: 24px;
     margin-bottom: 8px;
     border-radius: var(--radius-sm);
 }
@@ -884,7 +886,9 @@ details[open]:not(.oa-menu) > summary::before { transform: rotate(90deg); }
 }
 .details dt, .details dd { padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 18px; }
 .details dt { color: var(--ink-2); font-weight: var(--w-normal); font-size: var(--text-body); }
-.details dd { word-break: break-word; color: var(--ink); }
+.details dd { word-break: break-word; color: var(--ink); min-width: 0; }
+.details dd .cell-value { max-width: 100%; }
+.details dd .cell-truncate { max-width: min(var(--cell-max, 32ch), 100%); }
 .details dt:last-of-type, .details dd:last-of-type { border-bottom: 0; }
 
 /* Code */
@@ -898,7 +902,10 @@ details[open]:not(.oa-menu) > summary::before { transform: rotate(90deg); }
     color: var(--ink-2);
     overflow-x: auto;
 }
-.export-block { white-space: pre; overflow-x: auto; margin-bottom: 8px; }
+.export-block { white-space: pre; overflow-x: auto; margin-bottom: 8px; max-width: 100%; }
+/* A pre sizes to its longest line: in a grid or flex cell it must be allowed
+   to shrink, or one long ARN or command widens the whole page on phones. */
+.card, .grid.two-col > *, .form-row > .form-group { min-width: 0; }
 .code-block { max-height: 480px; overflow: auto; white-space: pre; }
 pre code { padding: 0; background: none; }
 textarea.mono { font-family: var(--mono); font-size: 12px; }
@@ -1072,7 +1079,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 }
 
 @media (max-width: 900px) {
-    .grid.two-col { grid-template-columns: 1fr; }
+    .grid.two-col { grid-template-columns: minmax(0, 1fr); }
     .oa-app:not(.oa-app-bare) { --side-w: 52px; }
     .oa-side-toggle { display: none; }
     .oa-app .oa-brand-name, .oa-app .oa-side-label, .oa-app .oa-side-heading,
@@ -1225,7 +1232,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 .cell-value > .cell-truncate { flex: 0 1 auto; }
 .cell-copy {
     display: inline-grid; place-items: center; flex: none;
-    width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs);
+    width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs);
     background: none; color: var(--ink-muted); cursor: pointer;
     opacity: 0.6; transition: opacity var(--dur-fast) ease-out, background-color var(--dur-fast) ease-out;
 }
@@ -1281,7 +1288,7 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
    Refresh control (panel header): Refresh now, auto-refresh
    interval, "Last updated" status. See app.js.
    ============================================================ */
-.oa-refresh { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+.oa-refresh { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; flex: none; }
 .oa-refresh[hidden] { display: none; }
 .oa-refresh-status { color: var(--ink-muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oa-refresh-status.is-error, .oa-refresh-status.is-error a { color: var(--err); }

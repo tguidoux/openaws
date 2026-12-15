@@ -54,6 +54,25 @@ document.querySelectorAll('[data-theme-toggle]').forEach(function(btn) { btn.add
     try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* storage disabled */ }
 }); });
 
+// Code blocks that scroll (long commands, policies, Terraform) take keyboard
+// focus so arrow keys can scroll them (WCAG 2.1.1). Re-run after refresh and
+// resize, since a block only scrolls once its content outgrows the viewport.
+function focusableScrollers(root) {
+    (root || document).querySelectorAll('pre').forEach(function(pre) {
+        const scrolls = pre.scrollWidth > pre.clientWidth + 1 || pre.scrollHeight > pre.clientHeight + 1;
+        if (scrolls && !pre.hasAttribute('tabindex')) {
+            pre.setAttribute('tabindex', '0');
+            pre.setAttribute('data-oa-scroller', '');
+        } else if (!scrolls && pre.hasAttribute('data-oa-scroller')) {
+            pre.removeAttribute('tabindex');
+            pre.removeAttribute('data-oa-scroller');
+        }
+    });
+}
+focusableScrollers();
+window.addEventListener('resize', function() { focusableScrollers(); });
+document.addEventListener('openaws:refresh', function(e) { focusableScrollers(e.detail && e.detail.root); });
+
 // Confirmation dialogs for destructive forms: <form data-confirm="...">
 // Delegated so forms re-rendered by auto-refresh are covered too. A form that
 // is going ahead marks its submit button busy so it can't be sent twice.

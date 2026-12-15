@@ -1,7 +1,7 @@
 {{define "content"}}{{template "appStart" .}}
 {{$app := .App}}{{$p := .Data.Project}}{{$base := printf "%s/project/%s" $app.Base $p.ProjectId}}
 <header class="ot-header">
-    <nav class="ot-crumbs"><a href="{{$app.Base}}/projects">Projects</a> › <span>{{$p.Name}}</span></nav>
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/projects">Projects</a> › <h1>{{$p.Name}}</h1></nav>
     <div class="ot-header-actions">
         <button type="button" class="btn btn-sm btn-primary" data-open-dialog="new-issue">{{icon "plus"}}New issue</button>
         <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete project {{$p.Name}}? Its issues are kept."><button class="btn btn-sm btn-danger">Delete</button></form>

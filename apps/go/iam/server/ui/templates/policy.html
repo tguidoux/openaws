@@ -19,7 +19,7 @@
 {{end}}
 <div class="card">
     <h2>Policy document ({{.V.Policy.DefaultVersionID}})</h2>
-    <pre class="doc">{{.V.Document}}</pre>
+    <pre class="doc" tabindex="0" aria-label="Policy document">{{.V.Document}}</pre>
 </div>
 {{if not .V.Policy.AWSManaged}}
 <div class="card">

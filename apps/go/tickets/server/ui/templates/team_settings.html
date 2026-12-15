@@ -1,7 +1,7 @@
 {{define "content"}}{{template "appStart" .}}
 {{$app := .App}}{{$t := .Data}}{{$base := printf "%s/team/%s" $app.Base $t.Key}}
 <header class="ot-header">
-    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#teams">Settings</a> › <span>{{$t.Name}}</span></nav>
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#teams">Settings</a> › <h1>{{$t.Name}}</h1></nav>
 </header>
 <div class="ot-settings">
     <section class="card">

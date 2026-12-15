@@ -27,7 +27,7 @@
 </div>
 {{end}}
 {{if eq .V.Deployment.Status "InProgress"}}
-<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form">
+<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group}}/deployments/{{pathEscape .V.Deployment.DeploymentId}}/stop" class="inline-form" data-confirm="Stop deployment {{.V.Deployment.DeploymentId}}?">
     <button type="submit" class="btn btn-danger">Stop deployment</button>
 </form>
 {{end}}

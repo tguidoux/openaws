@@ -203,7 +203,9 @@ func avatarColor(id string) template.CSS {
 	if hue >= 220 {
 		hue += 100
 	}
-	return template.CSS(fmt.Sprintf("hsl(%d 55%% 48%%)", hue))
+	// OKLCH keeps the same perceived lightness on every hue, so the white
+	// initials stay above 4.5:1 (HSL yellows and greens fell to ~2:1).
+	return template.CSS(fmt.Sprintf("oklch(0.5 0.13 %d)", hue))
 }
 
 func ago(ts *types.Timestamp) string {

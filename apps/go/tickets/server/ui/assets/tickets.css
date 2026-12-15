@@ -80,7 +80,8 @@
 .ot-header-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .ot-crumbs { font-size: 0.9rem; color: var(--text-muted); display: flex; gap: 0.35rem; align-items: center; }
 .ot-crumbs a { color: var(--text-muted); }
-.ot-crumbs span:last-child { color: var(--text); font-weight: 600; }
+.ot-crumbs span:last-child, .ot-crumbs h1 { color: var(--text); font-weight: 600; }
+.ot-crumbs h1 { font-size: inherit; line-height: inherit; letter-spacing: 0; margin: 0; }
 .ot-count { font-size: 0.75rem; color: var(--text-muted); background: var(--ot-hover); border-radius: 999px; padding: 0 0.45rem; }
 
 .ot-toolbar { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.6rem; }
@@ -90,7 +91,7 @@
 .ot-check { display: inline-flex; gap: 0.3rem; align-items: center; font-size: 0.8rem; color: var(--text-muted); }
 .ot-view-switch { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
 .ot-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.ot-seg-btn { padding: 0.22rem 0.6rem; font-size: 0.78rem; color: var(--text-muted); text-decoration: none; display: inline-flex; align-items: center; }
+.ot-seg-btn { min-height: 24px; padding: 0.22rem 0.6rem; font-size: 0.78rem; color: var(--text-muted); text-decoration: none; display: inline-flex; align-items: center; }
 .ot-seg-btn svg { width: 14px; height: 14px; }
 .ot-seg-btn + .ot-seg-btn { border-left: 1px solid var(--border); }
 @media (hover: hover) { .ot-seg-btn:hover { background: var(--ot-hover); text-decoration: none; } }
@@ -127,7 +128,7 @@ html:not(.oa-js) .ot-bulk-count { display: none; }
 .ot-estimate { font-size: 0.72rem; color: var(--text-muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
 .ot-due { font-size: 0.72rem; color: var(--text-muted); }
 .ot-overdue { color: var(--danger) !important; }
-.ot-avatar { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 0.6rem; font-weight: 600; flex: none; vertical-align: middle; }
+.ot-avatar { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 11px; letter-spacing: -0.02em; font-weight: 600; flex: none; vertical-align: middle; }
 .ot-avatar-empty { color: var(--text-muted); background: transparent; }
 .ot-avatar-empty svg { width: 18px; height: 18px; }
 .ot-list-flat { border-top: none; }
@@ -136,7 +137,7 @@ html:not(.oa-js) .ot-bulk-count { display: none; }
 .ot-board { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 1rem; align-items: flex-start; }
 .ot-column { flex: 0 0 280px; background: var(--ot-hover); border-radius: var(--radius-card); display: flex; flex-direction: column; max-height: calc(100vh - 190px); }
 .ot-column-head { display: flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.7rem; font-size: 0.83rem; font-weight: 600; }
-.ot-col-add { margin-left: auto; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 0.2rem; }
+.ot-col-add { margin-left: auto; display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; background: none; border: none; border-radius: var(--radius-xs); color: var(--text-muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0; }
 @media (hover: hover) { .ot-col-add:hover { color: var(--text); } }
 .ot-column-body { display: flex; flex-direction: column; gap: 0.45rem; padding: 0 0.5rem 0.6rem; overflow-y: auto; min-height: 60px; }
 .ot-column-body.ot-drop-target { outline: 2px dashed var(--ot-accent); outline-offset: -4px; border-radius: 6px; }

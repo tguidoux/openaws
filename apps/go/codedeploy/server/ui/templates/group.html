@@ -2,7 +2,7 @@
 <h1>{{.V.App}} / {{.V.Group.DeploymentGroupName}}</h1>
 <p class="muted">Config: <code>{{.V.Group.DeploymentConfigName}}</code> — ID <code class="mono">{{.V.Group.DeploymentGroupId}}</code></p>
 
-<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group.DeploymentGroupName}}/delete" class="inline-form">
+<form method="POST" action="/apps/{{pathEscape .V.App}}/groups/{{pathEscape .V.Group.DeploymentGroupName}}/delete" class="actions-bar" data-confirm="Delete deployment group {{.V.Group.DeploymentGroupName}}?">
     <button type="submit" class="btn btn-danger">Delete deployment group</button>
 </form>
 

@@ -4,7 +4,7 @@
     <nav class="ot-crumbs">
         {{if $v.Team}}<a href="{{$app.Base}}/issues?team={{$v.Team.Key}}">{{$v.Team.Name}}</a> ›{{end}}
         {{if $v.Parent}}<a href="{{$app.Base}}/issue/{{$v.Parent.Identifier}}">{{$v.Parent.Identifier}}</a> ›{{end}}
-        <span>{{$is.Identifier}}</span>
+        <h1>{{$is.Identifier}}</h1>
     </nav>
     <div class="ot-header-actions">
         <button type="button" class="btn btn-sm btn-secondary" data-copy-text="{{$is.Arn}}" title="Copy ARN">Copy ARN</button>

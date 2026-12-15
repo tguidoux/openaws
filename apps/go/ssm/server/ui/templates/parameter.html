@@ -51,7 +51,7 @@
         <tr>
             <td class="mono cell-wrap">{{.Key}}</td><td class="cell-wrap">{{.Value}}</td>
             <td class="action-cell">
-                <form method="POST" action="/parameter/tags" class="inline">
+                <form method="POST" action="/parameter/tags" class="inline" data-confirm="Remove tag {{.Key}}?">
                     <input type="hidden" name="name" value="{{$.Data.Meta.Name}}">
                     <input type="hidden" name="key" value="{{.Key}}">
                     <input type="hidden" name="action" value="remove">
