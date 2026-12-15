@@ -246,6 +246,29 @@ objects it holds before applying the action.
 and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
 JavaScript the form still works: the buttons are always shown and submit the selected rows.
 
+### Confirmations and unsaved edits
+
+Destructive actions ask before they run, with the shared in-app dialog (never `window.confirm()`):
+
+- A POST form with `data-confirm="Delete queue x? This cannot be undone."` opens the dialog on submit; the first
+  sentence is its title and the rest its description. The confirm button is named after the submit button's text
+  (`data-confirm-label="Purge"` overrides it) and styled `btn-danger` for a destructive question (the submit button
+  has `btn-danger`, or the question starts with delete, remove, purge, revoke, stop, discard, deregister, terminate;
+  `data-confirm-safe` on the form or button forces the primary style). Without JavaScript the form submits as is.
+  Bulk actions set it with `{{bulkConfirm …}}`.
+- The dialog is a modal `<dialog>` (`dialog.oa-confirm`, built by `static/app.js`): focus moves to **Cancel** for a
+  destructive question, Tab cycles between its two buttons, Esc, Cancel and a click on the backdrop dismiss it, and
+  focus returns to the control that opened it.
+- Page scripts ask with `window.openawsConfirm({message, confirmLabel, danger})` (or a string), which returns a
+  Promise resolving to `true` when confirmed.
+
+Leaving a page with unsaved input asks the browser's "Leave site?" question. Opt a form in with
+`data-dirty-guard`: once one of its fields differs from the value the page was rendered with, the form is marked
+`data-oa-unsaved` and `beforeunload` is cancelled until the form is submitted or the value is put back. Use it on
+forms whose input is expensive to lose (edit forms, policy and JSON textareas, long documents), not on one-field
+forms. A page script with its own edit state registers a check: `window.openawsGuardUnsaved('dashboard', () => dirty)`
+(the CloudWatch dashboard editor does). Auto-refresh pauses while a guarded form is unsaved.
+
 ### Refresh control
 
 Every page with a panel header shows a **Refresh** control on the right of the breadcrumb: a *Refresh* button, an

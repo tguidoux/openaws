@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   independent of the size of the bucket.
 
 ### Added
+- **ui**: destructive actions ask with an in-app dialog instead of the browser's `confirm()` box: the question as
+  its title, a confirm button named after the action (styled as destructive when it is), Cancel focused first, Tab
+  cycling between the two buttons, Esc to dismiss and focus returning to the control that opened it.
+- **ui**: edit forms, policy and JSON textareas warn before leaving the page with unsaved input (shared
+  `data-dirty-guard`; the CloudWatch dashboard editor uses the same guard).
 - **s3**: the bucket page of the web UI paginates (25 to 1000 objects per page, previous and next page) and lets
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 

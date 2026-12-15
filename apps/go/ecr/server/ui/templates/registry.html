@@ -5,7 +5,7 @@
 
 <div class="card">
     <h2>Registry policy</h2>
-    <form method="POST" action="/registry/policy">
+    <form method="POST" action="/registry/policy" data-dirty-guard>
         <textarea name="policy" rows="10" class="mono" placeholder='{"Version":"2012-10-17","Statement":[]}'>{{.V.Settings.Policy}}</textarea>
         <button type="submit" class="btn btn-primary">Save registry policy</button>
     </form>
