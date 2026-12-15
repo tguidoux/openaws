@@ -342,8 +342,20 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	if len(waiting) > 0 {
 		p.Refresh = 10 // keep the time left current
 	}
+	list := sharedui.NewList(r, "name", []string{"name", "groups", "waiting"}, len(rows)).
+		Columns("name", "Name", "groups", "Deployment groups", "waiting", "Waiting for approval")
+	sharedui.SortBy(rows, list.Sort, func(row appRow) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "groups":
+			return sharedui.SortKey{Number: float64(row.Groups), Text: row.App.ApplicationName}
+		case "waiting":
+			return sharedui.SortKey{Number: float64(row.Waiting), Text: row.App.ApplicationName}
+		}
+		return sharedui.SortKey{Text: row.App.ApplicationName}
+	})
 	h.render(w, "index.html", p, map[string]any{
-		"Apps":      rows,
+		"Apps":      sharedui.PageSlice(rows, list.List),
+		"List":      list,
 		"Endpoint":  h.endpoint,
 		"Approvals": approvals{Deployments: waiting, Return: "/", ShowApp: true},
 	})

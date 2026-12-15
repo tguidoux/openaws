@@ -405,6 +405,8 @@ func Funcs() template.FuncMap {
 		"selectCell":      SelectCell,
 		"selectCellForm":  SelectCellForm,
 		"bulkBar":         BulkBar,
+		"sortHeader":      SortHeader,
+		"pager":           Pager,
 		"bulkAction": func(value, label string, danger bool) BulkAction {
 			return BulkAction{Value: value, Label: label, Danger: danger}
 		},

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/commands"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/instances"
@@ -134,12 +135,47 @@ func (h *handler) handleInstanceTags(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/instances", "success", "Tags updated on "+id)
 }
 
+// commandsData is the Run Command page: the rows of the current page and
+// the list state (sort and page) of the headers and the pager.
+type commandsData struct {
+	Commands []*commands.Command
+	List     sharedui.ListState
+}
+
 func (h *handler) handleCommands(w http.ResponseWriter, r *http.Request) {
-	out, err := h.Commands.List(r.Context(), &commands.ListCommandsInput{MaxResults: 50})
-	p := h.newPage(r, "Run Command", "commands", out)
-	if err != nil {
-		p.Error = errorMessage(err)
+	// Every command is listed (the engine pages by token), then sorted and
+	// paged for the page.
+	var all []*commands.Command
+	for tok := ""; ; {
+		out, err := h.Commands.List(r.Context(), &commands.ListCommandsInput{MaxResults: 200, NextToken: tok})
+		if err != nil {
+			p := h.newPage(r, "Run Command", "commands", &commandsData{})
+			p.Error = errorMessage(err)
+			h.render(w, "commands.html", p)
+			return
+		}
+		all = append(all, out.Commands...)
+		if out.NextToken == "" {
+			break
+		}
+		tok = out.NextToken
 	}
+	d := &commandsData{}
+	d.List = sharedui.NewList(r, "requested", []string{"id", "document", "status", "requested"}, len(all)).
+		Columns("id", "Command ID", "document", "Document", "status", "Status", "requested", "Requested")
+	sharedui.SortBy(all, d.List.Sort, func(c *commands.Command) sharedui.SortKey {
+		switch d.List.Sort.Key {
+		case "document":
+			return sharedui.SortKey{Text: c.DocumentName, Tie: c.CommandID}
+		case "status":
+			return sharedui.SortKey{Text: c.Status, Tie: c.CommandID}
+		case "requested":
+			return sharedui.SortKey{Time: c.RequestedDateTime.Unix(), Text: c.CommandID}
+		}
+		return sharedui.SortKey{Text: c.CommandID}
+	})
+	d.Commands = sharedui.PageSlice(all, d.List.List)
+	p := h.newPage(r, "Run Command", "commands", d)
 	h.render(w, "commands.html", p)
 }
 

@@ -29,16 +29,16 @@
     </tbody>
 </table></div>
 </form>
-<div class="s3-pager">
-    <form method="GET" action="/buckets/{{pathEscape $bucket}}" class="s3-page-size">
+<div class="oa-pager">
+    <form method="GET" action="/buckets/{{pathEscape $bucket}}" class="oa-page-size">
         <input type="hidden" name="prefix" value="{{$prefix}}">
         {{if .V.After}}<input type="hidden" name="after" value="{{.V.After}}">{{end}}
-        <label for="page-size">Objects per page</label>
+        <label for="page-size">Per page</label>
         <select id="page-size" name="pageSize" data-autosubmit-change>
             {{$size := printf "%d" .V.PageSize}}{{range (list "25" "50" "100" "250" "500" "1000")}}<option value="{{.}}"{{if eq . $size}} selected{{end}}>{{.}}</option>{{end}}
         </select>
     </form>
-    <div class="s3-page-nav">
+    <div class="oa-page-nav">
         {{if .V.After}}
         <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}{{if .V.Prev}}&after={{.V.Prev}}{{end}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Previous</a>
         {{end}}

@@ -76,13 +76,31 @@ func (h *handler) dashboard(w http.ResponseWriter, r *http.Request) {
 // Users
 // ---------------------------------------------------------------------------
 
+// userList is the users page: the rows of the current page and the list
+// state (sort and page) of the headers and the pager.
+type userList struct {
+	Users []*iam.User
+	List  sharedui.ListState
+}
+
 func (h *handler) users(w http.ResponseWriter, r *http.Request) {
 	users, _, err := h.engine.ListUsers("", all)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "users.html", page(r, "Users", "users"), users)
+	list := sharedui.NewList(r, "name", []string{"name", "path", "created"}, len(users)).
+		Columns("name", "Name", "path", "Path", "created", "Created")
+	sharedui.SortBy(users, list.Sort, func(u *iam.User) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "path":
+			return sharedui.SortKey{Text: u.Path, Tie: u.UserName}
+		case "created":
+			return sharedui.SortKey{Time: u.CreateDate.Unix(), Text: u.UserName}
+		}
+		return sharedui.SortKey{Text: u.UserName}
+	})
+	h.render(w, "users.html", page(r, "Users", "users"), &userList{Users: sharedui.PageSlice(users, list.List), List: list})
 }
 
 func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {

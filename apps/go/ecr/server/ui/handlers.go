@@ -83,7 +83,18 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page(r, "Repositories", "repos")
 	p.CLIEnvVars = h.cliEnv()
-	h.render(w, "index.html", p, map[string]any{"Repos": repos, "Endpoint": h.endpoint})
+	list := sharedui.NewList(r, "name", []string{"name", "images", "created"}, len(repos)).
+		Columns("name", "Name", "images", "Images", "created", "Created")
+	sharedui.SortBy(repos, list.Sort, func(rp ecr.Repository) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "images":
+			return sharedui.SortKey{Number: float64(rp.ImageCount), Text: rp.RepositoryName}
+		case "created":
+			return sharedui.SortKey{Time: rp.CreatedAt.Unix(), Text: rp.RepositoryName}
+		}
+		return sharedui.SortKey{Text: rp.RepositoryName}
+	})
+	h.render(w, "index.html", p, map[string]any{"Repos": sharedui.PageSlice(repos, list.List), "List": list, "Endpoint": h.endpoint})
 }
 
 func (h *handler) createRepo(w http.ResponseWriter, r *http.Request) {

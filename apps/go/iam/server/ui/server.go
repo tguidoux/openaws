@@ -90,12 +90,17 @@ type view struct {
 	*sharedui.MetricPage
 	*sharedui.TerraformPage
 	V any
+	// List is the sort and page of the rendered list (users, groups, ...).
+	List sharedui.ListState
 }
 
 func (h *handler) render(w http.ResponseWriter, name string, p *sharedui.Page, data any) {
 	p.Base = base
 	p.MetricsEnabled = h.metricsEnabled
 	v := &view{Page: p, V: data}
+	if l, ok := data.(sharedui.ListState); ok {
+		v.List = l
+	}
 	switch d := data.(type) {
 	case *sharedui.CredentialsPage:
 		v.CredentialsPage = d
