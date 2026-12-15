@@ -281,9 +281,13 @@ were already pushed, for example after a failed image push, without tagging agai
 
 ```bash
 bazel run //tools/release -- --all v0.4.0 --dry-run   # preview
+bazel run //tools/release -- --all v0.4.0 --dry-run --print-notes  # preview, with the release notes
 bazel run //tools/release -- --all v0.4.0             # release
 bazel run //tools/release -- --all v0.4.0 --skip-tag  # resume an interrupted release
 ```
+
+The release job runs in the `release` environment, which waits for the owner's approval before anything is
+published. A run that stays *waiting* after its tests pass is waiting for that approval.
 
 ### Releasing one service
 

@@ -70,16 +70,16 @@ func releaseAll(reg *services.Registry, f flags) {
 	// Previous tags are captured before tagging, so release notes cover the right range.
 	for _, u := range p.units {
 		if out, err := runCommand("git", "tag", "--list", u.tagPrefix+"v*", "--sort=-v:refname"); err == nil {
-			if v := versionFromTags(u, out); v != "" {
+			if v := versionFromTags(u, out); v != "" && compareVersions(v, f.version) > 0 {
+				warn("%s is already at %s, newer than %s", u.service, v, f.version)
+			}
+			if v := previousVersionFromTags(u, out, f.version); v != "" {
 				p.previous[u.service] = u.tag(v)
-				if compareVersions(v, f.version) > 0 {
-					warn("%s is already at %s, newer than %s", u.service, v, f.version)
-				}
 			}
 		}
 	}
 	if out, err := runCommand("git", "tag", "--list", "v*", "--sort=-v:refname"); err == nil {
-		p.previousPlatform = versionFromTags(release{}, out)
+		p.previousPlatform = previousVersionFromTags(release{}, out, f.version)
 	}
 
 	// With --skip-tag existing tags are allowed, so an interrupted release
@@ -178,6 +178,13 @@ func releaseAll(reg *services.Registry, f flags) {
 		warn("Skipping GitHub Release creation (--skip-release)")
 	case f.dryRun:
 		info("[dry-run] Would create GitHub Release %s (openaws %s)", f.version, f.version)
+		if f.printNotes {
+			changes := map[string]string{}
+			for _, u := range p.units {
+				changes[u.service] = serviceChanges(u, p.previous[u.service])
+			}
+			fmt.Println(platformNotesBody(p, changes))
+		}
 	case releaseExists(f.version):
 		warn("GitHub Release %s already exists, leaving it as is", f.version)
 	default:
