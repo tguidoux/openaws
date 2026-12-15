@@ -45,6 +45,19 @@
     --input-line: #6b6d72;
     --input-line-hover: #8a8c91;
 
+    /* Control boundaries (WCAG 1.4.11, 3:1 against every surface). A 5-8%
+       tint alone never reaches it, so every tinted control also carries
+       this hairline; semantic buttons mix their own hue at 70%. */
+    --control-line: #777a80;
+    --control-line-hover: #9a9da3;
+    --danger-line: color-mix(in oklab, var(--err) 70%, var(--surface-0));
+    --warning-line: color-mix(in oklab, var(--warn) 70%, var(--surface-0));
+    --info-line: color-mix(in oklab, var(--info) 70%, var(--surface-0));
+    --ok-line: color-mix(in oklab, var(--ok) 70%, var(--surface-0));
+    --fifo-line: color-mix(in oklab, var(--badge-fifo) 70%, var(--surface-0));
+    /* Backdrop behind dialogs, modals and the command palette. */
+    --scrim: rgba(0, 0, 0, 0.5);
+
     --ok: #3ccf7a;
     --err: #ff7a72;
     --warn: #f2b33d;
@@ -168,6 +181,9 @@
     --line-strong: rgba(16, 17, 19, 0.14);
     --input-line: #8a8d92;
     --input-line-hover: #63666b;
+    --control-line: #82868e;
+    --control-line-hover: #5c5f64;
+    --scrim: rgba(0, 0, 0, 0.45);
 
     --ok: #0d7038;
     --err: #c02018;
@@ -306,7 +322,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     width: 20px; height: 20px; border-radius: var(--radius-sm);
     display: grid; place-items: center; flex: none;
     background: var(--accent); color: var(--accent-ink);
-    font-size: var(--text-micro); letter-spacing: -0.04em; font-weight: 600;
+    font-size: var(--text-caption); letter-spacing: -0.04em; font-weight: 600;
 }
 .oa-side .btn-icon { width: 28px; height: 28px; color: var(--ink-muted); --btn-bg: transparent; --btn-bg-hover: var(--hover); box-shadow: none; }
 @media (hover: hover) { .oa-side .btn-icon:hover { color: var(--ink); } }
@@ -349,7 +365,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .oa-side-services { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; order: 3; }
 .oa-side-services::-webkit-scrollbar { display: none; }
 .oa-side-list { position: relative; display: flex; flex-direction: column; gap: 1px; }
-.oa-side-item .oa-glyph { width: 18px; height: 18px; border-radius: 5px; font-size: 7.5px; letter-spacing: -0.02em; }
+/* The sidebar glyph is a plain category swatch: no label fits an 18px box
+   at a legible size, and the service name sits right beside it. */
+.oa-side-item .oa-glyph { width: 18px; height: 18px; border-radius: 5px; font-size: 0; letter-spacing: 0; }
 .oa-side-label { overflow: hidden; text-overflow: ellipsis; }
 
 .oa-side-foot { order: 9; margin-top: auto; display: flex; align-items: center; gap: 4px; padding-top: 8px; }
@@ -445,7 +463,7 @@ details[open] > .oa-side-btn { background: var(--active); }
     flex: none; width: 28px; height: 28px; border-radius: var(--radius-sm);
     display: grid; place-items: center;
     background: var(--cat-other); color: #fff;
-    font-size: var(--text-micro); letter-spacing: 0; font-weight: 600;
+    font-size: var(--text-caption); letter-spacing: 0; font-weight: 600;
 }
 .oa-glyph[data-cat="storage"] { background: var(--cat-storage); }
 .oa-glyph[data-cat="containers"] { background: var(--cat-containers); }
@@ -551,10 +569,12 @@ p + p { margin-top: 8px; }
     --btn-bg: var(--tint);
     --btn-bg-hover: var(--tint-hover);
     --btn-ink: var(--ink);
+    --btn-line: transparent;
+    --btn-line-hover: transparent;
     position: relative;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     height: 32px; padding: 0 12px;
-    border: 1px solid transparent; border-radius: var(--radius);
+    border: 1px solid var(--btn-line); border-radius: var(--radius);
     background: var(--btn-bg);
     color: var(--btn-ink);
     font: inherit; font-size: var(--text-body); line-height: 1;
@@ -562,11 +582,11 @@ p + p { margin-top: 8px; }
     text-decoration: none; white-space: nowrap;
     cursor: pointer; user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color var(--dur-instant) ease-out, color var(--dur-instant) ease-out, transform var(--dur-instant) ease-out;
+    transition: background-color var(--dur-instant) ease-out, color var(--dur-instant) ease-out, border-color var(--dur-instant) ease-out, transform var(--dur-instant) ease-out;
 }
 @media (hover: hover) {
     .btn:hover { color: var(--btn-ink); }
-    .btn:not(:disabled):hover { background: var(--btn-bg-hover); transition-duration: 0s; }
+    .btn:not(:disabled):hover { background: var(--btn-bg-hover); border-color: var(--btn-line-hover); transition-duration: 0s; }
 }
 .btn:active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]):not([aria-expanded="true"]) { transform: scale(0.97); }
 .btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.5; }
@@ -574,9 +594,9 @@ p + p { margin-top: 8px; }
 
 .btn-primary { --btn-bg: var(--accent); --btn-bg-hover: color-mix(in oklab, var(--accent) 86%, white); --btn-ink: var(--accent-ink); }
 [data-theme="light"] .btn-primary { --btn-bg-hover: color-mix(in oklab, var(--accent) 86%, black); }
-.btn-secondary { --btn-bg: var(--tint); --btn-bg-hover: var(--tint-hover); }
-.btn-danger { --btn-bg: color-mix(in oklab, var(--err) 16%, transparent); --btn-bg-hover: color-mix(in oklab, var(--err) 26%, transparent); --btn-ink: var(--err); }
-.btn-warning { --btn-bg: color-mix(in oklab, var(--warn) 18%, transparent); --btn-bg-hover: color-mix(in oklab, var(--warn) 28%, transparent); --btn-ink: var(--warn); }
+.btn-secondary { --btn-bg: var(--tint); --btn-bg-hover: var(--tint-hover); --btn-line: var(--control-line); --btn-line-hover: var(--control-line-hover); }
+.btn-danger { --btn-bg: color-mix(in oklab, var(--err) 16%, transparent); --btn-bg-hover: color-mix(in oklab, var(--err) 26%, transparent); --btn-ink: var(--err); --btn-line: var(--danger-line); --btn-line-hover: var(--err); }
+.btn-warning { --btn-bg: color-mix(in oklab, var(--warn) 18%, transparent); --btn-bg-hover: color-mix(in oklab, var(--warn) 28%, transparent); --btn-ink: var(--warn); --btn-line: var(--warning-line); --btn-line-hover: var(--warn); }
 .btn-sm { height: 24px; padding: 0 8px; font-size: var(--text-small); }
 .btn-icon { width: 32px; padding: 0; }
 .btn-icon.btn-sm { width: 24px; }
@@ -1014,7 +1034,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
    ============================================================ */
 .oa-cmd { position: fixed; inset: 0; z-index: 400; display: grid; place-items: start center; padding: 12vh 16px 16px; }
 .oa-cmd[hidden] { display: none; }
-.oa-cmd-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+.oa-cmd-scrim { position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(2px); }
 .oa-cmd-panel {
     position: relative; width: min(600px, 100%);
     background: var(--surface-4);
