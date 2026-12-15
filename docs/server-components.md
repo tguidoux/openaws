@@ -231,6 +231,40 @@ objects it holds before applying the action.
 and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
 JavaScript the form still works: the buttons are always shown and submit the selected rows.
 
+### Sorting and paging
+
+A list page that can grow sorts and pages on the server, so it works without JavaScript and never stops at a
+silent cap. The handler builds the list state from the request, sorts, slices, and the template renders the
+headers and the pager:
+
+```go
+st := ui.NewList(r, "name", []string{"name", "modified"}, len(rows)).
+    Columns("name", "Name", "modified", "Last modified")
+ui.SortBy(rows, st.Sort, func(it row) ui.SortKey { return ui.SortKey{Text: it.Name} })
+rows = ui.PageSlice(rows, st.List)
+// page data: {"List": st, "Rows": rows}
+```
+
+```html
+<thead><tr>{{selectCell ""}}{{sortHeader .List "name" "Name"}}{{sortHeader .List "modified" "Last modified"}}</tr></thead>
+…
+{{pager .List "parameters"}}
+```
+
+- `ui.NewList(r, defaultSort, sortableKeys, total)` reads `?sort=key` (or `-key` for descending; an unknown key
+  falls back to the default) and `?offset=` / `?pageSize=` (25, 50, 100, 250; 50 by default). The other query
+  parameters (filters) are kept by every link and form it renders.
+- `ui.SortBy` sorts by a `ui.SortKey` (`Text`, `Time`, `Number`, and `Tie` to keep a stable order between equal
+  values). A missing date (`Time` zero) sorts last in either direction.
+- `{{sortHeader .List key "Label"}}` renders a header that links to the page sorted by that column; the active
+  column carries `aria-sort` and an arrow. Add `"num"` as the last argument for a numeric column.
+- `{{pager .List "parameters"}}` renders the rows shown, a page-size select and the previous/next links; a list
+  that fits on one page of the smallest size shows no pager. On phones the table header is hidden, so the pager
+  also renders a sort select: call `.Columns(key, label, …)` on the state to list the sortable columns there.
+- **List every row before paging.** When the engine pages by token, loop until `NextToken` is empty; a list cut
+  at the engine's first page hides the rest.
+- A page that updates its rows in place (a refresh hook that patches cells) keeps its own fixed list instead.
+
 ### Refresh control
 
 Every page with a panel header shows a **Refresh** control on the right of the breadcrumb: a *Refresh* button, an

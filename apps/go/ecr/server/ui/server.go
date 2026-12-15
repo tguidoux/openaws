@@ -116,6 +116,7 @@ func NewServer(port int, engine *ecr.Engine, store credentials.CredentialStore, 
 	mux.HandleFunc("GET /pullthrough", h.pullThroughPage)
 	mux.HandleFunc("POST /pullthrough", h.createPullThrough)
 	mux.HandleFunc("POST /pullthrough/{prefix}/delete", h.deletePullThrough)
+	mux.HandleFunc("POST /pullthrough-bulk", h.bulkPullThrough)
 	mux.HandleFunc("GET /registry", h.registryPage)
 	mux.HandleFunc("POST /registry/policy", h.saveRegistryPolicy)
 	mux.HandleFunc("POST /registry/scanning", h.saveScanning)

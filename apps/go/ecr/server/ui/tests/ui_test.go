@@ -135,6 +135,26 @@ func TestPullThroughAndRegistryPages(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "Registry policy")
 }
 
+func TestBulkPullThroughDeletesSelectedRules(t *testing.T) {
+	f := newFixture(t)
+	for _, prefix := range []string{"docker-hub", "ghcr", "quay"} {
+		rec := f.post(t, "/pullthrough", url.Values{"prefix": {prefix}, "upstream": {"https://upstream.example.com"}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+	}
+
+	rec := f.get(t, "/pullthrough")
+	assert.Contains(t, rec.Body.String(), `action="/pullthrough-bulk"`, "the list offers bulk actions")
+
+	rec = f.post(t, "/pullthrough-bulk", url.Values{"action": {"delete"}, "ids": {"docker-hub", "quay"}})
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "2+rules+deleted")
+
+	body := f.get(t, "/pullthrough").Body.String()
+	assert.NotContains(t, body, `value="docker-hub" data-select-row`, "the selected rules are gone")
+	assert.NotContains(t, body, `value="quay" data-select-row`)
+	assert.Contains(t, body, `value="ghcr" data-select-row`, "an unselected rule is kept")
+}
+
 // openUI serves the UI without sign-in (auth.enabled: false) so tests can
 // exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
 func openUI[T interface {

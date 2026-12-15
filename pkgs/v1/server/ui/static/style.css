@@ -1258,6 +1258,8 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 }
 .dim-chip .dim-k { color: var(--ink-muted); }
 a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-normal); text-decoration: none; }
+/* A chip is a link: it keeps a 24px hit area (the pill is drawn inside). */
+a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: border-box; background-clip: content-box; -webkit-background-clip: content-box; padding-block: 0; }
 * + .dim-chips { margin-top: 4px; }
 @media (hover: hover) { a.dim-chip:hover { color: var(--ink); background: var(--tint-hover); } }
 .dim-more { min-width: 0; }

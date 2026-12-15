@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: list pages sort by column and page (25 to 250 rows per page): OpenSSM parameters, Run Command and
+  Session Manager, OpenIAM users, OpenECR repositories, OpenS3 buckets, OpenFlags and OpenCodeDeploy applications.
+  The Run Command and Session Manager lists and the OpenFlags application list no longer stop at their first
+  engine page. OpenECR pull-through cache rules can be deleted in bulk.
+
+### Added
+- **ui**: shared sorting and paging for list pages (`ui.NewList`, `ui.SortBy`, `ui.PageSlice`,
+  `{{sortHeader}}`, `{{pager}}`); see docs/server-components.md.
+
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,

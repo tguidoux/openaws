@@ -376,6 +376,36 @@ func (h *handler) deletePullThrough(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/pullthrough", "Rule deleted", err)
 }
 
+// bulkPullThrough deletes the selected pull-through cache rules.
+func (h *handler) bulkPullThrough(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/pullthrough", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/pullthrough", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	done, failed := 0, []string{}
+	for _, prefix := range sel.IDs {
+		if err := h.engine.DeletePullThroughCacheRule(r.Context(), prefix); err != nil {
+			failed = append(failed, prefix+": "+ecr.AsError(err).Message)
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d rules deleted", done)
+	if done == 1 {
+		msg = "1 rule deleted"
+	}
+	if len(failed) > 0 {
+		redirect(w, r, "/pullthrough", "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, "/pullthrough", msg, nil)
+}
+
 // ---------------------------------------------------------------------------
 // Registry settings
 // ---------------------------------------------------------------------------
