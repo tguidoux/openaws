@@ -360,7 +360,7 @@ func (h *handler) createApp(w http.ResponseWriter, r *http.Request) {
 		Description:     &desc,
 	})
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/?success=Application+created", http.StatusSeeOther)
@@ -422,7 +422,7 @@ func (h *handler) appPage(w http.ResponseWriter, r *http.Request) {
 func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 	sel, err := sharedui.ParseBulk(r)
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	if sel.Action != "delete" {
@@ -432,7 +432,7 @@ func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 	done, failed := 0, []string{}
 	for _, name := range sel.IDs {
 		if err := h.engine.DeleteApplication(name); err != nil {
-			failed = append(failed, name+": "+err.Error())
+			failed = append(failed, name+": "+sharedui.MessageOf(err))
 			continue
 		}
 		done++
@@ -451,7 +451,7 @@ func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) deleteApp(w http.ResponseWriter, r *http.Request) {
 	if err := h.engine.DeleteApplication(r.PathValue("app")); err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/?success=Application+deleted", http.StatusSeeOther)
@@ -465,7 +465,7 @@ func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	bg, err := approvalFromForm(r)
 	if err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	_, err = h.engine.CreateDeploymentGroup(codedeploy.GroupInput{
@@ -475,7 +475,7 @@ func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 		BlueGreenDeploymentConfiguration: bg,
 	})
 	if err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?success=Deployment+group+created", http.StatusSeeOther)
@@ -517,7 +517,7 @@ func (h *handler) updateGroupApproval(w http.ResponseWriter, r *http.Request) {
 		_, err = h.engine.UpdateDeploymentGroup(appName, groupName, &codedeploy.GroupInput{BlueGreenDeploymentConfiguration: bg})
 	}
 	if err != nil {
-		http.Redirect(w, r, groupPath+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, groupPath+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, groupPath+"?success=Approval+setting+saved", http.StatusSeeOther)
@@ -526,7 +526,7 @@ func (h *handler) updateGroupApproval(w http.ResponseWriter, r *http.Request) {
 func (h *handler) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	appName := r.PathValue("app")
 	if err := h.engine.DeleteDeploymentGroup(appName, r.PathValue("group")); err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?success=Deployment+group+deleted", http.StatusSeeOther)
@@ -559,7 +559,7 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"/groups/"+url.PathEscape(groupName)+
-			"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"/groups/"+url.PathEscape(groupName)+
@@ -659,7 +659,7 @@ func (h *handler) decide(w http.ResponseWriter, r *http.Request, action string, 
 		return run(d)
 	}()
 	if err != nil {
-		http.Redirect(w, r, withQuery(back, "error", err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, withQuery(back, "error", sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, withQuery(back, "success", *success), http.StatusSeeOther)

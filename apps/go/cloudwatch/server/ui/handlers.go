@@ -29,7 +29,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	p := &page{Page: &sharedui.Page{Title: "Namespaces", Nav: "home"}, Account: account, Accounts: accounts}
 	all, err := s.opts.Engine.AllSeries(account)
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = sharedui.MessageOf(err)
 	}
 	byNS := map[string]*namespaceRow{}
 	names := map[string]map[string]bool{}
@@ -77,7 +77,7 @@ func (s *server) namespace(w http.ResponseWriter, r *http.Request) {
 	p := &page{Page: &sharedui.Page{Title: ns, Nav: "home", Crumbs: []sharedui.NavLink{{Href: "/", Text: "Namespaces"}}}, Account: account, Accounts: accounts}
 	all, err := s.opts.Engine.AllSeries(account)
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = sharedui.MessageOf(err)
 	}
 	cloudwatch.SortSeries(all)
 	rows := []seriesRow{}
@@ -125,7 +125,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &page{Page: &sharedui.Page{Title: "Metric", Nav: "home"}, Account: account, Accounts: accounts}
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = sharedui.MessageOf(err)
 		s.render(w, "metric.html", p)
 		return
 	}

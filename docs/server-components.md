@@ -246,6 +246,13 @@ objects it holds before applying the action.
 and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
 JavaScript the form still works: the buttons are always shown and submit the selected rows.
 
+### Error messages
+
+A flash or an inline error shows what went wrong in words, never the AWS wire code: the engines format their
+errors as `Code: message` for the APIs, so a handler that shows an error to a user passes it through
+`ui.MessageOf(err)` (the message of a coded error, or the error text without its leading `…Exception:` code).
+Log the full error; show the message.
+
 ### Confirmations and unsaved edits
 
 Destructive actions ask before they run, with the shared in-app dialog (never `window.confirm()`):

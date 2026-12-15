@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: an error shown by a page (a refused action, a failed save) says what went wrong in words; the AWS
+  error code (`ApplicationDoesNotExistException: …`) no longer leads the message in OpenCodeDeploy, OpenSQS and
+  OpenCloudWatch.
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,
