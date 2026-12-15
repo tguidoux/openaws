@@ -88,10 +88,20 @@ type appRow struct {
 }
 
 func (h *handler) index(w http.ResponseWriter, r *http.Request) {
-	apps, err := h.engine.ListApplications(50, "")
-	if err != nil {
-		h.fail(w, r, err)
-		return
+	// The page lists every application (the engine pages by token): a list
+	// cut at the first page would hide the rest.
+	var apps flags.Page[flags.Application]
+	for tok := ""; ; {
+		page, err := h.engine.ListApplications(100, tok)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		apps.Items = append(apps.Items, page.Items...)
+		if page.NextToken == "" {
+			break
+		}
+		tok = page.NextToken
 	}
 	var rows []appRow
 	for _, a := range apps.Items {
@@ -104,9 +114,20 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
+	list := sharedui.NewList(r, "name", []string{"name", "environments", "profiles"}, len(rows)).
+		Columns("name", "Name", "environments", "Environments", "profiles", "Profiles")
+	sharedui.SortBy(rows, list.Sort, func(row appRow) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "environments":
+			return sharedui.SortKey{Number: float64(row.Environments), Text: row.App.Name}
+		case "profiles":
+			return sharedui.SortKey{Number: float64(row.Profiles), Text: row.App.Name}
+		}
+		return sharedui.SortKey{Text: row.App.Name}
+	})
 	p := page(r, "Applications", "apps")
 	p.CLIEnvVars = h.cliEnv()
-	h.render(w, "index.html", p, map[string]any{"Apps": rows, "Endpoint": h.endpoint})
+	h.render(w, "index.html", p, map[string]any{"Apps": sharedui.PageSlice(rows, list.List), "List": list, "Endpoint": h.endpoint})
 }
 
 func (h *handler) createApp(w http.ResponseWriter, r *http.Request) {

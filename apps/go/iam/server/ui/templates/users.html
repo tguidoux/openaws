@@ -1,12 +1,12 @@
 {{define "content"}}
 <div class="oa-page-head"><h1>Users</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create user</a></div>
-    {{if .V}}
+    {{if .V.Users}}
     <form method="POST" action="/users/bulk" data-bulk data-bulk-name="users">
     {{bulkBar "users" (bulkConfirm "delete" "Delete" "Delete the selected users?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr>{{selectCell ""}}<th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
+        <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}{{sortHeader .V.List "path" "Path"}}<th>ARN</th>{{sortHeader .V.List "created" "Created"}}</tr></thead>
         <tbody>
-        {{range .V}}
+        {{range .V.Users}}
         <tr>
             {{selectCell .UserName (printf "user %s" .UserName)}}
             <td data-label="Name" class="cell-wrap"><a href="/users/{{pathEsc .UserName}}">{{.UserName}}</a></td>
@@ -19,7 +19,8 @@
     </table></div>
     </form>
     {{else}}<p class="empty-state">No users yet. Create one below.</p>{{end}}
-<details class="card oa-create" id="create"{{if not .V}} open{{end}}>
+    {{pager .V.List "users"}}
+<details class="card oa-create" id="create"{{if not .V.Users}} open{{end}}>
     <summary>Create user</summary>
     <form method="POST" action="/users">
         <div class="form-row">

@@ -77,7 +77,20 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page(r, "Buckets")
 	p.CLIEnvVars = h.cliEnv()
-	h.render(w, "index.html", p, map[string]any{"Buckets": buckets, "Endpoint": h.endpoint})
+	list := sharedui.NewList(r, "name", []string{"name", "objects", "size", "created"}, len(buckets)).
+		Columns("name", "Name", "objects", "Objects", "size", "Size", "created", "Created")
+	sharedui.SortBy(buckets, list.Sort, func(b s3.Bucket) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "objects":
+			return sharedui.SortKey{Number: float64(b.ObjectCount), Text: b.Name}
+		case "size":
+			return sharedui.SortKey{Number: float64(b.Size), Text: b.Name}
+		case "created":
+			return sharedui.SortKey{Time: b.CreationDate.Unix(), Text: b.Name}
+		}
+		return sharedui.SortKey{Text: b.Name}
+	})
+	h.render(w, "index.html", p, map[string]any{"Buckets": sharedui.PageSlice(buckets, list.List), "List": list, "Endpoint": h.endpoint})
 }
 
 func (h *handler) createBucket(w http.ResponseWriter, r *http.Request) {

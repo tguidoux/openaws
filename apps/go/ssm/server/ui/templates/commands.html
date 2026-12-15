@@ -8,7 +8,7 @@
 <form method="POST" action="/commands/bulk" data-bulk data-bulk-name="commands">
 {{bulkBar "commands" (bulkConfirm "cancel" "Cancel" "Request cancellation of the selected commands?" false)}}
 <div class="table-wrap"><table class="table" id="command-table">
-    <thead><tr>{{selectCell ""}}<th>Command ID</th><th>Document</th><th>Status</th><th>Targets</th><th>Completed</th><th>Errors</th><th>Requested</th><th>Comment</th></tr></thead>
+    <thead><tr>{{selectCell ""}}{{sortHeader .Data.List "id" "Command ID"}}{{sortHeader .Data.List "document" "Document"}}{{sortHeader .Data.List "status" "Status"}}<th>Targets</th><th>Completed</th><th>Errors</th>{{sortHeader .Data.List "requested" "Requested"}}<th>Comment</th></tr></thead>
     <tbody>
     {{range .Data.Commands}}
     <tr>
@@ -26,6 +26,7 @@
     </tbody>
 </table></div>
 </form>
+{{pager .Data.List "commands"}}
 {{else}}
 <p class="empty-state">No commands yet. <a href="/commands/new">Run a command</a> on your managed instances.</p>
 {{end}}

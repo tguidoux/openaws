@@ -11,18 +11,17 @@
 </div>
 
 {{if .Data.Parameters}}
-<p class="muted small">{{plural .Data.Count "parameter"}}</p>
 <form method="POST" action="/parameters/bulk" data-bulk data-bulk-name="parameters">
 {{bulkBar "parameters" (bulkConfirm "delete" "Delete" "Delete the selected parameters?" true)}}
 <div class="table-wrap"><table class="table" id="parameter-table">
     <thead>
         <tr>
             {{selectCell ""}}
-            <th>Name</th>
-            <th>Tier</th>
-            <th>Type</th>
-            <th>Version</th>
-            <th>Last modified</th>
+            {{sortHeader .Data.List "name" "Name"}}
+            {{sortHeader .Data.List "tier" "Tier"}}
+            {{sortHeader .Data.List "type" "Type"}}
+            {{sortHeader .Data.List "version" "Version" "num"}}
+            {{sortHeader .Data.List "modified" "Last modified"}}
         </tr>
     </thead>
     <tbody>
@@ -39,6 +38,7 @@
     </tbody>
 </table></div>
 </form>
+{{pager .Data.List "parameters"}}
 {{else}}
 <p class="empty-state">No parameters found. <a href="/parameters/new">Create one</a>.</p>
 {{end}}

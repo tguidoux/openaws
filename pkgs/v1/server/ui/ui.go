@@ -408,6 +408,8 @@ func Funcs() template.FuncMap {
 		"history":         NewHistory,
 		"historyMore":     NewHistoryMore,
 		"historyAgo":      Ago,
+		"sortHeader":      SortHeader,
+		"pager":           Pager,
 		"bulkAction": func(value, label string, danger bool) BulkAction {
 			return BulkAction{Value: value, Label: label, Danger: danger}
 		},

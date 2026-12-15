@@ -83,7 +83,18 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page(r, "Repositories", "repos")
 	p.CLIEnvVars = h.cliEnv()
-	h.render(w, "index.html", p, map[string]any{"Repos": repos, "Endpoint": h.endpoint})
+	list := sharedui.NewList(r, "name", []string{"name", "images", "created"}, len(repos)).
+		Columns("name", "Name", "images", "Images", "created", "Created")
+	sharedui.SortBy(repos, list.Sort, func(rp ecr.Repository) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "images":
+			return sharedui.SortKey{Number: float64(rp.ImageCount), Text: rp.RepositoryName}
+		case "created":
+			return sharedui.SortKey{Time: rp.CreatedAt.Unix(), Text: rp.RepositoryName}
+		}
+		return sharedui.SortKey{Text: rp.RepositoryName}
+	})
+	h.render(w, "index.html", p, map[string]any{"Repos": sharedui.PageSlice(repos, list.List), "List": list, "Endpoint": h.endpoint})
 }
 
 func (h *handler) createRepo(w http.ResponseWriter, r *http.Request) {
@@ -363,6 +374,36 @@ func (h *handler) createPullThrough(w http.ResponseWriter, r *http.Request) {
 func (h *handler) deletePullThrough(w http.ResponseWriter, r *http.Request) {
 	err := h.engine.DeletePullThroughCacheRule(r.Context(), r.PathValue("prefix"))
 	redirect(w, r, "/pullthrough", "Rule deleted", err)
+}
+
+// bulkPullThrough deletes the selected pull-through cache rules.
+func (h *handler) bulkPullThrough(w http.ResponseWriter, r *http.Request) {
+	sel, err := sharedui.ParseBulk(r)
+	if err != nil {
+		redirect(w, r, "/pullthrough", "", err)
+		return
+	}
+	if sel.Action != "delete" {
+		redirect(w, r, "/pullthrough", "", fmt.Errorf("unknown action %q", sel.Action))
+		return
+	}
+	done, failed := 0, []string{}
+	for _, prefix := range sel.IDs {
+		if err := h.engine.DeletePullThroughCacheRule(r.Context(), prefix); err != nil {
+			failed = append(failed, prefix+": "+ecr.AsError(err).Message)
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d rules deleted", done)
+	if done == 1 {
+		msg = "1 rule deleted"
+	}
+	if len(failed) > 0 {
+		redirect(w, r, "/pullthrough", "", fmt.Errorf("%s. %d not deleted: %s", msg, len(failed), strings.Join(failed, "; ")))
+		return
+	}
+	redirect(w, r, "/pullthrough", msg, nil)
 }
 
 // ---------------------------------------------------------------------------

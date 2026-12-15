@@ -7,7 +7,7 @@
 <form method="POST" action="/apps/bulk" data-bulk data-bulk-name="apps">
 {{bulkBar "applications" (bulkConfirm "delete" "Delete" "Delete the selected applications? Applications that still have environments or profiles are kept." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr>{{selectCell ""}}<th>Name</th><th>ID</th><th>Description</th><th>Environments</th><th>Profiles</th></tr></thead>
+    <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}<th>ID</th><th>Description</th>{{sortHeader .V.List "environments" "Environments" "num"}}{{sortHeader .V.List "profiles" "Profiles" "num"}}</tr></thead>
     <tbody>
     {{range .V.Apps}}
     <tr>
@@ -25,6 +25,7 @@
 {{else}}
 <p class="empty-state">No applications yet. Create one below, or run <code>aws appconfig create-application</code>.</p>
 {{end}}
+{{pager .V.List "applications"}}
 
 <details class="card oa-create" id="create"{{if not .V.Apps}} open{{end}}>
     <summary>Create application</summary>

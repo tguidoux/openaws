@@ -1278,6 +1278,8 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 }
 .dim-chip .dim-k { color: var(--ink-muted); }
 a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-normal); text-decoration: none; }
+/* A chip is a link: it keeps a 24px hit area (the pill is drawn inside). */
+a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: border-box; background-clip: content-box; -webkit-background-clip: content-box; padding-block: 0; }
 * + .dim-chips { margin-top: 4px; }
 @media (hover: hover) { a.dim-chip:hover { color: var(--ink); background: var(--tint-hover); } }
 .dim-more { min-width: 0; }
@@ -1414,7 +1416,45 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
     .oa-attn-item { grid-template-columns: auto minmax(0, 1fr); }
     .oa-attn-item > .oa-attn-time { grid-column: 2; }
 }
-=======
 /* ---- API name hint: a plain label with the AWS wire name under it ---- */
 .api-name { display: block; font-family: var(--mono); font-size: var(--text-caption); color: var(--ink-muted); font-weight: var(--w-normal); }
 .table th:has(> .api-name) { color: var(--ink); }
+/* ============================================================
+   Sortable columns and pager (ui.sortHeader, ui.pager in list.go).
+   The header is a link (works without JavaScript); the active column
+   carries aria-sort and an arrow. The pager shows the rows displayed, a
+   page-size select and the previous/next links.
+   ============================================================ */
+.table th.th-sort { padding-left: 0; padding-right: 0; }
+.table th.th-sort.num { padding-left: 0; }
+.table th.th-sort > .sort-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 24px; padding: 0 12px; margin: 0;
+    color: inherit; font-weight: inherit; text-decoration: none;
+    border-radius: var(--radius-xs);
+}
+.table th.th-sort.num > .sort-link { flex-direction: row-reverse; }
+.table th.th-sort > .sort-link:hover { color: var(--ink); }
+.sort-arrow { display: inline-flex; color: var(--accent); }
+.sort-arrow .oa-icon { width: 10px; height: 10px; }
+/* Stacked cards (phones): the header is hidden, the sort stays reachable
+   through the pager's sort select rendered by the page. */
+.oa-pager {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin: 4px 0 12px;
+}
+.oa-pager-status { margin: 0; font-size: var(--text-small); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.oa-page-size { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink-muted); margin: 0; }
+.oa-page-size select { width: auto; min-height: 24px; padding: 0 8px; }
+/* The sort select stands in for the hidden table header on phones. */
+.oa-page-sort { display: none; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink-muted); margin: 0; }
+.oa-page-sort select { width: auto; min-height: 24px; padding: 0 8px; }
+.oa-page-nav { display: inline-flex; gap: 8px; }
+@media (max-width: 640px) {
+    .oa-pager { gap: 12px; }
+    .oa-pager-status { flex-basis: 100%; }
+    .oa-page-size { flex: 1; }
+    .oa-page-size select { flex: 1; }
+    .oa-page-sort { display: inline-flex; flex: 1; }
+    .oa-page-sort select { flex: 1; min-height: 36px; font-size: 16px; }
+}
