@@ -1,8 +1,8 @@
 {{define "content"}}
 <h1>{{.V.App.ApplicationName}}</h1>
-<p class="muted">{{.V.App.Description}} — ID <code class="mono">{{.V.App.ApplicationId}}</code>, created {{fmtTime .V.App.CreatedAt}}</p>
+<p class="muted">{{with .V.App.Description}}{{.}} — {{end}}ID <code class="mono">{{.V.App.ApplicationId}}</code>, created {{fmtTime .V.App.CreatedAt}}</p>
 
-<form method="POST" action="/apps/{{pathEscape .V.App.ApplicationName}}/delete" class="inline-form">
+<form method="POST" action="/apps/{{pathEscape .V.App.ApplicationName}}/delete" class="actions-bar" data-confirm="Delete application {{.V.App.ApplicationName}} and its deployment groups?">
     <button type="submit" class="btn btn-danger">Delete application</button>
 </form>
 
@@ -30,7 +30,7 @@
         </tbody>
     </table></div>
     {{else}}
-    <p class="muted">No deployments yet.</p>
+    <p class="muted">No deployments yet. Open a deployment group to start one.</p>
     {{end}}
 </div>
 {{end}}

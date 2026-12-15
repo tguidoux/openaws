@@ -6,9 +6,13 @@ openaws_go_test(
         "auth_test.go",
         "bulk_test.go",
         "cells_test.go",
+        "errors_test.go",
+        "history_test.go",
+        "list_test.go",
         "refresh_test.go",
         "shell_test.go",
         "terraform_test.go",
+        "timefmt_test.go",
     ],
     deps = [
         "//pkgs/v1/common/credentials:go_default_library",

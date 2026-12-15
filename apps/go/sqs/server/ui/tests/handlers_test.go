@@ -49,7 +49,7 @@ func TestIndexPageEmptyQueues(t *testing.T) {
 	srv.Handler().ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "No queues found")
+	assert.Contains(t, w.Body.String(), "No queues yet.")
 }
 
 func TestIndexPageWithQueue(t *testing.T) {
@@ -150,6 +150,28 @@ func TestQueueDetailPage(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "Send message")
 }
 
+func TestQueueDetailShowsHumanAttributeLabelsWithUnits(t *testing.T) {
+	manager := newTestManager()
+	log := logger.New("ui-test", logger.UncontextualLoggerType)
+	srv := openUI(ui.NewServer(0, manager, newTestCredStore(), log, false, nil))
+
+	attrs := queue.NewDefaultQueueAttributes()
+	attrs.VisibilityTimeout = 60
+	attrs.MaximumMessageSize = 262144
+	_, err := manager.CreateQueue("units-queue", attrs)
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodGet, "/queues/units-queue", nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+
+	body := w.Body.String()
+	assert.Contains(t, body, "Visibility timeout")
+	assert.Contains(t, body, "VisibilityTimeout", "the API attribute name stays visible as a hint")
+	assert.Contains(t, body, "60 seconds (1 minute)")
+	assert.Contains(t, body, "262144 bytes (256 KiB)")
+}
+
 func TestQueueDetailNotFound(t *testing.T) {
 	srv := newTestServer()
 	req := httptest.NewRequest(http.MethodGet, "/queues/nonexistent", nil)
@@ -157,8 +179,10 @@ func TestQueueDetailNotFound(t *testing.T) {
 
 	srv.Handler().ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "not found")
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), "Not found")
+	assert.Contains(t, w.Body.String(), `Queue &#34;nonexistent&#34; does not exist.`, "the message names the queue")
+	assert.NotContains(t, w.Body.String(), "Purge queue", "no action on a queue that does not exist")
 }
 
 func TestDeleteQueuePOST(t *testing.T) {

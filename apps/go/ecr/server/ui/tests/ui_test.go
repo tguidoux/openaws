@@ -135,6 +135,26 @@ func TestPullThroughAndRegistryPages(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "Registry policy")
 }
 
+func TestBulkPullThroughDeletesSelectedRules(t *testing.T) {
+	f := newFixture(t)
+	for _, prefix := range []string{"docker-hub", "ghcr", "quay"} {
+		rec := f.post(t, "/pullthrough", url.Values{"prefix": {prefix}, "upstream": {"https://upstream.example.com"}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+	}
+
+	rec := f.get(t, "/pullthrough")
+	assert.Contains(t, rec.Body.String(), `action="/pullthrough-bulk"`, "the list offers bulk actions")
+
+	rec = f.post(t, "/pullthrough-bulk", url.Values{"action": {"delete"}, "ids": {"docker-hub", "quay"}})
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Contains(t, rec.Header().Get("Location"), "2+rules+deleted")
+
+	body := f.get(t, "/pullthrough").Body.String()
+	assert.NotContains(t, body, `value="docker-hub" data-select-row`, "the selected rules are gone")
+	assert.NotContains(t, body, `value="quay" data-select-row`)
+	assert.Contains(t, body, `value="ghcr" data-select-row`, "an unselected rule is kept")
+}
+
 // openUI serves the UI without sign-in (auth.enabled: false) so tests can
 // exercise the pages directly; sign-in is covered in pkgs/v1/server/ui.
 func openUI[T interface {
@@ -154,4 +174,20 @@ func TestTerraformPage(t *testing.T) {
 	assert.Contains(t, body, `data-copy="terraform-provider"`)
 	assert.Contains(t, body, `ecr = &#34;http://localhost:9400&#34;`)
 	assert.Contains(t, body, `aws_ecr_lifecycle_policy`)
+}
+
+func TestRepoPageShowsNeverForAnImageNeverPulled(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, err := f.engine.CreateRepository(ctx, ecr.CreateRepositoryInput{RepositoryName: "app"})
+	require.NoError(t, err)
+	manifest := `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json","digest":"sha256:` + strings.Repeat("a", 64) + `","size":7},"layers":[{"mediaType":"application/vnd.docker.image.rootfs.diff.tar.gzip","digest":"sha256:` + strings.Repeat("b", 64) + `","size":100}]}`
+	_, err = f.engine.PutImage(ctx, ecr.PutImageInput{RepositoryName: "app", ImageManifest: manifest, ImageTag: "v1"})
+	require.NoError(t, err)
+
+	rec := f.get(t, "/repos/app")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "Never", "an image never pulled shows Never")
+	assert.NotContains(t, body, "0001-01-01", "a missing timestamp never shows as the year 1")
 }

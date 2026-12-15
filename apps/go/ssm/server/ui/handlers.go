@@ -49,9 +49,9 @@ var pages = map[string]string{
 var funcs = template.FuncMap{
 	"fmtTime": func(t *types.Timestamp) string {
 		if t == nil {
-			return ""
+			return sharedui.NoTime
 		}
-		return t.Local().Format("2006-01-02 15:04:05")
+		return sharedui.FormatTime(t.Time)
 	},
 	"statusClass": func(status string) string {
 		switch status {
@@ -216,10 +216,10 @@ func redirect(w http.ResponseWriter, r *http.Request, target, kind, msg string) 
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-// errorMessage renders an SSM error as "Code: message".
+// errorMessage renders an SSM error for a page flash: its message in words,
+// without the wire code (the APIs keep "Code: message").
 func errorMessage(err error) string {
-	e := types.AsSSMError(err)
-	return e.Code() + ": " + e.Message()
+	return sharedui.MessageOf(err)
 }
 
 func writeJSON(w http.ResponseWriter, data any) {

@@ -88,6 +88,22 @@ func TestPagesRender(t *testing.T) {
 	}
 }
 
+func TestCreateAppShowsTheMessageNotTheWireCode(t *testing.T) {
+	srv := newUIServer(t)
+	form := url.Values{"name": {"bad name!"}, "description": {""}}
+	req := httptest.NewRequest(http.MethodPost, "/apps", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://example.com")
+	req.Host = "example.com"
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	flash := rec.Header().Get("Location")
+	assert.NotContains(t, flash, "Exception", "the wire code stays out of the flash: %s", flash)
+	assert.NotContains(t, flash, "Error", "the wire code stays out of the flash: %s", flash)
+}
+
 func TestAppPageRenders(t *testing.T) {
 	srv := newUIServer(t)
 	// The engine behind this server is empty; the app page renders the error
@@ -359,7 +375,8 @@ func TestDecisionsRespectIAM(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, rec.Code)
 		loc := rec.Header().Get("Location")
 		assert.True(t, strings.HasPrefix(loc, "/?error="), loc)
-		assert.Contains(t, loc, "AccessDenied", loc)
+		assert.Contains(t, loc, "is+not+authorized+to+perform", "the flash says what was refused, in words: "+loc)
+		assert.NotContains(t, loc, "AccessDenied", "the wire code stays out of the flash: "+loc)
 	}
 	got, err := engine.GetDeployment(d.DeploymentId)
 	require.NoError(t, err)

@@ -39,7 +39,7 @@
     </tbody>
 </table></div>
 {{else}}
-<p class="empty-state">No SDK keys yet.</p>
+<p class="empty-state">No SDK keys yet. Create one below.</p>
 {{end}}
 
 <div class="card">
@@ -63,7 +63,7 @@
         <button type="submit" class="btn btn-primary">Create SDK key</button>
     </form>
     {{else}}
-    <p class="empty-state">Create an environment and a feature flag profile first.</p>
+    <p class="empty-state">Create an environment and a feature flag profile on the <a href="/apps/{{.V.App.Id}}">application page</a> first.</p>
     {{end}}
 </div>
 {{end}}

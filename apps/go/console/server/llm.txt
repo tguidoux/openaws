@@ -47,6 +47,8 @@ Full docs: https://github.com/tguidoux/openaws/blob/main/docs/console.md
 - POST /openaws/admin/v1/credentials: `{"label"}` generates a key; add `accessKeyId` and `secretAccessKey`
   to import one (409 if it exists); optional `region`, `accountId`. The secret is returned only here.
 - DELETE /openaws/admin/v1/credentials/{id}: delete a key.
+- GET /openaws/admin/v1/overview: at-a-glance state (stats, attention items, recent changes) shown on the console
+  home; 404 when the service publishes none.
 
 ## Examples
 

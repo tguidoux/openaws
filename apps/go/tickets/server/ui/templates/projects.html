@@ -26,8 +26,8 @@
 <dialog id="new-project" class="ot-dialog">
     <form method="POST" action="{{$app.Base}}/projects" class="ot-dialog-form">
         <div class="ot-dialog-head"><span class="muted">New project</span><button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">{{icon "close"}}</button></div>
-        <input type="text" name="Name" class="ot-title-input" placeholder="Project name" required maxlength="256">
-        <textarea name="Description" class="ot-desc-input" placeholder="Add a short summary…" rows="3"></textarea>
+        <input type="text" name="Name" class="ot-title-input" placeholder="Project name" aria-label="Project name" required maxlength="256">
+        <textarea name="Description" class="ot-desc-input" placeholder="Add a short summary…" aria-label="Description" rows="3"></textarea>
         <div class="ot-chip-row">
             <select name="State" class="ot-chip-select" aria-label="Status">{{range projectStates}}<option value="{{.}}">{{projectStateName .}}</option>{{end}}</select>
             <select name="LeadId" class="ot-chip-select" aria-label="Lead"><option value="">Lead</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}</select>

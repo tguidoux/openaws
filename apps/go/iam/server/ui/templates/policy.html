@@ -19,7 +19,7 @@
 {{end}}
 <div class="card">
     <h2>Policy document ({{.V.Policy.DefaultVersionID}})</h2>
-    <pre class="doc">{{.V.Document}}</pre>
+    <pre class="doc" tabindex="0" aria-label="Policy document">{{.V.Document}}</pre>
 </div>
 {{if not .V.Policy.AWSManaged}}
 <div class="card">
@@ -42,7 +42,7 @@
     </table></div>
     <details>
         <summary>Create a new version</summary>
-        <form method="POST" action="/policy/versions">
+        <form method="POST" action="/policy/versions" data-dirty-guard>
             <input type="hidden" name="arn" value="{{.V.Policy.Arn}}">
             <textarea name="document" class="doc-input" aria-label="Policy document">{{.V.Document}}</textarea>
             <button type="submit" class="btn btn-primary btn-sm">Save as new default version</button>
@@ -58,6 +58,6 @@
         {{range .V.Entities.Groups}}<li>Group <a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></li>{{end}}
         {{range .V.Entities.Roles}}<li>Role <a href="/roles/{{pathEsc .RoleName}}">{{.RoleName}}</a></li>{{end}}
     </ul>
-    {{else}}<p class="empty-state">Not attached to any entity.</p>{{end}}
+    {{else}}<p class="empty-state">Not attached to any entity. Attach it from a user, group or role page.</p>{{end}}
 </div>
 {{end}}

@@ -45,6 +45,19 @@
     --input-line: #6b6d72;
     --input-line-hover: #8a8c91;
 
+    /* Control boundaries (WCAG 1.4.11, 3:1 against every surface). A 5-8%
+       tint alone never reaches it, so every tinted control also carries
+       this hairline; semantic buttons mix their own hue at 70%. */
+    --control-line: #777a80;
+    --control-line-hover: #9a9da3;
+    --danger-line: color-mix(in oklab, var(--err) 70%, var(--surface-0));
+    --warning-line: color-mix(in oklab, var(--warn) 70%, var(--surface-0));
+    --info-line: color-mix(in oklab, var(--info) 70%, var(--surface-0));
+    --ok-line: color-mix(in oklab, var(--ok) 70%, var(--surface-0));
+    --fifo-line: color-mix(in oklab, var(--badge-fifo) 70%, var(--surface-0));
+    /* Backdrop behind dialogs, modals and the command palette. */
+    --scrim: rgba(0, 0, 0, 0.5);
+
     --ok: #3ccf7a;
     --err: #ff7a72;
     --warn: #f2b33d;
@@ -168,6 +181,9 @@
     --line-strong: rgba(16, 17, 19, 0.14);
     --input-line: #8a8d92;
     --input-line-hover: #63666b;
+    --control-line: #82868e;
+    --control-line-hover: #5c5f64;
+    --scrim: rgba(0, 0, 0, 0.45);
 
     --ok: #0d7038;
     --err: #c02018;
@@ -306,7 +322,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     width: 20px; height: 20px; border-radius: var(--radius-sm);
     display: grid; place-items: center; flex: none;
     background: var(--accent); color: var(--accent-ink);
-    font-size: var(--text-micro); letter-spacing: -0.04em; font-weight: 600;
+    font-size: var(--text-caption); letter-spacing: -0.04em; font-weight: 600;
 }
 .oa-side .btn-icon { width: 28px; height: 28px; color: var(--ink-muted); --btn-bg: transparent; --btn-bg-hover: var(--hover); box-shadow: none; }
 @media (hover: hover) { .oa-side .btn-icon:hover { color: var(--ink); } }
@@ -349,7 +365,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .oa-side-services { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; order: 3; }
 .oa-side-services::-webkit-scrollbar { display: none; }
 .oa-side-list { position: relative; display: flex; flex-direction: column; gap: 1px; }
-.oa-side-item .oa-glyph { width: 18px; height: 18px; border-radius: 5px; font-size: 7.5px; letter-spacing: -0.02em; }
+/* The sidebar glyph is a plain category swatch: no label fits an 18px box
+   at a legible size, and the service name sits right beside it. */
+.oa-side-item .oa-glyph { width: 18px; height: 18px; border-radius: 5px; font-size: 0; letter-spacing: 0; }
 .oa-side-label { overflow: hidden; text-overflow: ellipsis; }
 
 .oa-side-foot { order: 9; margin-top: auto; display: flex; align-items: center; gap: 4px; padding-top: 8px; }
@@ -445,7 +463,7 @@ details[open] > .oa-side-btn { background: var(--active); }
     flex: none; width: 28px; height: 28px; border-radius: var(--radius-sm);
     display: grid; place-items: center;
     background: var(--cat-other); color: #fff;
-    font-size: var(--text-micro); letter-spacing: 0; font-weight: 600;
+    font-size: var(--text-caption); letter-spacing: 0; font-weight: 600;
 }
 .oa-glyph[data-cat="storage"] { background: var(--cat-storage); }
 .oa-glyph[data-cat="containers"] { background: var(--cat-containers); }
@@ -519,6 +537,7 @@ details[open] > .oa-side-btn { background: var(--active); }
 
 .oa-crumbs {
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    min-width: 0; flex: 1 1 auto;
     font-size: var(--text-small); color: var(--ink-muted);
 }
 .oa-crumbs a { color: var(--ink-muted); }
@@ -550,10 +569,12 @@ p + p { margin-top: 8px; }
     --btn-bg: var(--tint);
     --btn-bg-hover: var(--tint-hover);
     --btn-ink: var(--ink);
+    --btn-line: transparent;
+    --btn-line-hover: transparent;
     position: relative;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     height: 32px; padding: 0 12px;
-    border: 1px solid transparent; border-radius: var(--radius);
+    border: 1px solid var(--btn-line); border-radius: var(--radius);
     background: var(--btn-bg);
     color: var(--btn-ink);
     font: inherit; font-size: var(--text-body); line-height: 1;
@@ -561,11 +582,11 @@ p + p { margin-top: 8px; }
     text-decoration: none; white-space: nowrap;
     cursor: pointer; user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color var(--dur-instant) ease-out, color var(--dur-instant) ease-out, transform var(--dur-instant) ease-out;
+    transition: background-color var(--dur-instant) ease-out, color var(--dur-instant) ease-out, border-color var(--dur-instant) ease-out, transform var(--dur-instant) ease-out;
 }
 @media (hover: hover) {
     .btn:hover { color: var(--btn-ink); }
-    .btn:not(:disabled):hover { background: var(--btn-bg-hover); transition-duration: 0s; }
+    .btn:not(:disabled):hover { background: var(--btn-bg-hover); border-color: var(--btn-line-hover); transition-duration: 0s; }
 }
 .btn:active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]):not([aria-expanded="true"]) { transform: scale(0.97); }
 .btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.5; }
@@ -573,9 +594,9 @@ p + p { margin-top: 8px; }
 
 .btn-primary { --btn-bg: var(--accent); --btn-bg-hover: color-mix(in oklab, var(--accent) 86%, white); --btn-ink: var(--accent-ink); }
 [data-theme="light"] .btn-primary { --btn-bg-hover: color-mix(in oklab, var(--accent) 86%, black); }
-.btn-secondary { --btn-bg: var(--tint); --btn-bg-hover: var(--tint-hover); }
-.btn-danger { --btn-bg: color-mix(in oklab, var(--err) 16%, transparent); --btn-bg-hover: color-mix(in oklab, var(--err) 26%, transparent); --btn-ink: var(--err); }
-.btn-warning { --btn-bg: color-mix(in oklab, var(--warn) 18%, transparent); --btn-bg-hover: color-mix(in oklab, var(--warn) 28%, transparent); --btn-ink: var(--warn); }
+.btn-secondary { --btn-bg: var(--tint); --btn-bg-hover: var(--tint-hover); --btn-line: var(--control-line); --btn-line-hover: var(--control-line-hover); }
+.btn-danger { --btn-bg: color-mix(in oklab, var(--err) 16%, transparent); --btn-bg-hover: color-mix(in oklab, var(--err) 26%, transparent); --btn-ink: var(--err); --btn-line: var(--danger-line); --btn-line-hover: var(--err); }
+.btn-warning { --btn-bg: color-mix(in oklab, var(--warn) 18%, transparent); --btn-bg-hover: color-mix(in oklab, var(--warn) 28%, transparent); --btn-ink: var(--warn); --btn-line: var(--warning-line); --btn-line-hover: var(--warn); }
 .btn-sm { height: 24px; padding: 0 8px; font-size: var(--text-small); }
 .btn-icon { width: 32px; padding: 0; }
 .btn-icon.btn-sm { width: 24px; }
@@ -838,6 +859,7 @@ details > summary {
     font-size: var(--text-body); color: var(--ink-2);
     font-weight: var(--w-medium);
     user-select: none;
+    min-height: 24px;
     margin-bottom: 8px;
     border-radius: var(--radius-sm);
 }
@@ -884,7 +906,9 @@ details[open]:not(.oa-menu) > summary::before { transform: rotate(90deg); }
 }
 .details dt, .details dd { padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 18px; }
 .details dt { color: var(--ink-2); font-weight: var(--w-normal); font-size: var(--text-body); }
-.details dd { word-break: break-word; color: var(--ink); }
+.details dd { word-break: break-word; color: var(--ink); min-width: 0; }
+.details dd .cell-value { max-width: 100%; }
+.details dd .cell-truncate { max-width: min(var(--cell-max, 32ch), 100%); }
 .details dt:last-of-type, .details dd:last-of-type { border-bottom: 0; }
 
 /* Code */
@@ -898,7 +922,10 @@ details[open]:not(.oa-menu) > summary::before { transform: rotate(90deg); }
     color: var(--ink-2);
     overflow-x: auto;
 }
-.export-block { white-space: pre; overflow-x: auto; margin-bottom: 8px; }
+.export-block { white-space: pre; overflow-x: auto; margin-bottom: 8px; max-width: 100%; }
+/* A pre sizes to its longest line: in a grid or flex cell it must be allowed
+   to shrink, or one long ARN or command widens the whole page on phones. */
+.card, .grid.two-col > *, .form-row > .form-group { min-width: 0; }
 .code-block { max-height: 480px; overflow: auto; white-space: pre; }
 pre code { padding: 0; background: none; }
 textarea.mono { font-family: var(--mono); font-size: 12px; }
@@ -1007,7 +1034,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
    ============================================================ */
 .oa-cmd { position: fixed; inset: 0; z-index: 400; display: grid; place-items: start center; padding: 12vh 16px 16px; }
 .oa-cmd[hidden] { display: none; }
-.oa-cmd-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+.oa-cmd-scrim { position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(2px); }
 .oa-cmd-panel {
     position: relative; width: min(600px, 100%);
     background: var(--surface-4);
@@ -1072,7 +1099,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 }
 
 @media (max-width: 900px) {
-    .grid.two-col { grid-template-columns: 1fr; }
+    .grid.two-col { grid-template-columns: minmax(0, 1fr); }
     .oa-app:not(.oa-app-bare) { --side-w: 52px; }
     .oa-side-toggle { display: none; }
     .oa-app .oa-brand-name, .oa-app .oa-side-label, .oa-app .oa-side-heading,
@@ -1225,7 +1252,7 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 .cell-value > .cell-truncate { flex: 0 1 auto; }
 .cell-copy {
     display: inline-grid; place-items: center; flex: none;
-    width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs);
+    width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs);
     background: none; color: var(--ink-muted); cursor: pointer;
     opacity: 0.6; transition: opacity var(--dur-fast) ease-out, background-color var(--dur-fast) ease-out;
 }
@@ -1251,6 +1278,8 @@ textarea.mono { font-family: var(--mono); font-size: 12px; }
 }
 .dim-chip .dim-k { color: var(--ink-muted); }
 a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-normal); text-decoration: none; }
+/* A chip is a link: it keeps a 24px hit area (the pill is drawn inside). */
+a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: border-box; background-clip: content-box; -webkit-background-clip: content-box; padding-block: 0; }
 * + .dim-chips { margin-top: 4px; }
 @media (hover: hover) { a.dim-chip:hover { color: var(--ink); background: var(--tint-hover); } }
 .dim-more { min-width: 0; }
@@ -1281,7 +1310,7 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
    Refresh control (panel header): Refresh now, auto-refresh
    interval, "Last updated" status. See app.js.
    ============================================================ */
-.oa-refresh { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+.oa-refresh { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; flex: none; }
 .oa-refresh[hidden] { display: none; }
 .oa-refresh-status { color: var(--ink-muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oa-refresh-status.is-error, .oa-refresh-status.is-error a { color: var(--err); }
@@ -1316,4 +1345,136 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
 }
 @media (forced-colors: active) {
     .oa-refresh-dot.active { background: Highlight; forced-color-adjust: none; }
+}
+
+/* ============================================================
+   History timeline ({{template "history"}}): the change history of a
+   resource, newest first. One hairline rail with a square dot per
+   change (same mark as .badge); the dot carries the tone.
+   See docs/server-components.md#history.
+   ============================================================ */
+.oa-history { list-style: none; margin: 0; padding: 0; }
+.oa-history-item { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; padding-bottom: 12px; --dot: var(--ink-muted); }
+.oa-history-item:last-child { padding-bottom: 0; }
+.oa-history-item:not(:last-child)::before { content: ""; position: absolute; left: 7.5px; top: 14px; bottom: -4px; width: 1px; background: var(--line-strong); }
+.oa-history-item[data-tone="ok"] { --dot: var(--ok); }
+.oa-history-item[data-tone="danger"] { --dot: var(--err); }
+.oa-history-item[data-tone="warning"] { --dot: var(--warn); }
+.oa-history-item[data-tone="info"] { --dot: var(--info); }
+.oa-history-dot { width: 7px; height: 7px; margin: 6px auto 0; border-radius: var(--radius-dot); background: var(--dot); }
+.oa-history-body { min-width: 0; }
+.oa-history-title { margin: 0; font-size: var(--text-body); line-height: 20px; color: var(--ink); }
+.oa-history-detail { margin: 0; font-size: var(--text-small); line-height: 16px; color: var(--ink-2); overflow-wrap: anywhere; }
+.oa-history-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0 0; font-size: var(--text-small); line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.oa-history-actor { font-family: var(--mono); overflow-wrap: anywhere; }
+.oa-history-source { color: var(--ink-2); }
+.oa-history-more { margin: 10px 0 0; font-size: var(--text-small); }
+/* Timeline titles read as content; the link shows on hover (underline + link colour). */
+.oa-history-title a { color: var(--ink); }
+@media (forced-colors: active) {
+    .oa-history-dot { background: CanvasText; forced-color-adjust: none; }
+}
+
+/* ============================================================
+   Console home overview: what needs attention, a few counts per
+   service and the latest changes, above the service directory.
+   Built only from each service's GET /openaws/admin/v1/overview.
+   ============================================================ */
+.oa-overview { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 24px; align-items: start; }
+.oa-overview > .card { margin: 0; }
+.oa-overview h2 { font-size: var(--text-body); font-weight: var(--w-medium); margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.oa-overview h2 .badge { font-variant-numeric: tabular-nums; }
+.oa-attn { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.oa-attn-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.oa-attn-item:first-child { border-top: 0; padding-top: 0; }
+.oa-attn-item .oa-glyph { width: 24px; height: 24px; font-size: var(--text-caption); border-radius: var(--radius-sm); }
+.oa-attn-text { min-width: 0; }
+.oa-attn-title { display: block; font-size: var(--text-body); line-height: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.oa-attn-detail { display: block; font-size: var(--text-small); line-height: 16px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.oa-attn-item { --dot: var(--ink-muted); }
+.oa-attn-item[data-tone="danger"] { --dot: var(--err); }
+.oa-attn-item[data-tone="warning"] { --dot: var(--warn); }
+.oa-attn-item[data-tone="info"] { --dot: var(--info); }
+.oa-attn-item[data-tone="ok"] { --dot: var(--ok); }
+.oa-attn-dot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; vertical-align: 1px; border-radius: var(--radius-dot); background: var(--dot); }
+.oa-attn-time { font-size: var(--text-small); color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oa-directory-title { font-size: var(--text-body); font-weight: var(--w-medium); color: var(--ink-muted); margin: 0 0 10px; }
+.oa-overview-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; grid-column: 1 / -1; }
+.oa-svc-stats { border: 1px solid var(--line); background: var(--surface-2); border-radius: var(--radius-card); padding: 8px 12px 10px; min-width: 0; }
+.oa-svc-stats-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--text-small); color: var(--ink-2); font-weight: var(--w-medium); }
+.oa-svc-stats-head a { color: inherit; }
+.oa-svc-stats dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: var(--text-small); line-height: 24px; }
+.oa-svc-stats dt { color: var(--ink-muted); min-width: 0; }
+.oa-svc-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: var(--w-medium); }
+.oa-svc-stats dd a { display: inline-block; min-width: 24px; color: inherit; }
+.oa-svc-stats .muted { font-size: var(--text-small); line-height: 18px; margin: 0; }
+.oa-overview-unavailable { grid-column: 1 / -1; margin: 0; font-size: var(--text-small); color: var(--ink-muted); }
+@media (max-width: 900px) {
+    .oa-overview { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+    .oa-overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .oa-attn-item { grid-template-columns: auto minmax(0, 1fr); }
+    .oa-attn-item > .oa-attn-time { grid-column: 2; }
+}
+/* ---- API name hint: a plain label with the AWS wire name under it ---- */
+.api-name { display: block; font-family: var(--mono); font-size: var(--text-caption); color: var(--ink-muted); font-weight: var(--w-normal); }
+.table th:has(> .api-name) { color: var(--ink); }
+/* ============================================================
+   Sortable columns and pager (ui.sortHeader, ui.pager in list.go).
+   The header is a link (works without JavaScript); the active column
+   carries aria-sort and an arrow. The pager shows the rows displayed, a
+   page-size select and the previous/next links.
+   ============================================================ */
+.table th.th-sort { padding-left: 0; padding-right: 0; }
+.table th.th-sort.num { padding-left: 0; }
+.table th.th-sort > .sort-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 24px; padding: 0 12px; margin: 0;
+    color: inherit; font-weight: inherit; text-decoration: none;
+    border-radius: var(--radius-xs);
+}
+.table th.th-sort.num > .sort-link { flex-direction: row-reverse; }
+.table th.th-sort > .sort-link:hover { color: var(--ink); }
+.sort-arrow { display: inline-flex; color: var(--accent); }
+.sort-arrow .oa-icon { width: 10px; height: 10px; }
+/* Stacked cards (phones): the header is hidden, the sort stays reachable
+   through the sort select rendered by ui.pager. */
+.oa-list-tools, .oa-pager {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin: 4px 0 12px;
+}
+.oa-pager-status { margin: 0; font-size: var(--text-small); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.oa-page-size { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink-muted); margin: 0; }
+.oa-page-size select { width: auto; min-height: 24px; padding: 0 8px; }
+/* The sort select stands in for the hidden table header on phones. */
+.oa-page-sort { display: none; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink-muted); margin: 0; }
+.oa-page-sort select { width: auto; min-height: 24px; padding: 0 8px; }
+.oa-page-nav { display: inline-flex; gap: 8px; }
+@media (max-width: 640px) {
+    .oa-list-tools, .oa-pager { gap: 12px; }
+    .oa-pager-status { flex-basis: 100%; }
+    .oa-page-size { flex: 1; }
+    .oa-page-size select { flex: 1; }
+    .oa-page-sort { display: inline-flex; flex: 1; }
+    .oa-page-sort select { flex: 1; min-height: 36px; font-size: 16px; }
+}
+/* ============================================================
+   Confirm dialog (in-app replacement for window.confirm, app.js)
+   ============================================================ */
+dialog.oa-confirm {
+    border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
+    background: var(--surface-3); color: var(--ink);
+    padding: 0; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto;
+    box-shadow: var(--shadow-4);
+}
+dialog.oa-confirm::backdrop { background: rgba(0, 0, 0, 0.5); }
+.oa-confirm-form { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; }
+.oa-confirm-title { margin: 0; font-size: var(--text-body); font-weight: var(--w-semibold); line-height: 1.35; overflow-wrap: anywhere; }
+.oa-confirm-desc { margin: 0; color: var(--ink-muted); font-size: var(--text-small); line-height: 1.5; overflow-wrap: anywhere; }
+.oa-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.oa-confirm-actions .btn { min-height: 32px; }
+@media (max-width: 640px) {
+    .oa-confirm-actions { flex-direction: column-reverse; }
+    .oa-confirm-actions .btn { width: 100%; min-height: 40px; font-size: 16px; }
 }

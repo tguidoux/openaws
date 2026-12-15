@@ -5,6 +5,7 @@ openaws_go_library(
     srcs = [
         "handlers.go",
         "oidc.go",
+        "overview.go",
         "server.go",
     ],
     embedsrcs = [
@@ -31,6 +32,7 @@ openaws_go_library(
         "//pkgs/v1/common/iampolicy:go_default_library",
         "//pkgs/v1/common/logger:go_default_library",
         "//pkgs/v1/iam:go_default_library",
+        "//pkgs/v1/server/admin:go_default_library",
         "//pkgs/v1/server/ui:go_default_library",
         "@com_github_prometheus_client_golang//prometheus:go_default_library",
     ],

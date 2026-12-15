@@ -4,7 +4,7 @@
     <nav class="ot-crumbs">
         {{if $v.Team}}<a href="{{$app.Base}}/issues?team={{$v.Team.Key}}">{{$v.Team.Name}}</a> ›{{end}}
         {{if $v.Parent}}<a href="{{$app.Base}}/issue/{{$v.Parent.Identifier}}">{{$v.Parent.Identifier}}</a> ›{{end}}
-        <span>{{$is.Identifier}}</span>
+        <h1>{{$is.Identifier}}</h1>
     </nav>
     <div class="ot-header-actions">
         <button type="button" class="btn btn-sm btn-secondary" data-copy-text="{{$is.Arn}}" title="Copy ARN">Copy ARN</button>
@@ -19,7 +19,7 @@
 {{if $is.ArchivedAt}}<div class="alert alert-error">This issue was archived {{ago $is.ArchivedAt}}.</div>{{end}}
 <div class="ot-issue">
     <article class="ot-issue-main">
-        <form method="POST" action="{{$v.Path}}/update" class="ot-issue-edit" data-inline-edit>
+        <form method="POST" action="{{$v.Path}}/update" class="ot-issue-edit" data-inline-edit data-dirty-guard>
             <input type="text" name="Title" value="{{$is.Title}}" class="ot-issue-title" required maxlength="512" aria-label="Title">
             <textarea name="Description" class="ot-issue-desc" rows="6" placeholder="Add a description… (Markdown)" aria-label="Description">{{$is.Description}}</textarea>
             <div class="ot-save-row"><button type="submit" class="btn btn-sm btn-primary">Save</button><span class="muted small" data-save-status></span></div>
@@ -46,7 +46,7 @@
                     <option value="RELATED" selected>Related to</option><option value="DUPLICATE">Duplicate of</option>
                 </select>
                 <input name="RelatedIssueId" class="input-sm" placeholder="ENG-42" required aria-label="Related issue">
-                <button class="btn btn-sm btn-secondary">Add</button>
+                <button class="btn btn-sm btn-secondary">Add relation</button>
             </form>
         </section>
 
@@ -77,7 +77,7 @@
                     {{end}}
                     <details class="ot-reply-form"><summary class="muted small">Reply</summary>
                         <form method="POST" action="{{$v.Path}}/comments"><input type="hidden" name="ParentId" value="{{.CommentId}}">
-                            <textarea name="Body" rows="2" required placeholder="Leave a reply…"></textarea><button class="btn btn-sm btn-primary">Reply</button></form>
+                            <textarea name="Body" rows="2" required placeholder="Leave a reply…" aria-label="Reply"></textarea><button class="btn btn-sm btn-primary">Reply</button></form>
                     </details>
                 </li>
                 {{end}}{{end}}
@@ -92,37 +92,37 @@
 
     <aside class="ot-props">
         <form method="POST" action="{{$v.Path}}/update" data-autosave>
-            <div class="ot-prop"><label>Status</label>
-                <select name="StateId" data-autosubmit>{{range index $app.StatesByTeam $is.TeamId}}<option value="{{.StateId}}"{{if eq .StateId $is.StateId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+            <div class="ot-prop"><label for="prop-state">Status</label>
+                <select id="prop-state" name="StateId" data-autosubmit>{{range index $app.StatesByTeam $is.TeamId}}<option value="{{.StateId}}"{{if eq .StateId $is.StateId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
         </form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Priority</label>
-            <select name="Priority" data-autosubmit>{{range priorities}}<option value="{{.}}"{{if eq . $is.Priority}} selected{{end}}>{{priorityLabel .}}</option>{{end}}</select></div></form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Assignee</label>
-            <select name="AssigneeId" data-autosubmit><option value="">Unassigned</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}"{{if eq .MemberId $is.AssigneeId}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-priority">Priority</label>
+            <select id="prop-priority" name="Priority" data-autosubmit>{{range priorities}}<option value="{{.}}"{{if eq . $is.Priority}} selected{{end}}>{{priorityLabel .}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-assignee">Assignee</label>
+            <select id="prop-assignee" name="AssigneeId" data-autosubmit><option value="">Unassigned</option>{{range $app.ActiveMembers}}<option value="{{.MemberId}}"{{if eq .MemberId $is.AssigneeId}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></div></form>
         <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Labels</label>
             <input type="hidden" name="LabelsSubmitted" value="1">
             <details class="ot-chip-details ot-prop-details"><summary>{{if $is.LabelIds}}{{template "labelChips" (dict "App" $app "Issue" $is)}}{{else}}<span class="muted">Add labels</span>{{end}}</summary>
                 <div class="ot-menu">{{range $app.TeamLabels $is.TeamId}}<label class="ot-menu-item"><input type="checkbox" name="LabelIds" value="{{.LabelId}}"{{if has $is.LabelIds .LabelId}} checked{{end}}><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}</label>{{else}}<span class="ot-menu-item muted">No labels — create them in Settings</span>{{end}}
                 <button class="btn btn-sm btn-primary">Apply</button></div>
             </details></div></form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Project</label>
-            <select name="ProjectId" data-autosubmit><option value="">No project</option>{{range $app.Projects}}<option value="{{.ProjectId}}"{{if eq .ProjectId $is.ProjectId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-project">Project</label>
+            <select id="prop-project" name="ProjectId" data-autosubmit><option value="">No project</option>{{range $app.Projects}}<option value="{{.ProjectId}}"{{if eq .ProjectId $is.ProjectId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
         {{if $v.Milestones}}
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Milestone</label>
-            <select name="MilestoneId" data-autosubmit><option value="">No milestone</option>{{range $v.Milestones}}<option value="{{.MilestoneId}}"{{if eq .MilestoneId $is.MilestoneId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-milestone">Milestone</label>
+            <select id="prop-milestone" name="MilestoneId" data-autosubmit><option value="">No milestone</option>{{range $v.Milestones}}<option value="{{.MilestoneId}}"{{if eq .MilestoneId $is.MilestoneId}} selected{{end}}>{{.Name}}</option>{{end}}</select></div></form>
         {{end}}
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Cycle</label>
-            <select name="CycleId" data-autosubmit><option value="">No cycle</option>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-cycle">Cycle</label>
+            <select id="prop-cycle" name="CycleId" data-autosubmit><option value="">No cycle</option>
                 {{if and $v.Cycle $v.Cycle.CompletedAt}}<option value="{{$v.Cycle.CycleId}}" selected>Cycle {{$v.Cycle.Number}} (completed)</option>{{end}}
                 {{range $v.Cycles}}<option value="{{.CycleId}}"{{if eq .CycleId $is.CycleId}} selected{{end}}>Cycle {{.Number}}{{with .Name}} · {{.}}{{end}} ({{title .Status}})</option>{{end}}</select></div></form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Estimate</label>
-            <input type="number" name="Estimate" min="0" max="1000" value="{{estimate $is.Estimate}}" data-autosubmit-change placeholder="—"></div></form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Due date</label>
-            <input type="date" name="DueDate" value="{{$is.DueDate}}" data-autosubmit-change></div></form>
-        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label>Parent</label>
-            <input type="text" name="ParentId" value="{{with $v.Parent}}{{.Identifier}}{{end}}" placeholder="ENG-12" data-autosubmit-change></div></form>
-        <form method="POST" action="{{$v.Path}}/update" data-confirm="Move this issue to another team? It gets a new identifier."><div class="ot-prop"><label>Team</label>
-            <select name="TeamId" data-autosubmit>{{range $app.Teams}}<option value="{{.TeamId}}"{{if eq .TeamId $is.TeamId}} selected{{end}}>{{.Key}} · {{.Name}}</option>{{end}}</select></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-estimate">Estimate</label>
+            <input id="prop-estimate" type="number" name="Estimate" min="0" max="1000" value="{{estimate $is.Estimate}}" data-autosubmit-change placeholder="—"></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-due">Due date</label>
+            <input id="prop-due" type="date" name="DueDate" value="{{$is.DueDate}}" data-autosubmit-change></div></form>
+        <form method="POST" action="{{$v.Path}}/update"><div class="ot-prop"><label for="prop-parent">Parent</label>
+            <input id="prop-parent" type="text" name="ParentId" value="{{with $v.Parent}}{{.Identifier}}{{end}}" placeholder="ENG-12" aria-describedby="prop-parent-hint" data-autosubmit-change><span class="sr-only" id="prop-parent-hint">Identifier of the parent issue, for example ENG-12.</span></div></form>
+        <form method="POST" action="{{$v.Path}}/update" data-confirm="Move this issue to another team? It gets a new identifier."><div class="ot-prop"><label for="prop-team">Team</label>
+            <select id="prop-team" name="TeamId" data-autosubmit>{{range $app.Teams}}<option value="{{.TeamId}}"{{if eq .TeamId $is.TeamId}} selected{{end}}>{{.Key}} · {{.Name}}</option>{{end}}</select></div></form>
         <dl class="ot-meta">
             <dt>Created</dt><dd>{{ago $is.CreatedAt}}{{with index $app.MemberByID $is.CreatorId}} by {{.DisplayName}}{{end}}</dd>
             <dt>Updated</dt><dd>{{ago $is.UpdatedAt}}</dd>

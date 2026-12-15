@@ -158,6 +158,7 @@ func main() {
 		DefaultAPIURL: console.HTTPURL(cfg.Tickets.NodeAddress, cfg.Server.TLS.Enabled),
 		DefaultUIURL:  uiURL,
 		Credentials:   credStore,
+		Overview:      ui.Overview(engine),
 	}, middleware.Chain(middlewares...)(mux), log)
 	defer stopConsole()
 	// The LLM documentation (llm.txt) is public: served before authentication.

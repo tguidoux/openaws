@@ -171,6 +171,14 @@ Page conventions (follow them in new pages):
 - Unknown routes get the shared HTML "Page not found" page (`ui.WithNotFoundPage`, applied by `ui.NewServer`).
 - Long values never widen the page (see [Long values](#long-values)).
 
+### Contrast and control boundaries
+Text meets 4.5:1 and every control boundary meets 3:1 in both themes. A button whose fill is a faint tint
+(`btn-secondary`, `btn-danger`, `btn-warning`) also draws a 1px edge from `--control-line` (hover:
+`--control-line-hover`); semantic buttons use `--danger-line`, `--warning-line`, `--info-line`, `--ok-line`.
+Service stylesheets use the tokens of `style.css` (`--line`, `--hover`, `--warn`, `--scrim`, ...) rather than
+literal colours, so they follow the theme. Text inside a glyph is at least 11px: the sidebar service glyph is a
+plain category swatch with no text.
+
 ### Long values
 
 The page never scrolls sideways: `.container` and `.oa-page` have `min-width: 0`, and every table sits in
@@ -186,6 +194,33 @@ line by default; mark the ones that can hold long values:
 | Lists of `key=value` (CloudWatch dimensions) | `.dim-chips` of `.dim-chip` links, long values shortened with `{{middle .Value 32}}` (`ui.MiddleEllipsis`, keeps both ends) |
 
 On narrow screens (stacked `data-label` cards) every cell wraps, and chips and clamped values go under their label.
+
+### Labels, hints and empty states
+
+- Every `input`, `select` and `textarea` has a label: a visible `<label for>` where there is room, otherwise
+  `aria-label` (or `aria-labelledby` pointing at the card heading). A placeholder is an example, never the label.
+- Label AWS settings in plain words with their unit (`Visibility timeout (seconds)`), and keep the AWS name visible
+  where users map it to the API: `<th>Visibility timeout<span class="api-name">VisibilityTimeout</span></th>`.
+- Settings that need domain knowledge (bake time, hash attribute, approval timeout, ...) get a one-line
+  `<p class="hint" id="…">` linked with `aria-describedby`.
+- An empty state names the next action: `No users yet. Create one below.` When a filter is what hides every
+  row, it says so and offers to clear the filter instead (`No parameters match "x". Clear the filter to see every
+  parameter.`): the next action is not to create a row that would be hidden too.
+- Buttons name their action and object (`Add tag`, `Run command`), not just `Add` or `Run`.
+### Dates and times
+
+A timestamp that is not set never shows as `0001-01-01` or as an absurd relative time. Use the shared helpers
+(`pkgs/v1/server/ui/timefmt.go`) instead of `t.Format(...)`:
+
+| Helper | Renders |
+|--------|---------|
+| `ui.FormatTime(t)` (template `fmtTime`) | `2006-01-02 15:04:05` in local time, `—` (`ui.NoTime`) for the zero time |
+| `ui.FormatTimeOr(t, ui.Never)` (template `fmtTimeOr`) | the same, with the text for a zero time: `Never` for a "last used" / "last pulled" that has not happened yet |
+| `ui.Ago(t, now)` (template `historyAgo`, in `history.go`) | `just now`, `5 min ago`, `3 h ago`, `yesterday`, `4 days ago`, then the date (`2006-01-02`) after 30 days; `Never` for a zero time and `just now` for a time in the future (clock skew) |
+
+A service wraps a pointer type (`*types.Timestamp`, `*flags.Time`) to return `ui.NoTime` for `nil`, and keeps its
+own precision only when it has a reason to (OpenIAM shows minutes). The shared `fmtGoTime` and the Credentials page
+use `FormatTime`.
 
 ### Row selection and bulk actions
 
@@ -231,6 +266,97 @@ objects it holds before applying the action.
 and it keeps the selection when the page refreshes in place (auto-refresh pauses while rows are selected). Without
 JavaScript the form still works: the buttons are always shown and submit the selected rows.
 
+### Sorting and paging
+
+A list page that can grow sorts and pages on the server, so it works without JavaScript and never stops at a
+silent cap. The handler builds the list state from the request, sorts, slices, and the template renders the
+headers and the pager:
+
+```go
+st := ui.NewList(r, "name", []string{"name", "modified"}, len(rows)).
+    Columns("name", "Name", "modified", "Last modified")
+ui.SortBy(rows, st.Sort, func(it row) ui.SortKey { return ui.SortKey{Text: it.Name} })
+rows = ui.PageSlice(rows, st.List)
+// page data: {"List": st, "Rows": rows}
+```
+
+```html
+{{pager .List "parameters"}}
+<form method="POST" action="/parameters/bulk" data-bulk data-bulk-name="parameters">
+<div class="table-wrap"><table class="table">
+<thead><tr>{{selectCell ""}}{{sortHeader .List "name" "Name"}}{{sortHeader .List "modified" "Last modified"}}</tr></thead>
+…
+</table></div>
+</form>
+```
+
+Place `{{pager}}` **above** the table (and outside the bulk form: its page-size and sort controls are GET forms,
+and a form cannot nest in another one), so the controls come before the rows on every screen.
+
+- `ui.NewList(r, defaultSort, sortableKeys, total)` reads `?sort=key` (or `-key` for descending; an unknown key
+  falls back to the default) and `?offset=` / `?pageSize=` (25, 50, 100, 250; 50 by default). The other query
+  parameters (filters) are kept by every link and form it renders.
+- `ui.SortBy` sorts by a `ui.SortKey` (`Text`, `Time`, `Number`, and `Tie` to keep a stable order between equal
+  values). A missing date (`Time` zero) sorts last in either direction.
+- `{{sortHeader .List key "Label"}}` renders a header that links to the page sorted by that column; the active
+  column carries `aria-sort` and an arrow. Add `"num"` as the last argument for a numeric column.
+- `{{pager .List "parameters"}}` renders the rows shown, a page-size select and the previous/next links; a list
+  that fits on one page of the smallest size shows no pager. On phones the table header is hidden, so the pager
+  also renders a sort select, whatever the list's size: call `.Columns(key, label, …)` on the state to list the
+  sortable columns there.
+- **List every row before paging.** When the engine pages by token, loop until `NextToken` is empty; a list cut
+  at the engine's first page hides the rest.
+- A page that updates its rows in place (a refresh hook that patches cells) keeps its own fixed list instead.
+### Error messages
+
+A flash or an inline error shows what went wrong in words, never the AWS wire code: the engines format their
+errors as `Code: message` for the APIs, so a handler that shows an error to a user passes it through
+`ui.MessageOf(err)` (the message of a coded error, or the error text without its leading `…Exception:` code).
+Log the full error; show the message.
+
+A request that fails before its page can be shown (a missing resource, a refused action) gets the shared error
+page, the same in every service: the heading names the kind of failure ("Not found" for a 404, "Something went
+wrong" otherwise), the message says what went wrong, and a link goes back to the list the resource came from.
+The page template is one line, `{{template "errorPage" .V}}` (or the page data's field), and the handler renders
+it with the HTTP status:
+
+```go
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	fe := ecr.AsError(err)
+	status := fe.Status
+	w.WriteHeader(status)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "repos"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Repositories",
+	})
+}
+```
+
+Never render a missing resource's page with its actions (a delete button on something that does not exist):
+answer 404 with the error page.
+
+### Confirmations and unsaved edits
+
+Destructive actions ask before they run, with the shared in-app dialog (never `window.confirm()`):
+
+- A POST form with `data-confirm="Delete queue x? This cannot be undone."` opens the dialog on submit; the first
+  sentence is its title and the rest its description. The confirm button is named after the submit button's text
+  (`data-confirm-label="Purge"` overrides it) and styled `btn-danger` for a destructive question (the submit button
+  has `btn-danger`, or the question starts with delete, remove, purge, revoke, stop, discard, deregister, terminate;
+  `data-confirm-safe` on the form or button forces the primary style). Without JavaScript the form submits as is.
+  Bulk actions set it with `{{bulkConfirm …}}`.
+- The dialog is a modal `<dialog>` (`dialog.oa-confirm`, built by `static/app.js`): focus moves to **Cancel** for a
+  destructive question, Tab cycles between its two buttons, Esc, Cancel and a click on the backdrop dismiss it, and
+  focus returns to the control that opened it.
+- Page scripts ask with `window.openawsConfirm({message, confirmLabel, danger})` (or a string), which returns a
+  Promise resolving to `true` when confirmed.
+
+Leaving a page with unsaved input asks the browser's "Leave site?" question. Opt a form in with
+`data-dirty-guard`: once one of its fields differs from the value the page was rendered with, the form is marked
+`data-oa-unsaved` and `beforeunload` is cancelled until the form is submitted or the value is put back. Use it on
+forms whose input is expensive to lose (edit forms, policy and JSON textareas, long documents), not on one-field
+forms. A page script with its own edit state registers a check: `window.openawsGuardUnsaved('dashboard', () => dirty)`
+(the CloudWatch dashboard editor does). Auto-refresh pauses while a guarded form is unsaved.
+
 ### Refresh control
 
 Every page with a panel header shows a **Refresh** control on the right of the breadcrumb: a *Refresh* button, an
@@ -257,6 +383,39 @@ needs no JavaScript for it:
 - Opt out: set `Page.HideRefreshControl` on static pages (Terraform, the console's CLI setup and Settings, create and
   edit forms). Pages that re-render a submitted form (`Page.Form`) and pages showing a secret only once (a
   `.credential-created-card`) hide it automatically.
+
+### History
+
+Detail pages show the change history the engine records with one shared timeline, newest first:
+
+```html
+<div class="card">
+    <h2>History</h2>
+    {{template "history" (history .V.History "No change recorded yet.")}}
+</div>
+```
+
+Build the entries in Go as `[]ui.HistoryEntry` (`Time`, `Title`, optional `Detail`, `Actor`, `Source`, `Href` and
+`Tone`: `ok`, `danger`, `warning`, `info` or neutral); `ui.NewHistoryMore(entries, empty, href, text)` adds a link
+to the complete history (OpenFlags links its audit log). Each entry shows its relative time (`ui.Ago`, "—" for a
+zero time) with the exact time in the `<time>` title. Only show what the engine actually records:
+
+| Page | Source |
+|------|--------|
+| OpenCloudWatch alarm (`/alarm?name=`) | `DescribeAlarmHistory`: state changes, configuration updates, recorded actions |
+| OpenFlags application, profile, environment | the audit log (`ListAudit`), filtered to the resource |
+| OpenCodeDeploy deployment | the deployment's created, started (with its approval) and completed times |
+| OpenTickets issue | its own Activity timeline (events and comments) |
+| OpenSSM parameter, OpenS3 object, OpenIAM policy, OpenFlags profile versions | their version tables |
+
+### Console overview
+
+`console.Setup` takes an optional `Overview` (`admin.OverviewFunc`) that the admin API serves at
+`GET /openaws/admin/v1/overview` and the console home shows (see [console.md](console.md#the-console)): `Stats`
+(counts linking to the service's list pages), `Attention` (what needs someone now, most urgent first) and `Recent`
+(the latest recorded changes, left empty when the service keeps no history). Hrefs are root-relative UI paths; the
+console prefixes them with the service's proxy path. Each service builds it in `apps/go/<svc>/server/ui/overview.go`
+from its engine, never from estimates.
 
 ### Terraform tab
 

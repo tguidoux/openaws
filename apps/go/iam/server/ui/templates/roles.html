@@ -2,10 +2,11 @@
 {{template "iamstyles"}}
 <div class="oa-page-head"><h1>Roles</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create role</a></div>
     {{if .V.Roles}}
+    {{pager .V.List "roles"}}
     <form method="POST" action="/roles/bulk" data-bulk data-bulk-name="roles">
     {{bulkBar "roles" (bulkConfirm "delete" "Delete" "Delete the selected roles?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr>{{selectCell ""}}<th>Name</th><th>Description</th><th>ARN</th><th>Last used</th></tr></thead>
+        <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}{{sortHeader .V.List "description" "Description"}}<th>ARN</th>{{sortHeader .V.List "used" "Last used"}}</tr></thead>
         <tbody>
         {{range .V.Roles}}
         <tr>
@@ -13,13 +14,13 @@
             <td data-label="Name" class="cell-wrap"><a href="/roles/{{pathEsc .RoleName}}">{{.RoleName}}</a></td>
             <td data-label="Description" class="cell-wrap">{{.Description}}</td>
             <td data-label="ARN" class="small">{{copyCell .Arn 40}}</td>
-            <td data-label="Last used">{{if .LastUsedDate}}{{fmtTime .LastUsedDate}}{{else}}<span class="muted">Never</span>{{end}}</td>
+            <td data-label="Last used">{{if .LastUsedDate}}{{fmtTime .LastUsedDate}}{{else}}<span class="muted">{{never}}</span>{{end}}</td>
         </tr>
         {{end}}
         </tbody>
     </table></div>
     </form>
-    {{else}}<p class="empty-state">No roles yet.</p>{{end}}
+    {{else}}<p class="empty-state">No roles yet. Create one below.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V.Roles}} open{{end}}>
     <summary>Create role</summary>
     <form method="POST" action="/roles">

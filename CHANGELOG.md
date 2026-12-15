@@ -9,16 +9,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **ui**: the in-app confirm dialog had no styling on screens wider than a phone (its styles were nested in the
+  phone media query), and the page-size and sort controls of a list were dropped by the browser when rendered
+  inside the bulk-actions form. The controls now sit above the table, outside the form, and the sort select stays
+  available on phones for short lists too.
+- **ui**: a page that cannot be shown (a missing resource, a refused request) looks the same in every service:
+  the heading names the failure ("Not found" or "Something went wrong"), the message says what went wrong in words
+  and a link goes back to the list. OpenSQS answers 404 for a queue that does not exist instead of showing its page
+  with a purge and a delete button, and OpenSSM error messages no longer start with their wire code.
+- **ui**: a timestamp that is not set shows "—" or "Never" instead of `0001-01-01` or "55 years ago" (shared
+  `ui.FormatTime`, `ui.FormatTimeOr` and `ui.Ago` helpers, used by every service UI).
 - **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
   list the folders, and the version listing loaded the whole bucket to return one page. On a bucket of 10,000
   objects the folder view goes from 7.4 ms to 0.2 ms and the version listing from 86 ms to 2.4 ms, both now
   independent of the size of the bucket.
 
 ### Added
+- **console**: the home page opens on an overview of every connected service: what needs attention (alarms in
+  ALARM, deployments waiting for approval, dead-letter queues holding messages, environments rolling back, instances
+  that lost their connection, urgent issues), a few counts per service and the latest recorded changes. Each service
+  serves it at the new admin endpoint `GET /openaws/admin/v1/overview`; services that cannot answer are named with
+  the reason instead of guessed.
+- **ui**: a shared History timeline (`{{template "history"}}`) on detail pages. OpenCloudWatch alarms get a detail
+  page with their state, configuration and action history; OpenFlags applications, profiles and environments show
+  their audit trail; OpenCodeDeploy deployments show when they were created, approved, started and completed.
+- **ui**: destructive actions ask with an in-app dialog instead of the browser's `confirm()` box: the question as
+  its title, a confirm button named after the action (styled as destructive when it is), Cancel focused first, Tab
+  cycling between the two buttons, Esc to dismiss and focus returning to the control that opened it.
+- **ui**: edit forms, policy and JSON textareas warn before leaving the page with unsaved input (shared
+  `data-dirty-guard`; the CloudWatch dashboard editor uses the same guard).
 - **s3**: the bucket page of the web UI paginates (25 to 1000 objects per page, previous and next page) and lets
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: an empty list that a filter hides says so and offers to clear the filter (OpenSSM parameters,
+  OpenTickets issues) instead of proposing to create a row; OpenSQS says "No queues yet." like every other list.
+- **ui**: sorting and paging on every main list page: OpenSQS queues, OpenIAM groups, roles and policies, and
+  OpenSSM documents and KMS keys join the lists that already had them (parameters, Run Command, Session Manager,
+  users, repositories, buckets, applications). The bucket page's pager uses the same "Next" label.
+- **ui**: every service UI and the console meet the 3:1 contrast floor on control boundaries in the dark and light
+  themes: secondary, danger and warning buttons, the OpenFlags switch and the OpenTickets controls carry a visible
+  edge. The sidebar service glyph is a plain category swatch (its 7.5px label was unreadable), the brand mark and
+  the console tile glyphs are 11px, and the OpenTickets and OpenCloudWatch dashboard styles use the shared tokens.
+- **ui**: clearer labels and help text in every service UI and the console. The SQS queue page shows plain
+  attribute names with units (seconds, bytes) and keeps the AWS attribute name as a hint; every form control has
+  a label; settings like bake time, growth factor, hash attribute, approval timeout, parameter tier and the IAM
+  simulator inputs get a short hint; empty lists say what to do next; generic buttons name their action
+  (`Run command`, `Add tag`, `Create key`, ...).
+- **ui**: list pages sort by column and page (25 to 250 rows per page): OpenSSM parameters, Run Command and
+  Session Manager, OpenIAM users, OpenECR repositories, OpenS3 buckets, OpenFlags and OpenCodeDeploy applications.
+  The Run Command and Session Manager lists and the OpenFlags application list no longer stop at their first
+  engine page. OpenECR pull-through cache rules can be deleted in bulk.
+
+### Added
+- **ui**: shared sorting and paging for list pages (`ui.NewList`, `ui.SortBy`, `ui.PageSlice`,
+  `{{sortHeader}}`, `{{pager}}`); see docs/server-components.md.
+
+- **ui**: an error shown by a page (a refused action, a failed save) says what went wrong in words; the AWS
+  error code (`ApplicationDoesNotExistException: …`) no longer leads the message in OpenCodeDeploy, OpenSQS and
+  OpenCloudWatch.
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,

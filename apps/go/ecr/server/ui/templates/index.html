@@ -4,10 +4,11 @@
 <p class="muted">Docker/OCI image registry, compatible with AWS ECR. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Repos}}
+{{pager .V.List "repositories"}}
 <form method="POST" action="/repos-bulk" data-bulk data-bulk-name="repos">
 {{bulkBar "repositories" (bulkConfirm "delete" "Delete" "Delete the selected repositories? Repositories that still hold images are kept." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr>{{selectCell ""}}<th>Name</th><th>URI</th><th>Images</th><th>Tag mutability</th><th>Scan on push</th><th>Created</th></tr></thead>
+    <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}<th>URI</th>{{sortHeader .V.List "images" "Images" "num"}}<th>Tag mutability</th><th>Scan on push</th>{{sortHeader .V.List "created" "Created"}}</tr></thead>
     <tbody>
     {{range .V.Repos}}
     <tr>
@@ -41,6 +42,7 @@
                     <option value="MUTABLE">Mutable</option>
                     <option value="IMMUTABLE">Immutable</option>
                 </select>
+                <p class="hint">Immutable tags cannot be pushed again to a different image.</p>
             </div>
         </div>
         <label class="checkbox-row"><input type="checkbox" name="scanOnPush"> Scan images on push</label>

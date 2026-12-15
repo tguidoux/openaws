@@ -27,6 +27,6 @@
     </tbody>
 </table></div>
 {{else}}
-<p class="empty-state">No events.</p>
+<p class="empty-state">No events{{if .V.Filter}} for this application. <a href="/audit">Show all applications</a>.{{else}}. Changes appear here as soon as someone edits an application.{{end}}</p>
 {{end}}
 {{end}}

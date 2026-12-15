@@ -11,10 +11,53 @@
 </div>
 
 {{if .Services}}
+{{with .Overview}}
+<section class="oa-overview" aria-label="Overview">
+    <div class="card">
+        <h2 id="ov-attention">Needs attention{{if .AttentionTotal}} <span class="badge badge-danger">{{.AttentionTotal}}</span>{{end}}</h2>
+        {{if .Attention}}
+        <ul class="oa-attn" aria-labelledby="ov-attention">
+            {{range .Attention}}
+            <li class="oa-attn-item" data-tone="{{.Tone}}">
+                <span class="oa-glyph" data-cat="{{categorySlug (serviceCategory .Service)}}" aria-hidden="true">{{serviceGlyph .Service}}</span>
+                <span class="oa-attn-text">
+                    <span class="oa-attn-title"><span class="oa-attn-dot" aria-hidden="true"></span>{{if .Href}}<a href="{{.Href}}">{{.OverviewItem.Title}}</a>{{else}}{{.OverviewItem.Title}}{{end}}</span>
+                    <span class="oa-attn-detail">{{.Title}}{{if .Detail}} · {{.Detail}}{{end}}{{if .More}} · {{.More}} more in {{.Title}}{{end}}</span>
+                </span>
+                {{if not .Time.IsZero}}<time class="oa-attn-time" datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z07:00"}}" title="{{fmtGoTime .Time}}">{{historyAgo .Time}}</time>{{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="empty-state">Nothing needs attention: no alarm in ALARM, no deployment waiting for approval, no message in a dead-letter queue{{if .Unavailable}} in the services that report their state{{end}}.</p>
+        {{end}}
+    </div>
+    <div class="card">
+        <h2>Recent changes</h2>
+        {{if .HasRecent}}{{template "history" (history .Recent "No change recorded yet.")}}{{else}}<p class="empty-state">None of the connected services records a change history yet.</p>{{end}}
+    </div>
+    {{if .Services}}
+    <div class="oa-overview-stats">
+        {{range .Services}}{{if .Stats}}
+        <div class="oa-svc-stats">
+            <div class="oa-svc-stats-head"><span class="oa-glyph" data-cat="{{categorySlug (serviceCategory .Name)}}" aria-hidden="true">{{serviceGlyph .Name}}</span>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
+            <dl>
+                {{range .Stats}}<dt>{{.Label}}</dt><dd>{{if .Href}}<a href="{{.Href}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>{{end}}
+            </dl>
+        </div>
+        {{end}}{{end}}
+    </div>
+    {{end}}
+    {{if .Unavailable}}
+    <p class="oa-overview-unavailable">Not in this overview: {{range $i, $u := .Unavailable}}{{if $i}}, {{end}}{{$u.Title}} ({{$u.Reason}}){{end}}.</p>
+    {{end}}
+</section>
+{{end}}
+<h2 class="oa-directory-title">All services</h2>
 <div class="oa-categories">
 {{range .ServiceGroups}}
 <section class="oa-category" aria-labelledby="cat-{{categorySlug .Category}}">
-    <h2 class="oa-category-title" id="cat-{{categorySlug .Category}}">{{.Category}}</h2>
+    <h3 class="oa-category-title" id="cat-{{categorySlug .Category}}">{{.Category}}</h3>
     <div class="oa-tiles">
     {{range .Services}}
     {{if .HasUI}}<a class="oa-tile" href="/services/{{.Name}}/">{{else}}<div class="oa-tile">{{end}}

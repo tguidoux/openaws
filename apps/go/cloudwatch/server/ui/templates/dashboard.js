@@ -661,8 +661,11 @@ root.addEventListener('click', ev => {
         body.widgets.push(c); setDirty(true); renderGrid(); break;
     }
     case 'delete':
-        if (!confirm('Remove widget "' + (widgetTitle(body.widgets[i]) || body.widgets[i].type) + '"?')) return;
-        body.widgets.splice(i, 1); setDirty(true); renderGrid(); break;
+        window.openawsConfirm({ message: 'Remove widget "' + (widgetTitle(body.widgets[i]) || body.widgets[i].type) + '"?', confirmLabel: 'Remove', danger: true }).then(ok => {
+            if (!ok) return;
+            body.widgets.splice(i, 1); setDirty(true); renderGrid();
+        });
+        break;
     }
 });
 
@@ -1105,8 +1108,9 @@ function loadShares() {
             el('td', {class: 'num'}, tr, String(s.accesses));
             const b = el('button', {type: 'button', class: 'btn btn-sm btn-danger'}, el('td', null, tr), 'Revoke');
             b.addEventListener('click', () => {
-                if (!confirm('Revoke this link? Anyone using it loses access.')) return;
-                fetch(sharesURL('/' + encodeURIComponent(s.id)), {method: 'DELETE', credentials: 'same-origin'}).then(loadShares);
+                window.openawsConfirm({ message: 'Revoke this link? Anyone using it loses access.', confirmLabel: 'Revoke', danger: true }).then(ok => {
+                    if (ok) fetch(sharesURL('/' + encodeURIComponent(s.id)), {method: 'DELETE', credentials: 'same-origin'}).then(loadShares);
+                });
             });
         });
     }).catch(err => { const tr = el('tr', null, tb); el('td', {colspan: 6, class: 'cwd-err'}, tr, String(err.message || err)); });
@@ -1134,8 +1138,12 @@ root.addEventListener('click', ev => {
     case 'variables': openVariablesPanel(); break;
     case 'save': save(); break;
     case 'cancel':
-        if (dirty && !confirm('Discard unsaved changes?')) return;
-        body = JSON.parse(original); setDirty(false); setEditing(false); renderVariables(); renderGrid(); break;
+        if (!dirty) { body = JSON.parse(original); setDirty(false); setEditing(false); renderVariables(); renderGrid(); break; }
+        window.openawsConfirm({ message: 'Discard unsaved changes?', confirmLabel: 'Discard', danger: true }).then(ok => {
+            if (!ok) return;
+            body = JSON.parse(original); setDirty(false); setEditing(false); renderVariables(); renderGrid();
+        });
+        break;
     case 'json': openJSON(); break;
     case 'terraform': openTerraform(); break;
     case 'share': $('[data-cwd-share-new]').hidden = true; loadShares(); openDialog('share'); break;
@@ -1161,7 +1169,8 @@ if (addBtn) {
 // Edit, Share and JSON apply need PutDashboard; built-in dashboards are read-only.
 $$('[data-cwd-editor-only]').forEach(b => { if (!info.canEdit) b.hidden = true; });
 
-window.addEventListener('beforeunload', ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+// The shared unsaved-edit guard asks before leaving a dashboard with changes.
+window.openawsGuardUnsaved(() => dirty);
 
 // ---------- meta, refresh hook, first render ----------
 const meta = $('[data-cwd-meta]');

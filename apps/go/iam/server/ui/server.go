@@ -60,7 +60,14 @@ func parseTemplates() map[string]*template.Template {
 		pages[e.Name()] = mustRead("templates/"+e.Name()) + partial
 	}
 	return sharedui.ParsePages(pages, template.FuncMap{
-		"fmtTime": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
+		"fmtTime": func(t time.Time) string {
+			if t.IsZero() {
+				return sharedui.NoTime
+			}
+			return t.Local().Format("2006-01-02 15:04")
+		},
+		"fmtTimeOr": sharedui.FormatTimeOr,
+		"never":     func() string { return sharedui.Never },
 		"pathEsc": url.PathEscape,
 	})
 }
@@ -90,12 +97,17 @@ type view struct {
 	*sharedui.MetricPage
 	*sharedui.TerraformPage
 	V any
+	// List is the sort and page of the rendered list (users, groups, ...).
+	List sharedui.ListState
 }
 
 func (h *handler) render(w http.ResponseWriter, name string, p *sharedui.Page, data any) {
 	p.Base = base
 	p.MetricsEnabled = h.metricsEnabled
 	v := &view{Page: p, V: data}
+	if l, ok := data.(sharedui.ListState); ok {
+		v.List = l
+	}
 	switch d := data.(type) {
 	case *sharedui.CredentialsPage:
 		v.CredentialsPage = d
@@ -138,7 +150,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		h.log.Errorf("UI request failed: %v", err)
 	}
 	w.WriteHeader(e.Status)
-	h.render(w, "error.html", page(r, "Error", ""), e)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(e.Status), ""), sharedui.ErrorPage{
+		Message: e.Message, NotFound: e.Status == http.StatusNotFound, BackHref: "/", BackText: "Dashboard",
+	})
 }
 
 // NewServer creates the UI server on the given port.

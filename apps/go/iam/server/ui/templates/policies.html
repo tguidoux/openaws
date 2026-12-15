@@ -6,10 +6,11 @@
     <a href="/policies?scope=Local" class="nav-link{{if eq .V.Scope "Local"}} active{{end}}">Customer managed</a>
     <a href="/policies?scope=AWS" class="nav-link{{if eq .V.Scope "AWS"}} active{{end}}">AWS managed</a>
 </div>
+    {{pager .V.List "policies"}}
     <form method="POST" action="/policies/bulk" data-bulk data-bulk-name="policies">
     {{bulkBar "policies" (bulkConfirm "delete" "Delete" "Delete the selected customer managed policies? AWS managed policies cannot be deleted." true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr>{{selectCell ""}}<th>Name</th><th>Type</th><th>Attachments</th><th>Description</th></tr></thead>
+        <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}{{sortHeader .V.List "type" "Type"}}{{sortHeader .V.List "attachments" "Attachments" "num"}}{{sortHeader .V.List "description" "Description"}}</tr></thead>
         <tbody>
         {{range .V.Policies}}
         <tr>

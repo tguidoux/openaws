@@ -66,6 +66,9 @@ type Service struct {
 	DefaultUIURL string
 	// Credentials is the service credential store (nil when none).
 	Credentials credentials.CredentialStore
+	// Overview computes the at-a-glance state the console home shows for
+	// this service (GET /openaws/admin/v1/overview). Nil: no summary.
+	Overview admin.OverviewFunc
 }
 
 // Setup wires the admin API in front of apiHandler and starts console
@@ -75,7 +78,7 @@ func Setup(cfg Integration, svc Service, apiHandler http.Handler, log logger.Log
 	h := admin.New(adminCfg, admin.Info{
 		Service: svc.Name, Title: svc.Title, Region: svc.Region,
 		AccountID: svc.AccountID, AuthEnabled: svc.AuthEnabled,
-	}, svc.Credentials, log)
+	}, svc.Credentials, log).WithOverview(svc.Overview)
 	if adminCfg.Enabled() {
 		log.Infof("admin API enabled on %s", admin.PathPrefix)
 	}

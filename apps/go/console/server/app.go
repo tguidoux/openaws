@@ -276,6 +276,8 @@ type pageData struct {
 	Created      *admin.Credential
 	// CLI is the AWS CLI / SDK setup generated for the registered services.
 	CLI *cliSetup
+	// Overview is the console home's at-a-glance state of every service.
+	Overview *homeOverview
 }
 
 func (a *app) newPage(r *http.Request, title, nav string) *pageData {
@@ -358,7 +360,12 @@ func (a *app) render(w http.ResponseWriter, name string, d *pageData) {
 }
 
 func (a *app) handleHome(w http.ResponseWriter, r *http.Request) {
-	a.render(w, "home.html", a.newPage(r, "Services", "home"))
+	d := a.newPage(r, "Services", "home")
+	if len(d.Services) > 0 {
+		ov := a.overview(r.Context())
+		d.Overview = &ov
+	}
+	a.render(w, "home.html", d)
 }
 
 // handleService proxies /services/<name>/... to the service UI.

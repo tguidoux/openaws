@@ -1,7 +1,7 @@
 {{define "content"}}{{template "appStart" .}}
 {{$app := .App}}{{$h := .Data.Webhook}}{{$base := printf "%s/webhook/%s" $app.Base $h.WebhookId}}
 <header class="ot-header">
-    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#webhooks">Webhooks</a> › <span>{{if $h.Label}}{{$h.Label}}{{else}}{{$h.Url}}{{end}}</span></nav>
+    <nav class="ot-crumbs"><a href="{{$app.Base}}/settings#webhooks">Webhooks</a> › <h1>{{if $h.Label}}{{$h.Label}}{{else}}{{$h.Url}}{{end}}</h1></nav>
     <div class="ot-header-actions">
         <form method="POST" action="{{$base}}/test" class="inline"><button class="btn btn-sm btn-secondary">Send test event</button></form>
         <form method="POST" action="{{$base}}/delete" class="inline" data-confirm="Delete this webhook and its delivery history?"><button class="btn btn-sm btn-danger">Delete</button></form>

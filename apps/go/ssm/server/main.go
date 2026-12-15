@@ -204,6 +204,7 @@ func main() {
 		DefaultAPIURL: endpointURL(cfg.SSM.NodeAddress, cfg.Server.TLS.Enabled),
 		DefaultUIURL:  uiURL,
 		Credentials:   store.credentials,
+		Overview:      ui.Overview(ui.Deps{Parameters: paramSvc, Instances: instSvc, Commands: cmdSvc, Sessions: sessSvc}),
 	}, rootHandler, log)
 	defer stopConsole()
 	// The LLM documentation (llm.txt) is public: served before authentication.

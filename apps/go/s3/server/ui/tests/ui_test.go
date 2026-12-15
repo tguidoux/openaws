@@ -216,7 +216,7 @@ func TestNextPageLink(t *testing.T) {
 	assert.True(t, strings.Contains(text, ">k+0099<"), "first page ends at k+0099")
 	assert.False(t, strings.Contains(text, ">k+0100<"), "first page lists beyond the page size")
 
-	next := link(t, body, `href="([^"]*)">Next page`)
+	next := link(t, body, `href="([^"]*)">Next`)
 	assert.Equal(t, "/buckets/ui-bucket", next.Path)
 	assert.Equal(t, "p q/", next.Query().Get("prefix"))
 	assert.Equal(t, "p q/k+0099", next.Query().Get("after"), "the next page starts after the last key shown")
@@ -230,7 +230,7 @@ func TestNextPageLink(t *testing.T) {
 	text = html.UnescapeString(body)
 	assert.True(t, strings.Contains(text, ">k+0249<"), "a 250-object page ends at k+0249")
 	assert.False(t, strings.Contains(text, ">k+0250<"), "a 250-object page lists beyond its size")
-	next = link(t, body, `href="([^"]*)">Next page`)
+	next = link(t, body, `href="([^"]*)">Next`)
 	assert.Equal(t, "250", next.Query().Get("pageSize"), "the page size is kept on the next page")
 	assert.Contains(t, body, `<option value="250" selected>`, "the chosen page size is the selected option")
 }
@@ -247,7 +247,7 @@ func TestPreviousPageLink(t *testing.T) {
 	first := get(h, "/buckets/ui-bucket").Body.String()
 	assert.False(t, strings.Contains(first, ">Previous<"), "the first page has no previous page")
 
-	second := link(t, first, `href="([^"]*)">Next page`)
+	second := link(t, first, `href="([^"]*)">Next`)
 	body := get(h, second.String()).Body.String()
 	assert.Contains(t, body, ">Previous<", "the second page links back")
 	prev := link(t, body, `href="([^"]*)">Previous`)

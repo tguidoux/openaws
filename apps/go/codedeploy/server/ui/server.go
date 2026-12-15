@@ -71,9 +71,9 @@ func mustRead(name string) string {
 var funcs = template.FuncMap{
 	"fmtTime": func(t *codedeploy.Time) string {
 		if t == nil {
-			return "—"
+			return sharedui.NoTime
 		}
-		return t.Local().Format("2006-01-02 15:04:05")
+		return sharedui.FormatTime(t.Time)
 	},
 	"stateClass": stateClass,
 	"json": func(v any) string {
@@ -91,17 +91,19 @@ var funcs = template.FuncMap{
 	"decision": func(d codedeploy.Deployment, ret string) decisionView {
 		return decisionView{D: d, Return: ret}
 	},
-	"approvalLabel": func(mode string) string {
-		switch mode {
-		case codedeploy.ApprovalManual:
-			return "Approved manually"
-		case codedeploy.ApprovalAutoDeployment:
-			return "Auto-approved (deployment)"
-		case codedeploy.ApprovalAutoGroup:
-			return "Auto-approved (group setting)"
-		}
-		return mode
-	},
+	"approvalLabel": approvalLabel,
+}
+
+func approvalLabel(mode string) string {
+	switch mode {
+	case codedeploy.ApprovalManual:
+		return "Approved manually"
+	case codedeploy.ApprovalAutoDeployment:
+		return "Auto-approved (deployment)"
+	case codedeploy.ApprovalAutoGroup:
+		return "Auto-approved (group setting)"
+	}
+	return mode
 }
 
 // revisionSummary is a one-line description of a deployment's revision.
@@ -225,7 +227,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusNotFound
 	}
 	w.WriteHeader(status)
-	h.render(w, "error.html", page(r, "Error", "apps"), fe.Message)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "apps"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Applications",
+	})
 }
 
 func (h *handler) cliEnv() string {
@@ -342,8 +346,20 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	if len(waiting) > 0 {
 		p.Refresh = 10 // keep the time left current
 	}
+	list := sharedui.NewList(r, "name", []string{"name", "groups", "waiting"}, len(rows)).
+		Columns("name", "Name", "groups", "Deployment groups", "waiting", "Waiting for approval")
+	sharedui.SortBy(rows, list.Sort, func(row appRow) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "groups":
+			return sharedui.SortKey{Number: float64(row.Groups), Text: row.App.ApplicationName}
+		case "waiting":
+			return sharedui.SortKey{Number: float64(row.Waiting), Text: row.App.ApplicationName}
+		}
+		return sharedui.SortKey{Text: row.App.ApplicationName}
+	})
 	h.render(w, "index.html", p, map[string]any{
-		"Apps":      rows,
+		"Apps":      sharedui.PageSlice(rows, list.List),
+		"List":      list,
 		"Endpoint":  h.endpoint,
 		"Approvals": approvals{Deployments: waiting, Return: "/", ShowApp: true},
 	})
@@ -360,7 +376,7 @@ func (h *handler) createApp(w http.ResponseWriter, r *http.Request) {
 		Description:     &desc,
 	})
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/?success=Application+created", http.StatusSeeOther)
@@ -422,7 +438,7 @@ func (h *handler) appPage(w http.ResponseWriter, r *http.Request) {
 func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 	sel, err := sharedui.ParseBulk(r)
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	if sel.Action != "delete" {
@@ -432,7 +448,7 @@ func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 	done, failed := 0, []string{}
 	for _, name := range sel.IDs {
 		if err := h.engine.DeleteApplication(name); err != nil {
-			failed = append(failed, name+": "+err.Error())
+			failed = append(failed, name+": "+sharedui.MessageOf(err))
 			continue
 		}
 		done++
@@ -451,7 +467,7 @@ func (h *handler) bulkApps(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) deleteApp(w http.ResponseWriter, r *http.Request) {
 	if err := h.engine.DeleteApplication(r.PathValue("app")); err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/?success=Application+deleted", http.StatusSeeOther)
@@ -465,7 +481,7 @@ func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	bg, err := approvalFromForm(r)
 	if err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	_, err = h.engine.CreateDeploymentGroup(codedeploy.GroupInput{
@@ -475,7 +491,7 @@ func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 		BlueGreenDeploymentConfiguration: bg,
 	})
 	if err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?success=Deployment+group+created", http.StatusSeeOther)
@@ -517,7 +533,7 @@ func (h *handler) updateGroupApproval(w http.ResponseWriter, r *http.Request) {
 		_, err = h.engine.UpdateDeploymentGroup(appName, groupName, &codedeploy.GroupInput{BlueGreenDeploymentConfiguration: bg})
 	}
 	if err != nil {
-		http.Redirect(w, r, groupPath+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, groupPath+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, groupPath+"?success=Approval+setting+saved", http.StatusSeeOther)
@@ -526,7 +542,7 @@ func (h *handler) updateGroupApproval(w http.ResponseWriter, r *http.Request) {
 func (h *handler) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	appName := r.PathValue("app")
 	if err := h.engine.DeleteDeploymentGroup(appName, r.PathValue("group")); err != nil {
-		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"?success=Deployment+group+deleted", http.StatusSeeOther)
@@ -559,7 +575,7 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"/groups/"+url.PathEscape(groupName)+
-			"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			"?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+url.PathEscape(appName)+"/groups/"+url.PathEscape(groupName)+
@@ -608,7 +624,53 @@ func (h *handler) deploymentPage(w http.ResponseWriter, r *http.Request) {
 		"Group":      groupName,
 		"Deployment": d,
 		"Instances":  instances,
+		"History":    DeploymentHistory(d),
 	})
+}
+
+// DeploymentHistory is the timeline of a deployment, built from the times the
+// engine records: created, started (after approval when the group requires
+// one) and completed, newest first. Steps that have not happened are left out.
+func DeploymentHistory(d *codedeploy.Deployment) []sharedui.HistoryEntry {
+	var out []sharedui.HistoryEntry
+	if d.CompleteTime != nil {
+		e := sharedui.HistoryEntry{Time: d.CompleteTime.Time, Title: d.Status, Tone: deploymentTone(d.Status), Detail: d.StatusReason}
+		if d.ErrorInformation != nil {
+			e.Detail = strings.TrimSpace(d.ErrorInformation.Code + ": " + d.ErrorInformation.Message)
+		}
+		out = append(out, e)
+	}
+	if d.StartTime != nil {
+		e := sharedui.HistoryEntry{Time: d.StartTime.Time, Title: "Started", Tone: "info"}
+		if d.ApprovalMode != "" {
+			e.Detail = approvalLabel(d.ApprovalMode)
+			e.Actor = d.ApprovedBy
+		}
+		out = append(out, e)
+	}
+	if d.CreateTime != nil {
+		e := sharedui.HistoryEntry{Time: d.CreateTime.Time, Title: "Created", Actor: d.CreatedBy}
+		if e.Actor == "" {
+			e.Actor = d.Creator
+		}
+		if d.Description != "" {
+			e.Detail = d.Description
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func deploymentTone(status string) string {
+	switch status {
+	case codedeploy.DeploymentSucceeded:
+		return "ok"
+	case codedeploy.DeploymentFailed:
+		return "danger"
+	case codedeploy.DeploymentStopped:
+		return "warning"
+	}
+	return ""
 }
 
 // stopDeployment stops an in-progress deployment or rejects one waiting for
@@ -659,7 +721,7 @@ func (h *handler) decide(w http.ResponseWriter, r *http.Request, action string, 
 		return run(d)
 	}()
 	if err != nil {
-		http.Redirect(w, r, withQuery(back, "error", err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, withQuery(back, "error", sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, withQuery(back, "success", *success), http.StatusSeeOther)

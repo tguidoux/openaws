@@ -71,8 +71,8 @@
             <span class="muted">› {{if $app.NewIssue.ParentRef}}New sub-issue of {{$app.NewIssue.ParentRef}}{{else}}New issue{{end}}</span>
             <button type="button" class="btn btn-icon ot-close" data-close-dialog aria-label="Close">{{icon "close"}}</button>
         </div>
-        <input type="text" name="Title" class="ot-title-input" placeholder="Issue title" required maxlength="512" autofocus>
-        <textarea name="Description" class="ot-desc-input" placeholder="Add description… (Markdown)" rows="5"></textarea>
+        <input type="text" name="Title" class="ot-title-input" placeholder="Issue title" aria-label="Issue title" required maxlength="512" autofocus>
+        <textarea name="Description" class="ot-desc-input" placeholder="Add description… (Markdown)" aria-label="Description" rows="5"></textarea>
         <div class="ot-chip-row">
             <select name="StateType" class="ot-chip-select" aria-label="Status">
                 {{range stateTypes}}<option value="{{.}}"{{if eq . "UNSTARTED"}} selected{{end}}>{{stateTypeName .}}</option>{{end}}
@@ -147,7 +147,7 @@
         <input type="hidden" name="group" value="{{$v.Group}}">
         {{with $v.Filters.Get "team"}}<input type="hidden" name="team" value="{{.}}">{{end}}
         {{if $v.Mine}}<input type="hidden" name="assignee" value="me">{{end}}
-        <input type="search" name="q" value="{{$v.Filters.Get "q"}}" placeholder="Filter by text…" class="input-sm">
+        <input type="search" name="q" value="{{$v.Filters.Get "q"}}" placeholder="Filter by text…" aria-label="Filter issues by text" class="input-sm">
         <select name="state" class="input-sm" aria-label="Status" data-autosubmit>
             <option value="">Any status</option>
             {{range stateTypes}}<option value="{{.}}"{{if eq . ($v.Filters.Get "state")}} selected{{end}}>{{stateTypeName .}}</option>{{end}}
@@ -236,8 +236,9 @@
 {{else}}
 <div class="ot-empty">
     <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 20h16M16 26h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    <p>No issues match.</p>
-    {{if $app.Teams}}<button type="button" class="btn btn-primary" data-open-dialog="new-issue">Create issue</button>{{else}}<a href="{{$app.Base}}/settings#teams" class="btn btn-primary">Create a team</a>{{end}}
+    {{if $v.Filtered}}<p>No issues match the current filter. <a href="{{$v.Path}}">Clear the filter</a> to see every issue.</p>
+    {{else}}<p>No issues yet.</p>
+    {{if $app.Teams}}<button type="button" class="btn btn-primary" data-open-dialog="new-issue">Create issue</button>{{else}}<a href="{{$app.Base}}/settings#teams" class="btn btn-primary">Create a team</a>{{end}}{{end}}
 </div>
 {{end}}
 {{end}}

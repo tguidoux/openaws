@@ -18,13 +18,13 @@
             <tbody>
                 {{range .Attrs}}
                 <tr>
-                    <th>{{.Name}}</th>
+                    <th>{{.Label}}<span class="api-name">{{.APIName}}</span></th>
                     <td class="cell-wrap">{{.Value}}</td>
                 </tr>
                 {{end}}
-                <tr><th>Available</th><td class="num">{{.Available}}</td></tr>
-                <tr><th>In-flight</th><td class="num">{{.InFlight}}</td></tr>
-                <tr><th>Delayed</th><td class="num">{{.Delayed}}</td></tr>
+                <tr><th>Available<span class="api-name">ApproximateNumberOfMessages</span></th><td class="num">{{.Available}}</td></tr>
+                <tr><th>In-flight<span class="api-name">ApproximateNumberOfMessagesNotVisible</span></th><td class="num">{{.InFlight}}</td></tr>
+                <tr><th>Delayed<span class="api-name">ApproximateNumberOfMessagesDelayed</span></th><td class="num">{{.Delayed}}</td></tr>
             </tbody>
         </table></div>
     </div>
@@ -40,7 +40,7 @@
             </tbody>
         </table></div>
         {{else}}
-        <p class="muted">No tags set.</p>
+        <p class="muted">No tags. Add them with <code>aws sqs tag-queue</code>.</p>
         {{end}}
     </div>
 </div>
@@ -54,7 +54,7 @@
         </div>
         <div class="form-row">
             <div class="form-group">
-                <label for="delaySeconds">Delay (seconds)</label>
+                <label for="delaySeconds">Delivery delay (seconds)</label>
                 <input type="number" name="delaySeconds" id="delaySeconds" value="0" min="0" max="900">
             </div>
             {{if .IsFifo}}
@@ -103,7 +103,7 @@
         </tbody>
     </table></div>
     {{else}}
-    <p class="empty-state">No messages available.</p>
+    <p class="empty-state">No visible messages. Send one above.</p>
     {{end}}
 </div>
 

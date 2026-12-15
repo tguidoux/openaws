@@ -23,7 +23,7 @@
             <label for="accessKeyId">Access key ID (optional)</label>
             <input type="text" name="accessKeyId" id="accessKeyId" value="{{.AccessKeyID}}" placeholder="AKIA…" spellcheck="false" autocomplete="off">
         </div>
-        <button type="submit" class="btn btn-primary">Update</button>
+        <button type="submit" class="btn btn-primary">Update snippets</button>
     </form>
     <p class="hint">The secret access key is never sent to the console: replace <code>{{.SecretPlaceholder}}</code> in the snippets with the secret shown when the key was created.</p>
     {{if .IAMManaged}}<p class="hint">OpenIAM authenticates these services: use an OpenIAM key (created on the <a href="/access-keys">Access keys</a> page, in OpenIAM's Credentials page, or for an IAM user). Keys from a service's own Credentials page are not accepted.</p>{{end}}

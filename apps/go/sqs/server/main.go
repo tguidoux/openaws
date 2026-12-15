@@ -218,6 +218,7 @@ func main() {
 		DefaultAPIURL: console.HTTPURL(cfg.SQS.NodeAddress, cfg.Server.TLS.Enabled),
 		DefaultUIURL:  uiURL,
 		Credentials:   credStore,
+		Overview:      ui.Overview(manager),
 	}, sqsHandler, log)
 	defer stopConsole()
 	// The LLM documentation (llm.txt) is public: served before authentication.

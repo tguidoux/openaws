@@ -4,10 +4,11 @@
 <p class="muted">S3-compatible object storage. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Buckets}}
+{{pager .V.List "buckets"}}
 <form method="POST" action="/buckets/bulk" data-bulk data-bulk-name="buckets">
 {{bulkBar "buckets" (bulkConfirm "delete" "Delete" "Delete the selected buckets? Buckets that still hold objects are kept." true)}}
 <div class="table-wrap"><table class="table">
-    <thead><tr>{{selectCell ""}}<th>Name</th><th>Region</th><th>Objects</th><th>Size</th><th>Versioning</th><th>Created</th></tr></thead>
+    <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}<th>Region</th>{{sortHeader .V.List "objects" "Objects" "num"}}{{sortHeader .V.List "size" "Size" "num"}}<th>Versioning</th>{{sortHeader .V.List "created" "Created"}}</tr></thead>
     <tbody>
     {{range .V.Buckets}}
     <tr>

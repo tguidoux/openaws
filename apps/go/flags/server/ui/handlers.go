@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,7 +69,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusBadRequest
 	}
 	w.WriteHeader(status)
-	h.render(w, "error.html", page(r, "Error", "apps"), fe.Message)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "apps"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Applications",
+	})
 }
 
 func (h *handler) cliEnv() string {
@@ -87,10 +90,20 @@ type appRow struct {
 }
 
 func (h *handler) index(w http.ResponseWriter, r *http.Request) {
-	apps, err := h.engine.ListApplications(50, "")
-	if err != nil {
-		h.fail(w, r, err)
-		return
+	// The page lists every application (the engine pages by token): a list
+	// cut at the first page would hide the rest.
+	var apps flags.Page[flags.Application]
+	for tok := ""; ; {
+		page, err := h.engine.ListApplications(100, tok)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		apps.Items = append(apps.Items, page.Items...)
+		if page.NextToken == "" {
+			break
+		}
+		tok = page.NextToken
 	}
 	var rows []appRow
 	for _, a := range apps.Items {
@@ -103,9 +116,20 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
+	list := sharedui.NewList(r, "name", []string{"name", "environments", "profiles"}, len(rows)).
+		Columns("name", "Name", "environments", "Environments", "profiles", "Profiles")
+	sharedui.SortBy(rows, list.Sort, func(row appRow) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "environments":
+			return sharedui.SortKey{Number: float64(row.Environments), Text: row.App.Name}
+		case "profiles":
+			return sharedui.SortKey{Number: float64(row.Profiles), Text: row.App.Name}
+		}
+		return sharedui.SortKey{Text: row.App.Name}
+	})
 	p := page(r, "Applications", "apps")
 	p.CLIEnvVars = h.cliEnv()
-	h.render(w, "index.html", p, map[string]any{"Apps": rows, "Endpoint": h.endpoint})
+	h.render(w, "index.html", p, map[string]any{"Apps": sharedui.PageSlice(rows, list.List), "List": list, "Endpoint": h.endpoint})
 }
 
 func (h *handler) createApp(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +174,7 @@ func (h *handler) appPage(w http.ResponseWriter, r *http.Request) {
 	p := page(r, app.Name, "apps")
 	h.render(w, "app.html", p, map[string]any{
 		"App": app, "Environments": envs.Items, "Profiles": profiles.Items, "Arn": h.engine.ApplicationArn(app.Id),
+		"History": h.history(flags.AuditFilter{ApplicationId: app.Id}),
 	})
 }
 
@@ -398,6 +423,7 @@ func (h *handler) profilePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile := data["Profile"].(*flags.ConfigurationProfile)
+	data["History"] = h.history(flags.AuditFilter{ApplicationId: profile.ApplicationId, ResourceID: profile.Id})
 	h.render(w, "profile.html", page(r, profile.Name, "apps"), data)
 }
 
@@ -546,7 +572,8 @@ func (h *handler) envPage(w http.ResponseWriter, r *http.Request) {
 	if env.State == flags.EnvDeploying {
 		p.Refresh = 5
 	}
-	h.render(w, "environment.html", p, map[string]any{"App": app, "Env": env, "Deployments": deployments.Items})
+	h.render(w, "environment.html", p, map[string]any{"App": app, "Env": env, "Deployments": deployments.Items,
+		"History": h.history(flags.AuditFilter{ApplicationId: appID, ResourceID: envID})})
 }
 
 func (h *handler) stopDeployment(w http.ResponseWriter, r *http.Request) {
@@ -693,4 +720,54 @@ func parseJSONField(r *http.Request, name string, out any) error {
 		return fmt.Errorf("%s is not valid JSON: %v", name, err)
 	}
 	return nil
+}
+
+// historyLimit is how many audit events a detail page shows; the audit log
+// page has the rest.
+const historyLimit = 10
+
+// history is the shared History timeline of a detail page, read from the
+// audit log: the latest changes of the application (or of one of its
+// resources), with a link to the filtered audit log.
+func (h *handler) history(f flags.AuditFilter) sharedui.History {
+	f.Limit = historyLimit
+	events, err := h.engine.ListAudit(f)
+	empty := "No change recorded yet. Changes made through the API or this UI appear here."
+	if err != nil {
+		empty = "The audit log could not be read: " + err.Error()
+	}
+	more := "/audit"
+	if f.ApplicationId != "" {
+		more += "?application=" + url.QueryEscape(f.ApplicationId)
+	}
+	return sharedui.NewHistoryMore(AuditHistoryEntries(events), empty, more, "Open the audit log")
+}
+
+// AuditHistoryEntries turns audit events into timeline entries: deletions in
+// red, stopped deployments in amber, everything else neutral.
+func AuditHistoryEntries(events []flags.AuditEvent) []sharedui.HistoryEntry {
+	out := make([]sharedui.HistoryEntry, 0, len(events))
+	for _, ev := range events {
+		e := sharedui.HistoryEntry{Title: sentence(ev.Summary), Detail: ev.Details, Actor: ev.Actor, Source: ev.Action}
+		if ev.Time != nil {
+			e.Time = ev.Time.Time
+		}
+		switch {
+		case strings.HasPrefix(ev.Action, "Delete"):
+			e.Tone = "danger"
+		case strings.HasPrefix(ev.Action, "Stop"):
+			e.Tone = "warning"
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// sentence capitalises the first letter of an audit summary ("created
+// version 3" → "Created version 3").
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

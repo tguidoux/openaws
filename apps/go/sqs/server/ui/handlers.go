@@ -31,6 +31,7 @@ var templatesFS embed.FS
 // shared layout. The credentials and metrics pages use the shared templates.
 var pages = map[string]string{
 	"index.html":        mustRead("templates/index.html"),
+	"error.html":        mustRead("templates/error.html"),
 	"queue.html":        mustRead("templates/queue.html"),
 	"create_queue.html": mustRead("templates/create_queue.html"),
 	"credentials.html":  sharedui.CredentialsTemplate(),
@@ -84,6 +85,10 @@ func (h *handler) decorateSharedPage(p *sharedui.Page) {
 type pageData struct {
 	sharedui.Page
 	Queues []queueListItem
+	// List is the sort and page state of the queue table's headers and pager.
+	List sharedui.ListState
+	// ErrorPage is the data of the error page (error.html).
+	ErrorPage sharedui.ErrorPage
 }
 
 // queueDetailData is the data for the queue detail page.
@@ -117,9 +122,12 @@ type queueListItem struct {
 	URL       string
 }
 
+// attrPair is one queue attribute row: a plain label, the AWS attribute name
+// (shown as a hint so users can map it to the API) and the value with its unit.
 type attrPair struct {
-	Name  string
-	Value string
+	Label   string
+	APIName string
+	Value   string
 }
 
 type messageDisplay struct {
@@ -150,7 +158,7 @@ func newMessageDisplay(m *types.Message) messageDisplay {
 		ReceiptHandle: m.ReceiptHandle,
 		Body:          m.Body,
 		ReceiveCount:  m.ApproximateReceiveCount,
-		SentTimestamp: m.SentTimestamp.Format("2006-01-02 15:04:05"),
+		SentTimestamp: sharedui.FormatTime(m.SentTimestamp),
 	}
 }
 
@@ -206,9 +214,26 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	queues := h.queueItems()
+	list := sharedui.NewList(r, "name", []string{"name", "type", "available", "inflight", "delayed"}, len(queues)).
+		Columns("name", "Name", "type", "Type", "available", "Available", "inflight", "In-flight", "delayed", "Delayed")
+	sharedui.SortBy(queues, list.Sort, func(q queueListItem) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "type":
+			return sharedui.SortKey{Text: fmt.Sprint(q.IsFifo), Tie: q.Name}
+		case "available":
+			return sharedui.SortKey{Number: float64(q.Available), Tie: q.Name}
+		case "inflight":
+			return sharedui.SortKey{Number: float64(q.InFlight), Tie: q.Name}
+		case "delayed":
+			return sharedui.SortKey{Number: float64(q.Delayed), Tie: q.Name}
+		}
+		return sharedui.SortKey{Text: q.Name}
+	})
 	data := pageData{
 		Page:   h.newPage(r, "Queues"),
-		Queues: h.queueItems(),
+		Queues: sharedui.PageSlice(queues, list.List),
+		List:   list,
 	}
 	h.renderTemplate(w, "index.html", data)
 }
@@ -292,7 +317,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	_, err := h.manager.CreateQueue(queueName, attrs)
 	if err != nil {
 		h.log.Errorf("failed to create queue %q: %v", queueName, err)
-		invalid("queueName", err.Error())
+		invalid("queueName", sharedui.MessageOf(err))
 		return
 	}
 
@@ -361,7 +386,7 @@ func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queueName string) {
 	if err := h.manager.DeleteQueue(queueName); err != nil {
 		h.log.Errorf("failed to delete queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	h.log.Infof("deleted queue %q", queueName)
@@ -374,7 +399,7 @@ func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queu
 func (h *handler) handleBulkQueues(w http.ResponseWriter, r *http.Request) {
 	sel, err := sharedui.ParseBulk(r)
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	done, failed := 0, []string{}
@@ -393,7 +418,7 @@ func (h *handler) handleBulkQueues(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			h.log.Errorf("bulk %s of queue %q failed: %v", sel.Action, name, err)
-			failed = append(failed, name+": "+err.Error())
+			failed = append(failed, name+": "+sharedui.MessageOf(err))
 			continue
 		}
 		h.log.Infof("bulk %s of queue %q", sel.Action, name)
@@ -517,12 +542,11 @@ func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, qu
 func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queueName string) {
 	q, err := h.manager.LookupQueue(queueName)
 	if err != nil {
-		data := queueDetailData{
-			Page: h.newPage(r, "Queue"),
-			Name: queueName,
-		}
-		data.Error = fmt.Sprintf("Queue not found: %s", queueName)
-		h.renderTemplate(w, "queue.html", data)
+		w.WriteHeader(http.StatusNotFound)
+		p := h.newPage(r, "Not found")
+		h.renderTemplate(w, "error.html", pageData{Page: p, ErrorPage: sharedui.ErrorPage{
+			Message: fmt.Sprintf("Queue %q does not exist.", queueName), NotFound: true, BackHref: "/", BackText: "Queues",
+		}})
 		return
 	}
 
@@ -686,17 +710,72 @@ func writeJSONError(w http.ResponseWriter, msg string, code int) {
 func buildAttrPairs(attrs *queue.QueueAttributes) []attrPair {
 	all := attrs.AllAttributes()
 	return []attrPair{
-		{"VisibilityTimeout", all[types.AttributeVisibilityTimeout]},
-		{"MaximumMessageSize", all[types.AttributeMaximumMessageSize]},
-		{"MessageRetentionPeriod", all[types.AttributeMessageRetentionPeriod]},
-		{"DelaySeconds", all[types.AttributeDelaySeconds]},
-		{"ReceiveMessageWaitTimeSeconds", all[types.AttributeReceiveMessageWaitTimeSeconds]},
-		{"FifoQueue", all[types.AttributeFifoQueue]},
-		{"ContentBasedDeduplication", all[types.AttributeContentBasedDeduplication]},
-		{"QueueArn", all[types.AttributeQueueArn]},
-		{"RedrivePolicy", all[types.AttributeRedrivePolicy]},
-		{"SqsManagedSseEnabled", all[types.AttributeSqsManagedSseEnabled]},
+		{"Visibility timeout", types.AttributeVisibilityTimeout, withSeconds(all[types.AttributeVisibilityTimeout])},
+		{"Maximum message size", types.AttributeMaximumMessageSize, withBytes(all[types.AttributeMaximumMessageSize])},
+		{"Message retention", types.AttributeMessageRetentionPeriod, withSeconds(all[types.AttributeMessageRetentionPeriod])},
+		{"Delivery delay", types.AttributeDelaySeconds, withSeconds(all[types.AttributeDelaySeconds])},
+		{"Receive wait time", types.AttributeReceiveMessageWaitTimeSeconds, withSeconds(all[types.AttributeReceiveMessageWaitTimeSeconds])},
+		{"FIFO queue", types.AttributeFifoQueue, yesNo(all[types.AttributeFifoQueue])},
+		{"Content-based deduplication", types.AttributeContentBasedDeduplication, yesNo(all[types.AttributeContentBasedDeduplication])},
+		{"Queue ARN", types.AttributeQueueArn, all[types.AttributeQueueArn]},
+		{"Dead-letter queue policy", types.AttributeRedrivePolicy, orDash(all[types.AttributeRedrivePolicy])},
+		{"Managed encryption (SSE-SQS)", types.AttributeSqsManagedSseEnabled, yesNo(all[types.AttributeSqsManagedSseEnabled])},
 	}
+}
+
+// withSeconds renders a number of seconds with its unit and, for long
+// durations, the equivalent in minutes, hours or days.
+func withSeconds(v string) string {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return orDash(v)
+	}
+	out := plural(n, "second")
+	switch {
+	case n >= 86400 && n%86400 == 0:
+		out += " (" + plural(n/86400, "day") + ")"
+	case n >= 3600 && n%3600 == 0:
+		out += " (" + plural(n/3600, "hour") + ")"
+	case n >= 60 && n%60 == 0:
+		out += " (" + plural(n/60, "minute") + ")"
+	}
+	return out
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// withBytes renders a byte count with its unit and the KiB equivalent.
+func withBytes(v string) string {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return orDash(v)
+	}
+	if n >= 1024 && n%1024 == 0 {
+		return fmt.Sprintf("%d bytes (%d KiB)", n, n/1024)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+func yesNo(v string) string {
+	switch v {
+	case "true":
+		return "Yes"
+	case "false":
+		return "No"
+	}
+	return orDash(v)
+}
+
+func orDash(v string) string {
+	if v == "" {
+		return "—"
+	}
+	return v
 }
 
 // isValidQueueName checks if a queue name contains only allowed characters.

@@ -27,7 +27,11 @@ type parametersData struct {
 	Filter     string
 	Parameters []*parameters.ParameterMetadata
 	Count      int
+	List       sharedui.ListState
 }
+
+// parameterSortKeys are the sortable columns of the parameter list.
+var parameterSortKeys = []string{"name", "tier", "type", "version", "modified"}
 
 // handleParameters lists parameters, optionally filtered by a name substring.
 func (h *handler) handleParameters(w http.ResponseWriter, r *http.Request) {
@@ -51,10 +55,38 @@ func (h *handler) handleParameters(w http.ResponseWriter, r *http.Request) {
 		}
 		in.NextToken = out.NextToken
 	}
-	parameters.SortByName(all)
-	h.render(w, "parameters.html", h.newPage(r, "Parameters", "parameters", &parametersData{
-		Filter: filter, Parameters: all, Count: len(all),
-	}))
+	d := &parametersData{Filter: filter, Count: len(all)}
+	d.List = sharedui.NewList(r, "name", parameterSortKeys, len(all)).Columns("name", "Name", "tier", "Tier", "type", "Type", "version", "Version", "modified", "Last modified")
+	sharedui.SortBy(all, d.List.Sort, func(p *parameters.ParameterMetadata) sharedui.SortKey {
+		return parameterSortKey(d.List.Sort.Key, p)
+	})
+	d.Parameters = sharedui.PageSlice(all, d.List.List)
+	h.render(w, "parameters.html", h.newPage(r, "Parameters", "parameters", d))
+}
+
+// parameterSortKey is the comparison value of a parameter row for the
+// sortable column key.
+func parameterSortKey(key string, p *parameters.ParameterMetadata) sharedui.SortKey {
+	switch key {
+	case "version":
+		return sharedui.SortKey{Number: float64(p.Version), Text: p.Name}
+	case "modified":
+		return sharedui.SortKey{Time: timeOf(p.LastModifiedDate), Text: p.Name}
+	case "tier":
+		return sharedui.SortKey{Text: p.Tier, Number: float64(p.Version)}
+	case "type":
+		return sharedui.SortKey{Text: p.Type, Number: float64(p.Version)}
+	default:
+		return sharedui.SortKey{Text: p.Name}
+	}
+}
+
+// timeOf returns the unix time of an optional timestamp (0 when absent).
+func timeOf(t *types.Timestamp) int64 {
+	if t == nil {
+		return 0
+	}
+	return t.Unix()
 }
 
 type parameterDetailData struct {

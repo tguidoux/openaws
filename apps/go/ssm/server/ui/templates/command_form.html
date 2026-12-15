@@ -3,7 +3,7 @@
 <a href="/commands" class="back-link">{{icon "back"}}Run Command</a>
 <h1>Run a command</h1>
 <div class="card">
-<form method="POST" action="/commands">
+<form method="POST" action="/commands" data-dirty-guard>
     <div class="form-group">
         <label for="document">Command document</label>
         <select id="document" name="document">
@@ -34,14 +34,14 @@
         {{range .Instances}}
         <label class="checkbox-row"><input type="checkbox" name="instance" value="{{.InstanceID}}" {{if index $.Data.Selected .InstanceID}}checked{{end}}> <span class="mono">{{.InstanceID}}</span> {{.Name}} <span class="badge {{statusClass .PingStatus}}">{{.PingStatus}}</span></label>
         {{end}}
-        {{else}}<p class="muted">No managed instances registered.</p>{{end}}
+        {{else}}<p class="muted">No managed instances registered. Register one on the <a href="/instances">Managed instances</a> page, or target by tag below.</p>{{end}}
         <p class="hint">Or target by tag (overrides the selection above):</p>
         <div class="form-row">
             <div class="form-group"><input type="text" name="tagKey" placeholder="tag key" aria-label="Target tag key"></div>
             <div class="form-group"><input type="text" name="tagValue" placeholder="tag value" aria-label="Target tag value"></div>
         </div>
     </fieldset>
-    <button type="submit" class="btn btn-primary">Run</button>
+    <button type="submit" class="btn btn-primary">Run command</button>
 </form>
 </div>
 {{end}}

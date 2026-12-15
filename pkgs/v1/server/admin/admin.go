@@ -10,6 +10,7 @@
 //	GET    /openaws/admin/v1/credentials          list credentials (no secrets)
 //	POST   /openaws/admin/v1/credentials          create or import a credential
 //	DELETE /openaws/admin/v1/credentials/{id}     delete a credential
+//	GET    /openaws/admin/v1/overview             at-a-glance state for the console home
 package admin
 
 import (
@@ -81,10 +82,18 @@ type errorBody struct {
 
 // Handler serves the admin API.
 type Handler struct {
-	cfg   Config
-	info  Info
-	store credentials.CredentialStore
-	log   logger.LoggerInterface
+	cfg      Config
+	info     Info
+	store    credentials.CredentialStore
+	log      logger.LoggerInterface
+	overview OverviewFunc
+}
+
+// WithOverview sets the function behind GET /overview. Without it the
+// endpoint returns 404 and the console shows no summary for the service.
+func (h *Handler) WithOverview(fn OverviewFunc) *Handler {
+	h.overview = fn
+	return h
 }
 
 // New creates the admin API handler. store may be nil when the service has no
@@ -127,6 +136,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.create(w, r)
 	case strings.HasPrefix(rest, "credentials/") && r.Method == http.MethodDelete:
 		h.delete(w, strings.TrimPrefix(rest, "credentials/"))
+	case rest == "overview" && r.Method == http.MethodGet:
+		h.serveOverview(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "unknown admin endpoint")
 	}

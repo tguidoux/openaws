@@ -29,21 +29,21 @@
     </tbody>
 </table></div>
 </form>
-<div class="s3-pager">
-    <form method="GET" action="/buckets/{{pathEscape $bucket}}" class="s3-page-size">
+<div class="oa-pager">
+    <form method="GET" action="/buckets/{{pathEscape $bucket}}" class="oa-page-size">
         <input type="hidden" name="prefix" value="{{$prefix}}">
         {{if .V.After}}<input type="hidden" name="after" value="{{.V.After}}">{{end}}
-        <label for="page-size">Objects per page</label>
+        <label for="page-size">Per page</label>
         <select id="page-size" name="pageSize" data-autosubmit-change>
             {{$size := printf "%d" .V.PageSize}}{{range (list "25" "50" "100" "250" "500" "1000")}}<option value="{{.}}"{{if eq . $size}} selected{{end}}>{{.}}</option>{{end}}
         </select>
     </form>
-    <div class="s3-page-nav">
+    <div class="oa-page-nav">
         {{if .V.After}}
         <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}{{if .V.Prev}}&after={{.V.Prev}}{{end}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Previous</a>
         {{end}}
         {{if .V.List.IsTruncated}}
-        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}&after={{.V.List.NextMarker}}&prev={{.V.After}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Next page</a>
+        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}&after={{.V.List.NextMarker}}&prev={{.V.After}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Next</a>
         {{end}}
     </div>
 </div>
@@ -76,7 +76,7 @@
 
 <div class="card">
     <h2>Bucket policy</h2>
-    <form method="POST" action="/buckets/{{pathEscape .V.Bucket.Name}}/policy">
+    <form method="POST" action="/buckets/{{pathEscape .V.Bucket.Name}}/policy" data-dirty-guard>
         <label for="bucket-policy" class="sr-only">Bucket policy JSON</label>
         <textarea class="policy" id="bucket-policy" name="policy" placeholder='{"Version":"2012-10-17","Statement":[...]}'>{{.V.Bucket.Policy}}</textarea>
         <p class="hint">Empty removes the policy. Enforced when OpenIAM is enabled.</p>

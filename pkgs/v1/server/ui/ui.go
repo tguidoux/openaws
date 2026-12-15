@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/credentials"
 	"github.com/tguidoux/openaws/pkgs/v1/common/logger"
@@ -178,7 +179,7 @@ func NewCredentialView(c *credentials.Credential, endpointURL string, withSecret
 		AccessKeyID: c.AccessKeyID,
 		Region:      c.Region,
 		AccountID:   c.AccountID,
-		CreatedAt:   c.CreatedAt.Local().Format("2006-01-02 15:04:05"),
+		CreatedAt:   FormatTime(c.CreatedAt),
 	}
 	if withSecret {
 		v.SecretAccessKey = c.SecretAccessKey
@@ -389,6 +390,10 @@ func Funcs() template.FuncMap {
 		"pathEscape":      pathEscape,
 		"queryEscape":     queryEscape,
 		"fmtGoTime":       fmtGoTime,
+		"fmtTime":         FormatTime,
+		"fmtTimeOr":       FormatTimeOr,
+		"ago":             func(t time.Time) string { return Ago(t, time.Now()) },
+		"never":           func() string { return Never },
 		"join":            strings.Join,
 		"lower":           strings.ToLower,
 		"humanize":        Humanize,
@@ -405,6 +410,11 @@ func Funcs() template.FuncMap {
 		"selectCell":      SelectCell,
 		"selectCellForm":  SelectCellForm,
 		"bulkBar":         BulkBar,
+		"history":         NewHistory,
+		"historyMore":     NewHistoryMore,
+		"historyAgo":      func(t time.Time) string { return Ago(t, time.Now()) },
+		"sortHeader":      SortHeader,
+		"pager":           Pager,
 		"bulkAction": func(value, label string, danger bool) BulkAction {
 			return BulkAction{Value: value, Label: label, Danger: danger}
 		},
@@ -461,7 +471,7 @@ func Icon(name string) template.HTML {
 // own *template.Template instance so {{define "content"}} blocks don't
 // conflict across pages. Extra funcs are merged over the shared Funcs().
 func ParsePages(pages map[string]string, extra template.FuncMap) map[string]*template.Template {
-	layout := Layout() + fieldErrorTemplate
+	layout := Layout() + fieldErrorTemplate + historyTemplate + errorPageTemplate
 	funcs := Funcs()
 	for k, v := range extra {
 		funcs[k] = v

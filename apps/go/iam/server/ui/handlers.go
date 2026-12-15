@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tguidoux/openaws/pkgs/v1/common/iampolicy"
 	"github.com/tguidoux/openaws/pkgs/v1/iam"
@@ -76,13 +77,31 @@ func (h *handler) dashboard(w http.ResponseWriter, r *http.Request) {
 // Users
 // ---------------------------------------------------------------------------
 
+// userList is the users page: the rows of the current page and the list
+// state (sort and page) of the headers and the pager.
+type userList struct {
+	Users []*iam.User
+	List  sharedui.ListState
+}
+
 func (h *handler) users(w http.ResponseWriter, r *http.Request) {
 	users, _, err := h.engine.ListUsers("", all)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "users.html", page(r, "Users", "users"), users)
+	list := sharedui.NewList(r, "name", []string{"name", "path", "created"}, len(users)).
+		Columns("name", "Name", "path", "Path", "created", "Created")
+	sharedui.SortBy(users, list.Sort, func(u *iam.User) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "path":
+			return sharedui.SortKey{Text: u.Path, Tie: u.UserName}
+		case "created":
+			return sharedui.SortKey{Time: u.CreateDate.Unix(), Text: u.UserName}
+		}
+		return sharedui.SortKey{Text: u.UserName}
+	})
+	h.render(w, "users.html", page(r, "Users", "users"), &userList{Users: sharedui.PageSlice(users, list.List), List: list})
 }
 
 func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
@@ -324,7 +343,25 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "groups.html", page(r, "Groups", "groups"), groups)
+	list := sharedui.NewList(r, "name", []string{"name", "path", "created"}, len(groups)).
+		Columns("name", "Name", "path", "Path", "created", "Created")
+	sharedui.SortBy(groups, list.Sort, func(g *iam.Group) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "path":
+			return sharedui.SortKey{Text: g.Path, Tie: g.GroupName}
+		case "created":
+			return sharedui.SortKey{Time: g.CreateDate.Unix(), Text: g.GroupName}
+		}
+		return sharedui.SortKey{Text: g.GroupName}
+	})
+	h.render(w, "groups.html", page(r, "Groups", "groups"), &groupList{Groups: sharedui.PageSlice(groups, list.List), List: list})
+}
+
+// groupList is the groups page: the rows of the current page and the list
+// state (sort and page) of the headers and the pager.
+type groupList struct {
+	Groups []*iam.Group
+	List   sharedui.ListState
 }
 
 func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
@@ -369,7 +406,40 @@ func (h *handler) roles(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "roles.html", page(r, "Roles", "roles"), map[string]any{"Roles": roles, "Account": h.engine.AccountID()})
+	list := sharedui.NewList(r, "name", []string{"name", "path", "created", "used"}, len(roles)).
+		Columns("name", "Name", "path", "Path", "created", "Created", "used", "Last used")
+	sharedui.SortBy(roles, list.Sort, func(role *iam.Role) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "path":
+			return sharedui.SortKey{Text: role.Path, Tie: role.RoleName}
+		case "created":
+			return sharedui.SortKey{Time: role.CreateDate.Unix(), Text: role.RoleName}
+		case "used":
+			return sharedui.SortKey{Time: timePtr(role.LastUsedDate), Text: role.RoleName}
+		}
+		return sharedui.SortKey{Text: role.RoleName}
+	})
+	h.render(w, "roles.html", page(r, "Roles", "roles"), &roleList{
+		Roles: sharedui.PageSlice(roles, list.List), List: list, Account: h.engine.AccountID(),
+	})
+}
+
+// roleList is the roles page: the rows of the current page, the list state
+// (sort and page) of the headers and the pager, and the account of the trust
+// policy example.
+type roleList struct {
+	Roles   []*iam.Role
+	List    sharedui.ListState
+	Account string
+}
+
+// timePtr is the Unix time of an optional date, 0 when it is not set (a
+// missing date sorts last).
+func timePtr(t *time.Time) int64 {
+	if t == nil {
+		return 0
+	}
+	return t.Unix()
 }
 
 func (h *handler) createRole(w http.ResponseWriter, r *http.Request) {
@@ -487,7 +557,34 @@ func (h *handler) policies(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "policies.html", page(r, "Policies", "policies"), map[string]any{"Policies": policies, "Scope": scope})
+	list := sharedui.NewList(r, "name", []string{"name", "type", "attachments", "description"}, len(policies)).
+		Columns("name", "Name", "type", "Type", "attachments", "Attachments", "description", "Description")
+	sharedui.SortBy(policies, list.Sort, func(p *iam.ManagedPolicy) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "type":
+			kind := "AWS managed"
+			if !p.AWSManaged {
+				kind = "Customer managed"
+			}
+			return sharedui.SortKey{Text: kind, Tie: p.PolicyName}
+		case "attachments":
+			return sharedui.SortKey{Number: float64(p.AttachmentCount), Tie: p.PolicyName}
+		case "description":
+			return sharedui.SortKey{Text: p.Description, Tie: p.PolicyName}
+		}
+		return sharedui.SortKey{Text: p.PolicyName}
+	})
+	h.render(w, "policies.html", page(r, "Policies", "policies"), &policyList{
+		Policies: sharedui.PageSlice(policies, list.List), List: list, Scope: scope,
+	})
+}
+
+// policyList is the policies page: the rows of the current page, the list
+// state (sort and page) of the headers and the pager, and the scope filter.
+type policyList struct {
+	Policies []*iam.ManagedPolicy
+	List     sharedui.ListState
+	Scope    string
 }
 
 func policyPath(arn string) string { return "/policy?arn=" + url.QueryEscape(arn) }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets/types"
 )
@@ -126,16 +127,18 @@ func stateIconSVG(typ, color string) template.HTML {
 	return template.HTML(`<svg class="ot-icon" viewBox="0 0 16 16" aria-hidden="true">` + body + `</svg>`)
 }
 
+// stateTypeColor is the theme colour of a workflow state without a colour
+// of its own (shared tokens, so it follows the dark and light themes).
 func stateTypeColor(t string) string {
 	switch t {
 	case tickets.StateStarted:
-		return "#f2c94c"
+		return "var(--warn)"
 	case tickets.StateCompleted:
-		return "#3ccf7a"
+		return "var(--ok)"
 	case tickets.StateBacklog, tickets.StateCanceled:
-		return "#95a2b3"
+		return "var(--ink-muted)"
 	}
-	return "#c4c4c4"
+	return "var(--ink-2)"
 }
 
 func stateTypeName(t string) string {
@@ -203,25 +206,18 @@ func avatarColor(id string) template.CSS {
 	if hue >= 220 {
 		hue += 100
 	}
-	return template.CSS(fmt.Sprintf("hsl(%d 55%% 48%%)", hue))
+	// OKLCH keeps the same perceived lightness on every hue, so the white
+	// initials stay above 4.5:1 (HSL yellows and greens fell to ~2:1).
+	return template.CSS(fmt.Sprintf("oklch(0.5 0.13 %d)", hue))
 }
 
+// ago renders a timestamp relative to now; a missing one is empty (the
+// templates only show it when set) and never a date in the year 1.
 func ago(ts *types.Timestamp) string {
-	if ts == nil {
+	if ts == nil || ts.IsZero() {
 		return ""
 	}
-	d := time.Since(ts.Time)
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
-	}
-	return ts.Local().Format("Jan 2, 2006")
+	return sharedui.Ago(ts.Time, time.Now())
 }
 
 func fmtDay(ts *types.Timestamp) string {

@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
+	"github.com/tguidoux/openaws/pkgs/v1/ssm/kms"
 )
 
 // --- KMS keys ---
@@ -13,13 +16,37 @@ func (h *handler) keyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /keys", h.handleCreateKey)
 }
 
+// keysData is the KMS keys page: the rows of the current page and the list
+// state (sort and page) of the headers and the pager.
+type keysData struct {
+	Keys []*kms.KeyInfo
+	List sharedui.ListState
+}
+
 func (h *handler) handleKeys(w http.ResponseWriter, r *http.Request) {
 	keys, err := h.KMS.ListKeys()
-	p := h.newPage(r, "KMS keys", "keys", keys)
+	d := &keysData{Keys: keys}
 	if err != nil {
+		p := h.newPage(r, "KMS keys", "keys", d)
 		p.Error = errorMessage(err)
+		h.render(w, "keys.html", p)
+		return
 	}
-	h.render(w, "keys.html", p)
+	d.List = sharedui.NewList(r, "alias", []string{"alias", "id", "description", "created"}, len(keys)).
+		Columns("alias", "Aliases", "id", "Key ID", "description", "Description", "created", "Created")
+	sharedui.SortBy(keys, d.List.Sort, func(k *kms.KeyInfo) sharedui.SortKey {
+		switch d.List.Sort.Key {
+		case "id":
+			return sharedui.SortKey{Text: k.KeyID}
+		case "description":
+			return sharedui.SortKey{Text: k.Description, Tie: k.KeyID}
+		case "created":
+			return sharedui.SortKey{Time: k.CreatedAt.Unix(), Text: k.KeyID}
+		}
+		return sharedui.SortKey{Text: strings.Join(k.Aliases, ","), Tie: k.KeyID}
+	})
+	d.Keys = sharedui.PageSlice(keys, d.List.List)
+	h.render(w, "keys.html", h.newPage(r, "KMS keys", "keys", d))
 }
 
 func (h *handler) handleCreateKey(w http.ResponseWriter, r *http.Request) {
