@@ -28,16 +28,19 @@
 
         <div class="form-row">
             <div class="form-group">
-                <label for="visibilityTimeout">Visibility timeout (s)</label>
-                <input type="number" name="visibilityTimeout" id="visibilityTimeout" value="{{.FormValue "visibilityTimeout" "30"}}" min="0" max="43200">
+                <label for="visibilityTimeout">Visibility timeout (seconds)</label>
+                <input type="number" name="visibilityTimeout" id="visibilityTimeout" value="{{.FormValue "visibilityTimeout" "30"}}" min="0" max="43200" aria-describedby="visibilityTimeout-hint">
+                <p class="hint" id="visibilityTimeout-hint">How long a received message stays hidden from other consumers. 0–43200.</p>
             </div>
             <div class="form-group">
-                <label for="delaySeconds">Delay (seconds)</label>
-                <input type="number" name="delaySeconds" id="delaySeconds" value="{{.FormValue "delaySeconds" "0"}}" min="0" max="900">
+                <label for="delaySeconds">Delivery delay (seconds)</label>
+                <input type="number" name="delaySeconds" id="delaySeconds" value="{{.FormValue "delaySeconds" "0"}}" min="0" max="900" aria-describedby="delaySeconds-hint">
+                <p class="hint" id="delaySeconds-hint">Wait before a new message becomes visible. 0–900.</p>
             </div>
             <div class="form-group">
-                <label for="receiveMessageWaitTimeSeconds">Receive wait time (s)</label>
-                <input type="number" name="receiveMessageWaitTimeSeconds" id="receiveMessageWaitTimeSeconds" value="{{.FormValue "receiveMessageWaitTimeSeconds" "0"}}" min="0" max="20">
+                <label for="receiveMessageWaitTimeSeconds">Receive wait time (seconds)</label>
+                <input type="number" name="receiveMessageWaitTimeSeconds" id="receiveMessageWaitTimeSeconds" value="{{.FormValue "receiveMessageWaitTimeSeconds" "0"}}" min="0" max="20" aria-describedby="receiveMessageWaitTimeSeconds-hint">
+                <p class="hint" id="receiveMessageWaitTimeSeconds-hint">Long polling: how long a receive call waits for a message. 0–20.</p>
             </div>
         </div>
 
@@ -45,12 +48,13 @@
             <summary>Dead-letter queue (optional)</summary>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="dlqArn">DLQ ARN</label>
+                    <label for="dlqArn">Dead-letter queue ARN</label>
                     <input type="text" name="dlqArn" id="dlqArn" placeholder="arn:aws:sqs:us-east-1:123456789012:dead-letter" value="{{.FormValue "dlqArn" ""}}">
                 </div>
                 <div class="form-group">
-                    <label for="maxReceiveCount">Max receive count</label>
-                    <input type="number" name="maxReceiveCount" id="maxReceiveCount" value="{{.FormValue "maxReceiveCount" "3"}}" min="1" max="1000">
+                    <label for="maxReceiveCount">Maximum receives</label>
+                    <input type="number" name="maxReceiveCount" id="maxReceiveCount" value="{{.FormValue "maxReceiveCount" "3"}}" min="1" max="1000" aria-describedby="maxReceiveCount-hint">
+                    <p class="hint" id="maxReceiveCount-hint">Receives before a message moves to the dead-letter queue.</p>
                 </div>
             </div>
         </details>

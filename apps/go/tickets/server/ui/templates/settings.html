@@ -63,7 +63,7 @@
             {{range $app.Labels}}
             <span class="ot-label ot-label-lg"><span class="ot-dot" style="background: {{color .Color}}"></span>{{.Name}}{{with .TeamId}}{{with index $app.TeamByID .}} <span class="muted small">{{.Key}}</span>{{end}}{{end}}
                 <form method="POST" action="{{$app.Base}}/labels/{{.LabelId}}/delete" class="inline" data-confirm="Delete label {{.Name}}? It is removed from every issue."><button class="ot-x" aria-label="Delete label">{{icon "close"}}</button></form></span>
-            {{else}}<span class="muted">No labels yet.</span>{{end}}
+            {{else}}<span class="muted">No labels yet. Create one below.</span>{{end}}
         </div>
         <form method="POST" action="{{$app.Base}}/labels" class="inline-form ot-add-row">
             <input type="color" name="Color" value="#ff4a1f" aria-label="Color">

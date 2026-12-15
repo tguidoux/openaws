@@ -55,11 +55,11 @@
                 <input type="hidden" name="id" value="{{.InstanceID}}">
                 <input type="text" name="key" placeholder="key" class="input-sm" required aria-label="Tag key for {{.InstanceID}}">
                 <input type="text" name="value" placeholder="value" class="input-sm" aria-label="Tag value for {{.InstanceID}}">
-                <button type="submit" class="btn btn-sm btn-secondary">Tag</button>
+                <button type="submit" class="btn btn-sm btn-secondary">Add tag</button>
             </form>
         </td>
         <td data-label="Actions" class="action-cell">
-            <a href="/commands/new?instance={{.InstanceID}}" class="btn btn-sm btn-primary">Run</a>
+            <a href="/commands/new?instance={{.InstanceID}}" class="btn btn-sm btn-primary">Run command</a>
             <a href="/sessions" class="btn btn-sm btn-secondary" title="aws ssm start-session --target {{.InstanceID}}">Sessions</a>
         </td>
     </tr>
@@ -86,7 +86,8 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="limit">Registration limit</label>
-                <input type="number" id="limit" name="limit" value="1" min="1" max="1000">
+                <input type="number" id="limit" name="limit" value="1" min="1" max="1000" aria-describedby="limit-hint">
+                <p class="hint" id="limit-hint">How many instances can register with this activation.</p>
             </div>
             <div class="form-group">
                 <label for="expiresHours">Expires in (hours)</label>

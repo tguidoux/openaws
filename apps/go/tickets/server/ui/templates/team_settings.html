@@ -46,7 +46,7 @@
         {{range $t.MemberIds}}{{with index $app.MemberByID .}}
         <div class="ot-settings-row">{{template "avatar" .}} <strong>{{.DisplayName}}</strong> <span class="muted small">{{.Email}}</span>
             <form method="POST" action="{{$base}}/members/{{.MemberId}}/delete" class="inline"><button class="btn btn-sm btn-secondary">Remove</button></form></div>
-        {{end}}{{else}}<p class="muted">No members.</p>{{end}}
+        {{end}}{{else}}<p class="muted">No members. Add one below.</p>{{end}}
         <form method="POST" action="{{$base}}/members" class="inline-form ot-add-row">
             <select name="MemberId" class="input-sm" aria-label="Member">{{range $app.ActiveMembers}}{{if not (has $t.MemberIds .MemberId)}}<option value="{{.MemberId}}">{{.DisplayName}}</option>{{end}}{{end}}</select>
             <button class="btn btn-sm btn-primary">Add to team</button>

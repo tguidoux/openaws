@@ -58,6 +58,6 @@
         {{range .V.Entities.Groups}}<li>Group <a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></li>{{end}}
         {{range .V.Entities.Roles}}<li>Role <a href="/roles/{{pathEsc .RoleName}}">{{.RoleName}}</a></li>{{end}}
     </ul>
-    {{else}}<p class="empty-state">Not attached to any entity.</p>{{end}}
+    {{else}}<p class="empty-state">Not attached to any entity. Attach it from a user, group or role page.</p>{{end}}
 </div>
 {{end}}

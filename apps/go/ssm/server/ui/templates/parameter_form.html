@@ -17,15 +17,17 @@
     <div class="form-row">
         <div class="form-group">
             <label for="tier">Tier</label>
-            <select id="tier" name="tier">
+            <select id="tier" name="tier" aria-describedby="tier-hint">
                 {{range $t := (list "Standard" "Advanced" "Intelligent-Tiering")}}<option value="{{$t}}" {{if eq $t $.Data.Tier}}selected{{end}}>{{$t}}</option>{{end}}
             </select>
+            <p class="hint" id="tier-hint">Standard: values up to 4 KB. Advanced: up to 8 KB.</p>
         </div>
         <div class="form-group">
             <label for="type">Type</label>
-            <select id="type" name="type">
+            <select id="type" name="type" aria-describedby="type-hint">
                 {{range $t := (list "String" "StringList" "SecureString")}}<option value="{{$t}}" {{if eq $t $.Data.Type}}selected{{end}}>{{$t}}</option>{{end}}
             </select>
+            <p class="hint" id="type-hint">StringList: comma-separated. SecureString: encrypted with KMS.</p>
         </div>
         <div class="form-group">
             <label for="dataType">Data type</label>

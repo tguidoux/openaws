@@ -37,11 +37,12 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="st-type">Growth type</label>
-                <select id="st-type" name="growthType"><option value="LINEAR">Linear</option><option value="EXPONENTIAL">Exponential</option></select>
+                <select id="st-type" name="growthType" aria-describedby="st-type-hint"><option value="LINEAR">Linear</option><option value="EXPONENTIAL">Exponential</option></select>
+                <p class="hint" id="st-type-hint">Linear adds the same share each step; exponential doubles the share each step.</p>
             </div>
-            <div class="form-group"><label for="st-growth">Growth factor (%)</label><input type="number" id="st-growth" name="growth" value="20" min="1" max="100" step="0.1" required></div>
-            <div class="form-group"><label for="st-dur">Duration (min)</label><input type="number" id="st-dur" name="duration" value="10" min="0" max="1440" required></div>
-            <div class="form-group"><label for="st-bake">Bake time (min)</label><input type="number" id="st-bake" name="bake" value="0" min="0" max="1440" required></div>
+            <div class="form-group"><label for="st-growth">Growth factor (%)</label><input type="number" id="st-growth" name="growth" value="20" min="1" max="100" step="0.1" required aria-describedby="st-growth-hint"><p class="hint" id="st-growth-hint">Share of clients added at each step.</p></div>
+            <div class="form-group"><label for="st-dur">Duration (minutes)</label><input type="number" id="st-dur" name="duration" value="10" min="0" max="1440" required aria-describedby="st-dur-hint"><p class="hint" id="st-dur-hint">Time to reach all clients. 0 deploys at once.</p></div>
+            <div class="form-group"><label for="st-bake">Bake time (minutes)</label><input type="number" id="st-bake" name="bake" value="0" min="0" max="1440" required aria-describedby="st-bake-hint"><p class="hint" id="st-bake-hint">Watch time after 100% before the deployment completes; you can still roll back.</p></div>
         </div>
         <button type="submit" class="btn btn-primary">Create strategy</button>
     </form>

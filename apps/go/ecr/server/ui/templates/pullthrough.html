@@ -23,7 +23,7 @@
     </tbody>
 </table></div>
 {{else}}
-<p class="empty-state">No pull-through cache rules yet.</p>
+<p class="empty-state">No pull-through cache rules yet. Create one below to cache images from an upstream registry.</p>
 {{end}}
 
 <div class="card">
@@ -32,7 +32,8 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="ptc-prefix">ECR repository prefix</label>
-                <input type="text" id="ptc-prefix" name="prefix" required placeholder="docker-hub">
+                <input type="text" id="ptc-prefix" name="prefix" required placeholder="docker-hub" aria-describedby="ptc-prefix-hint">
+                <p class="hint" id="ptc-prefix-hint">Pulling <code>&lt;prefix&gt;/library/nginx</code> fetches and caches <code>library/nginx</code> from the upstream.</p>
             </div>
             <div class="form-group">
                 <label for="ptc-upstream">Upstream registry URL</label>

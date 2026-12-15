@@ -40,7 +40,7 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
 </table></div>
 </form>
 {{else}}
-<p class="empty-state">No {{if eq .State "Active"}}active{{else}}past{{end}} sessions.</p>
+<p class="empty-state">No {{if eq .State "Active"}}active{{else}}past{{end}} sessions. Start one with the command above.</p>
 {{end}}
 {{end}}
 {{end}}

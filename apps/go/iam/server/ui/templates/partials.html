@@ -33,7 +33,7 @@ textarea.doc-input { min-height: 180px; }
         {{end}}
         </tbody>
     </table></div>
-    {{else}}<p class="empty-state">No managed policies attached.</p>{{end}}
+    {{else}}<p class="empty-state">No managed policies attached. Attach one below.</p>{{end}}
     <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/attach" class="inline-form">
         <select name="arn" aria-label="Managed policy to attach">
             {{range .Available}}<option value="{{.Arn}}">{{.PolicyName}}{{if .AWSManaged}} (AWS managed){{end}}</option>{{end}}
@@ -52,7 +52,7 @@ textarea.doc-input { min-height: 180px; }
         </form>
     </details>
     {{end}}
-    {{else}}<p class="empty-state">No inline policies.</p>{{end}}
+    {{else}}<p class="empty-state">No inline policies. Add one below.</p>{{end}}
     <details>
         <summary>Add or replace an inline policy</summary>
         <form method="POST" action="/{{.Kind}}/{{pathEsc .Name}}/inline">

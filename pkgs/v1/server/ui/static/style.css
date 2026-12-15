@@ -1345,8 +1345,7 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
     .oa-refresh-dot.active { background: Highlight; forced-color-adjust: none; }
 }
 
-/* ============================================================
-   History timeline ({{template "history"}}): the change history of a
+/* =====================================================   History timeline ({{template "history"}}): the change history of a
    resource, newest first. One hairline rail with a square dot per
    change (same mark as .badge); the dot carries the tone.
    See docs/server-components.md#history.
@@ -1415,3 +1414,7 @@ a.dim-chip, .table td a.dim-chip { color: var(--ink-2); font-weight: var(--w-nor
     .oa-attn-item { grid-template-columns: auto minmax(0, 1fr); }
     .oa-attn-item > .oa-attn-time { grid-column: 2; }
 }
+=======
+/* ---- API name hint: a plain label with the AWS wire name under it ---- */
+.api-name { display: block; font-family: var(--mono); font-size: var(--text-caption); color: var(--ink-muted); font-weight: var(--w-normal); }
+.table th:has(> .api-name) { color: var(--ink); }

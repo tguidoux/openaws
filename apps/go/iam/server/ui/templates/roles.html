@@ -19,7 +19,7 @@
         </tbody>
     </table></div>
     </form>
-    {{else}}<p class="empty-state">No roles yet.</p>{{end}}
+    {{else}}<p class="empty-state">No roles yet. Create one below.</p>{{end}}
 <details class="card oa-create" id="create"{{if not .V.Roles}} open{{end}}>
     <summary>Create role</summary>
     <form method="POST" action="/roles">

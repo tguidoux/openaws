@@ -195,6 +195,17 @@ line by default; mark the ones that can hold long values:
 
 On narrow screens (stacked `data-label` cards) every cell wraps, and chips and clamped values go under their label.
 
+### Labels, hints and empty states
+
+- Every `input`, `select` and `textarea` has a label: a visible `<label for>` where there is room, otherwise
+  `aria-label` (or `aria-labelledby` pointing at the card heading). A placeholder is an example, never the label.
+- Label AWS settings in plain words with their unit (`Visibility timeout (seconds)`), and keep the AWS name visible
+  where users map it to the API: `<th>Visibility timeout<span class="api-name">VisibilityTimeout</span></th>`.
+- Settings that need domain knowledge (bake time, hash attribute, approval timeout, ...) get a one-line
+  `<p class="hint" id="…">` linked with `aria-describedby`.
+- An empty state names the next action: `No users yet. Create one below.`
+- Buttons name their action and object (`Add tag`, `Run command`), not just `Add` or `Run`.
+
 ### Row selection and bulk actions
 
 A list page lets the user select rows and apply one action to all of them (delete, archive, change a status, ...).

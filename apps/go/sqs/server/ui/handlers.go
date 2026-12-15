@@ -117,9 +117,12 @@ type queueListItem struct {
 	URL       string
 }
 
+// attrPair is one queue attribute row: a plain label, the AWS attribute name
+// (shown as a hint so users can map it to the API) and the value with its unit.
 type attrPair struct {
-	Name  string
-	Value string
+	Label   string
+	APIName string
+	Value   string
 }
 
 type messageDisplay struct {
@@ -686,17 +689,72 @@ func writeJSONError(w http.ResponseWriter, msg string, code int) {
 func buildAttrPairs(attrs *queue.QueueAttributes) []attrPair {
 	all := attrs.AllAttributes()
 	return []attrPair{
-		{"VisibilityTimeout", all[types.AttributeVisibilityTimeout]},
-		{"MaximumMessageSize", all[types.AttributeMaximumMessageSize]},
-		{"MessageRetentionPeriod", all[types.AttributeMessageRetentionPeriod]},
-		{"DelaySeconds", all[types.AttributeDelaySeconds]},
-		{"ReceiveMessageWaitTimeSeconds", all[types.AttributeReceiveMessageWaitTimeSeconds]},
-		{"FifoQueue", all[types.AttributeFifoQueue]},
-		{"ContentBasedDeduplication", all[types.AttributeContentBasedDeduplication]},
-		{"QueueArn", all[types.AttributeQueueArn]},
-		{"RedrivePolicy", all[types.AttributeRedrivePolicy]},
-		{"SqsManagedSseEnabled", all[types.AttributeSqsManagedSseEnabled]},
+		{"Visibility timeout", types.AttributeVisibilityTimeout, withSeconds(all[types.AttributeVisibilityTimeout])},
+		{"Maximum message size", types.AttributeMaximumMessageSize, withBytes(all[types.AttributeMaximumMessageSize])},
+		{"Message retention", types.AttributeMessageRetentionPeriod, withSeconds(all[types.AttributeMessageRetentionPeriod])},
+		{"Delivery delay", types.AttributeDelaySeconds, withSeconds(all[types.AttributeDelaySeconds])},
+		{"Receive wait time", types.AttributeReceiveMessageWaitTimeSeconds, withSeconds(all[types.AttributeReceiveMessageWaitTimeSeconds])},
+		{"FIFO queue", types.AttributeFifoQueue, yesNo(all[types.AttributeFifoQueue])},
+		{"Content-based deduplication", types.AttributeContentBasedDeduplication, yesNo(all[types.AttributeContentBasedDeduplication])},
+		{"Queue ARN", types.AttributeQueueArn, all[types.AttributeQueueArn]},
+		{"Dead-letter queue policy", types.AttributeRedrivePolicy, orDash(all[types.AttributeRedrivePolicy])},
+		{"Managed encryption (SSE-SQS)", types.AttributeSqsManagedSseEnabled, yesNo(all[types.AttributeSqsManagedSseEnabled])},
 	}
+}
+
+// withSeconds renders a number of seconds with its unit and, for long
+// durations, the equivalent in minutes, hours or days.
+func withSeconds(v string) string {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return orDash(v)
+	}
+	out := plural(n, "second")
+	switch {
+	case n >= 86400 && n%86400 == 0:
+		out += " (" + plural(n/86400, "day") + ")"
+	case n >= 3600 && n%3600 == 0:
+		out += " (" + plural(n/3600, "hour") + ")"
+	case n >= 60 && n%60 == 0:
+		out += " (" + plural(n/60, "minute") + ")"
+	}
+	return out
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// withBytes renders a byte count with its unit and the KiB equivalent.
+func withBytes(v string) string {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return orDash(v)
+	}
+	if n >= 1024 && n%1024 == 0 {
+		return fmt.Sprintf("%d bytes (%d KiB)", n, n/1024)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+func yesNo(v string) string {
+	switch v {
+	case "true":
+		return "Yes"
+	case "false":
+		return "No"
+	}
+	return orDash(v)
+}
+
+func orDash(v string) string {
+	if v == "" {
+		return "—"
+	}
+	return v
 }
 
 // isValidQueueName checks if a queue name contains only allowed characters.
