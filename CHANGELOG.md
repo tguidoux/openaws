@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **ui**: a timestamp that is not set shows "—" or "Never" instead of `0001-01-01` or "55 years ago" (shared
+  `ui.FormatTime`, `ui.FormatTimeOr` and `ui.Ago` helpers, used by every service UI).
 - **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
   list the folders, and the version listing loaded the whole bucket to return one page. On a bucket of 10,000
   objects the folder view goes from 7.4 ms to 0.2 ms and the version listing from 86 ms to 2.4 ms, both now

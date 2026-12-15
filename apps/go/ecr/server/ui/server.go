@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -81,12 +80,9 @@ var funcs = template.FuncMap{
 			return fmt.Sprintf("%d B", n)
 		}
 	},
-	"fmtTime": func(t time.Time) string {
-		if t.IsZero() {
-			return "—"
-		}
-		return t.Local().Format("2006-01-02 15:04:05")
-	},
+	"fmtTime":     sharedui.FormatTime,
+	"fmtTimeOr":   sharedui.FormatTimeOr,
+	"never":       func() string { return sharedui.Never },
 	"json": func(v any) string {
 		return fmt.Sprint(v)
 	},

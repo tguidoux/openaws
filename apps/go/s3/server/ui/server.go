@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -66,12 +65,8 @@ func mustRead(name string) string {
 
 var funcs = template.FuncMap{
 	"bytes": formatBytes,
-	"fmtTime": func(t time.Time) string {
-		if t.IsZero() {
-			return "—"
-		}
-		return t.Local().Format("2006-01-02 15:04:05")
-	},
+	"fmtTime":   sharedui.FormatTime,
+	"fmtTimeOr": sharedui.FormatTimeOr,
 	"basename": func(key, prefix string) string { return strings.TrimPrefix(key, prefix) },
 }
 

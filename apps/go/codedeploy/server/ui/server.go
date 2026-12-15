@@ -71,9 +71,9 @@ func mustRead(name string) string {
 var funcs = template.FuncMap{
 	"fmtTime": func(t *codedeploy.Time) string {
 		if t == nil {
-			return "—"
+			return sharedui.NoTime
 		}
-		return t.Local().Format("2006-01-02 15:04:05")
+		return sharedui.FormatTime(t.Time)
 	},
 	"stateClass": stateClass,
 	"json": func(v any) string {

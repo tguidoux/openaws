@@ -49,9 +49,9 @@ var pages = map[string]string{
 var funcs = template.FuncMap{
 	"fmtTime": func(t *types.Timestamp) string {
 		if t == nil {
-			return ""
+			return sharedui.NoTime
 		}
-		return t.Local().Format("2006-01-02 15:04:05")
+		return sharedui.FormatTime(t.Time)
 	},
 	"statusClass": func(status string) string {
 		switch status {

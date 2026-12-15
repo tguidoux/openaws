@@ -60,7 +60,14 @@ func parseTemplates() map[string]*template.Template {
 		pages[e.Name()] = mustRead("templates/"+e.Name()) + partial
 	}
 	return sharedui.ParsePages(pages, template.FuncMap{
-		"fmtTime": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
+		"fmtTime": func(t time.Time) string {
+			if t.IsZero() {
+				return sharedui.NoTime
+			}
+			return t.Local().Format("2006-01-02 15:04")
+		},
+		"fmtTimeOr": sharedui.FormatTimeOr,
+		"never":     func() string { return sharedui.Never },
 		"pathEsc": url.PathEscape,
 	})
 }

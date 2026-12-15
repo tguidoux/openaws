@@ -249,21 +249,9 @@ func kindLabel(k string) string {
 	return "gauge"
 }
 
-func ago(t time.Time) string {
-	if t.IsZero() {
-		return "-"
-	}
-	d := time.Since(t).Round(time.Second)
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds ago", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
-}
+// ago renders a metric's last sample relative to now; a metric without
+// samples (zero time) is Never rather than a date in the year 1.
+func ago(t time.Time) string { return sharedui.Ago(t, time.Now()) }
 
 func cliExample(m model.MetricID, endpoint string) string {
 	var b strings.Builder

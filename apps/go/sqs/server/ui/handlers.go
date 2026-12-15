@@ -150,7 +150,7 @@ func newMessageDisplay(m *types.Message) messageDisplay {
 		ReceiptHandle: m.ReceiptHandle,
 		Body:          m.Body,
 		ReceiveCount:  m.ApproximateReceiveCount,
-		SentTimestamp: m.SentTimestamp.Format("2006-01-02 15:04:05"),
+		SentTimestamp: sharedui.FormatTime(m.SentTimestamp),
 	}
 }
 
