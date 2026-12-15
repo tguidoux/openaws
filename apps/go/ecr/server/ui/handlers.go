@@ -63,7 +63,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status = fe.Status
 	}
 	w.WriteHeader(status)
-	h.render(w, "error.html", page(r, "Error", "repos"), fe.Message)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "repos"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Repositories",
+	})
 }
 
 func (h *handler) cliEnv() string {

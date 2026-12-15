@@ -216,10 +216,10 @@ func redirect(w http.ResponseWriter, r *http.Request, target, kind, msg string) 
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-// errorMessage renders an SSM error as "Code: message".
+// errorMessage renders an SSM error for a page flash: its message in words,
+// without the wire code (the APIs keep "Code: message").
 func errorMessage(err error) string {
-	e := types.AsSSMError(err)
-	return e.Code() + ": " + e.Message()
+	return sharedui.MessageOf(err)
 }
 
 func writeJSON(w http.ResponseWriter, data any) {

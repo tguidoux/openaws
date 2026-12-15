@@ -40,6 +40,10 @@ type issuesView struct {
 	Path string
 	// Cycle and Project scope the list (cycle/project pages reuse it).
 	Archived bool
+	// Filtered is true when a filter narrows the list (team, state, priority,
+	// project, cycle, assignee or search): an empty list then says to clear
+	// the filter instead of creating an issue.
+	Filtered bool
 	Mine     bool
 }
 
@@ -141,6 +145,11 @@ func (h *handler) buildIssuesView(r *http.Request, app *appContext, q url.Values
 	}
 	v.Query = rest.Encode()
 	v.Path = r.URL.Path
+	for k := range rest {
+		if k != "archived" && k != "sort" {
+			v.Filtered = true
+		}
+	}
 	return v
 }
 

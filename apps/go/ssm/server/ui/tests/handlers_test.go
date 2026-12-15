@@ -86,8 +86,14 @@ func TestParametersPageEmpty(t *testing.T) {
 	f := newFixture(t, false)
 	w := f.get("/parameters")
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "No parameters found")
+	assert.Contains(t, w.Body.String(), "No parameters yet.", "no filter: the next action is to create one")
 	assert.Contains(t, w.Body.String(), "AWS_ENDPOINT_URL")
+
+	f.put(t, "/app/one", "a", "String")
+	w = f.get("/parameters?q=nothing-matches")
+	assert.Contains(t, w.Body.String(), `No parameters match "nothing-matches".`, "a filter that hides every row says so")
+	assert.Contains(t, w.Body.String(), `<a href="/parameters">Clear the filter</a>`)
+	assert.NotContains(t, w.Body.String(), "No parameters yet.")
 }
 
 func TestParametersPageListsAndFilters(t *testing.T) {
@@ -122,7 +128,8 @@ func TestParameterDetailMissingRedirects(t *testing.T) {
 	f := newFixture(t, false)
 	w := f.get("/parameter?name=/nope")
 	assert.Equal(t, http.StatusSeeOther, w.Code)
-	assert.Contains(t, w.Header().Get("Location"), "ParameterNotFound")
+	assert.Contains(t, w.Header().Get("Location"), "not+found", "the message, without the wire code")
+	assert.NotContains(t, w.Header().Get("Location"), "ParameterNotFound")
 }
 
 func TestCreateAndEditParameterViaForm(t *testing.T) {
@@ -145,7 +152,7 @@ func TestCreateDuplicateParameterShowsError(t *testing.T) {
 	f.put(t, "/dup", "a", "String")
 	w := f.post("/parameters", url.Values{"name": {"/dup"}, "value": {"b"}, "type": {"String"}, "tier": {"Standard"}, "dataType": {"text"}})
 	assert.Equal(t, http.StatusSeeOther, w.Code)
-	assert.Contains(t, w.Header().Get("Location"), "ParameterAlreadyExists")
+	assert.Contains(t, w.Header().Get("Location"), "already+exists", "the message, without the wire code")
 }
 
 func TestParameterLinksAreSingleEscaped(t *testing.T) {

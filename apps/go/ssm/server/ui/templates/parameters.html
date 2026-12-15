@@ -40,7 +40,7 @@
 </table></div>
 </form>
 {{else}}
-<p class="empty-state">No parameters found. <a href="/parameters/new">Create one</a>.</p>
+<p class="empty-state">{{if .Data.Filter}}No parameters match "{{.Data.Filter}}". <a href="/parameters">Clear the filter</a> to see every parameter.{{else}}No parameters yet. <a href="/parameters/new">Create one</a>.{{end}}</p>
 {{end}}
 
 <details class="card oa-connect">

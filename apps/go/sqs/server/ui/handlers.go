@@ -31,6 +31,7 @@ var templatesFS embed.FS
 // shared layout. The credentials and metrics pages use the shared templates.
 var pages = map[string]string{
 	"index.html":        mustRead("templates/index.html"),
+	"error.html":        mustRead("templates/error.html"),
 	"queue.html":        mustRead("templates/queue.html"),
 	"create_queue.html": mustRead("templates/create_queue.html"),
 	"credentials.html":  sharedui.CredentialsTemplate(),
@@ -86,6 +87,8 @@ type pageData struct {
 	Queues []queueListItem
 	// List is the sort and page state of the queue table's headers and pager.
 	List sharedui.ListState
+	// ErrorPage is the data of the error page (error.html).
+	ErrorPage sharedui.ErrorPage
 }
 
 // queueDetailData is the data for the queue detail page.
@@ -539,12 +542,11 @@ func (h *handler) handleDeleteMessage(w http.ResponseWriter, r *http.Request, qu
 func (h *handler) handleQueueDetail(w http.ResponseWriter, r *http.Request, queueName string) {
 	q, err := h.manager.LookupQueue(queueName)
 	if err != nil {
-		data := queueDetailData{
-			Page: h.newPage(r, "Queue"),
-			Name: queueName,
-		}
-		data.Error = fmt.Sprintf("Queue not found: %s", queueName)
-		h.renderTemplate(w, "queue.html", data)
+		w.WriteHeader(http.StatusNotFound)
+		p := h.newPage(r, "Not found")
+		h.renderTemplate(w, "error.html", pageData{Page: p, ErrorPage: sharedui.ErrorPage{
+			Message: fmt.Sprintf("Queue %q does not exist.", queueName), NotFound: true, BackHref: "/", BackText: "Queues",
+		}})
 		return
 	}
 

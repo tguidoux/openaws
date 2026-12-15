@@ -227,7 +227,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusNotFound
 	}
 	w.WriteHeader(status)
-	h.render(w, "error.html", page(r, "Error", "apps"), fe.Message)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "apps"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Applications",
+	})
 }
 
 func (h *handler) cliEnv() string {

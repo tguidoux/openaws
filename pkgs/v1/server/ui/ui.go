@@ -471,7 +471,7 @@ func Icon(name string) template.HTML {
 // own *template.Template instance so {{define "content"}} blocks don't
 // conflict across pages. Extra funcs are merged over the shared Funcs().
 func ParsePages(pages map[string]string, extra template.FuncMap) map[string]*template.Template {
-	layout := Layout() + fieldErrorTemplate + historyTemplate
+	layout := Layout() + fieldErrorTemplate + historyTemplate + errorPageTemplate
 	funcs := Funcs()
 	for k, v := range extra {
 		funcs[k] = v

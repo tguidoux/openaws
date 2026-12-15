@@ -49,7 +49,7 @@ func TestIndexPageEmptyQueues(t *testing.T) {
 	srv.Handler().ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "No queues found")
+	assert.Contains(t, w.Body.String(), "No queues yet.")
 }
 
 func TestIndexPageWithQueue(t *testing.T) {
@@ -179,8 +179,10 @@ func TestQueueDetailNotFound(t *testing.T) {
 
 	srv.Handler().ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "not found")
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), "Not found")
+	assert.Contains(t, w.Body.String(), `Queue &#34;nonexistent&#34; does not exist.`, "the message names the queue")
+	assert.NotContains(t, w.Body.String(), "Purge queue", "no action on a queue that does not exist")
 }
 
 func TestDeleteQueuePOST(t *testing.T) {

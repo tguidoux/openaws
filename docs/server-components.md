@@ -203,7 +203,9 @@ On narrow screens (stacked `data-label` cards) every cell wraps, and chips and c
   where users map it to the API: `<th>Visibility timeout<span class="api-name">VisibilityTimeout</span></th>`.
 - Settings that need domain knowledge (bake time, hash attribute, approval timeout, ...) get a one-line
   `<p class="hint" id="…">` linked with `aria-describedby`.
-- An empty state names the next action: `No users yet. Create one below.`
+- An empty state names the next action: `No users yet. Create one below.` When a filter is what hides every
+  row, it says so and offers to clear the filter instead (`No parameters match "x". Clear the filter to see every
+  parameter.`): the next action is not to create a row that would be hidden too.
 - Buttons name their action and object (`Add tag`, `Run command`), not just `Add` or `Run`.
 ### Dates and times
 
@@ -214,7 +216,7 @@ A timestamp that is not set never shows as `0001-01-01` or as an absurd relative
 |--------|---------|
 | `ui.FormatTime(t)` (template `fmtTime`) | `2006-01-02 15:04:05` in local time, `—` (`ui.NoTime`) for the zero time |
 | `ui.FormatTimeOr(t, ui.Never)` (template `fmtTimeOr`) | the same, with the text for a zero time: `Never` for a "last used" / "last pulled" that has not happened yet |
-| `ui.Ago(t, now)` | `just now`, `5m ago`, `3h ago`, `12d ago`, then the date (`Jan 2, 2006`) after 30 days; `Never` for a zero time and `just now` for a time in the future (clock skew) |
+| `ui.Ago(t, now)` (template `historyAgo`, in `history.go`) | `just now`, `5 min ago`, `3 h ago`, `yesterday`, `4 days ago`, then the date (`2006-01-02`) after 30 days; `Never` for a zero time and `just now` for a time in the future (clock skew) |
 
 A service wraps a pointer type (`*types.Timestamp`, `*flags.Time`) to return `ui.NoTime` for `nil`, and keeps its
 own precision only when it has a reason to (OpenIAM shows minutes). The shared `fmtGoTime` and the Credentials page
@@ -311,6 +313,26 @@ A flash or an inline error shows what went wrong in words, never the AWS wire co
 errors as `Code: message` for the APIs, so a handler that shows an error to a user passes it through
 `ui.MessageOf(err)` (the message of a coded error, or the error text without its leading `…Exception:` code).
 Log the full error; show the message.
+
+A request that fails before its page can be shown (a missing resource, a refused action) gets the shared error
+page, the same in every service: the heading names the kind of failure ("Not found" for a 404, "Something went
+wrong" otherwise), the message says what went wrong, and a link goes back to the list the resource came from.
+The page template is one line, `{{template "errorPage" .V}}` (or the page data's field), and the handler renders
+it with the HTTP status:
+
+```go
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	fe := ecr.AsError(err)
+	status := fe.Status
+	w.WriteHeader(status)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(status), "repos"), sharedui.ErrorPage{
+		Message: fe.Message, NotFound: status == http.StatusNotFound, BackHref: "/", BackText: "Repositories",
+	})
+}
+```
+
+Never render a missing resource's page with its actions (a delete button on something that does not exist):
+answer 404 with the error page.
 
 ### Confirmations and unsaved edits
 

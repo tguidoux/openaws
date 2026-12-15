@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   phone media query), and the page-size and sort controls of a list were dropped by the browser when rendered
   inside the bulk-actions form. The controls now sit above the table, outside the form, and the sort select stays
   available on phones for short lists too.
+- **ui**: a page that cannot be shown (a missing resource, a refused request) looks the same in every service:
+  the heading names the failure ("Not found" or "Something went wrong"), the message says what went wrong in words
+  and a link goes back to the list. OpenSQS answers 404 for a queue that does not exist instead of showing its page
+  with a purge and a delete button, and OpenSSM error messages no longer start with their wire code.
 - **ui**: a timestamp that is not set shows "—" or "Never" instead of `0001-01-01` or "55 years ago" (shared
   `ui.FormatTime`, `ui.FormatTimeOr` and `ui.Ago` helpers, used by every service UI).
 - **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
@@ -38,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: an empty list that a filter hides says so and offers to clear the filter (OpenSSM parameters,
+  OpenTickets issues) instead of proposing to create a row; OpenSQS says "No queues yet." like every other list.
 - **ui**: sorting and paging on every main list page: OpenSQS queues, OpenIAM groups, roles and policies, and
   OpenSSM documents and KMS keys join the lists that already had them (parameters, Run Command, Session Manager,
   users, repositories, buckets, applications). The bucket page's pager uses the same "Next" label.

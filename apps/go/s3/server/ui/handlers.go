@@ -61,7 +61,9 @@ func page(r *http.Request, title string) *sharedui.Page {
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	se := s3.AsError(err)
 	w.WriteHeader(se.Status)
-	h.render(w, "error.html", page(r, "Error"), se.Message)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(se.Status)), sharedui.ErrorPage{
+		Message: se.Message, NotFound: se.Status == http.StatusNotFound, BackHref: "/", BackText: "Buckets",
+	})
 }
 
 func (h *handler) cliEnv() string {

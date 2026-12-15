@@ -150,7 +150,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		h.log.Errorf("UI request failed: %v", err)
 	}
 	w.WriteHeader(e.Status)
-	h.render(w, "error.html", page(r, "Error", ""), e)
+	h.render(w, "error.html", page(r, sharedui.ErrorTitle(e.Status), ""), sharedui.ErrorPage{
+		Message: e.Message, NotFound: e.Status == http.StatusNotFound, BackHref: "/", BackText: "Dashboard",
+	})
 }
 
 // NewServer creates the UI server on the given port.
