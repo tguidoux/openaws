@@ -1,12 +1,13 @@
 {{define "content"}}
 <div class="oa-page-head"><h1>Groups</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create group</a></div>
     {{if .V}}
+    {{pager .V.List "groups"}}
     <form method="POST" action="/groups/bulk" data-bulk data-bulk-name="groups">
     {{bulkBar "groups" (bulkConfirm "delete" "Delete" "Delete the selected groups?" true)}}
     <div class="table-wrap"><table class="table">
-        <thead><tr>{{selectCell ""}}<th>Name</th><th>Path</th><th>ARN</th><th>Created</th></tr></thead>
+        <thead><tr>{{selectCell ""}}{{sortHeader .V.List "name" "Name"}}{{sortHeader .V.List "path" "Path"}}<th>ARN</th>{{sortHeader .V.List "created" "Created"}}</tr></thead>
         <tbody>
-        {{range .V}}
+        {{range .V.Groups}}
         <tr>
             {{selectCell .GroupName (printf "group %s" .GroupName)}}
             <td data-label="Name" class="cell-wrap"><a href="/groups/{{pathEsc .GroupName}}">{{.GroupName}}</a></td>
@@ -19,7 +20,7 @@
     </table></div>
     </form>
     {{else}}<p class="empty-state">No groups yet. Create one below.</p>{{end}}
-<details class="card oa-create" id="create"{{if not .V}} open{{end}}>
+<details class="card oa-create" id="create"{{if not .V.Groups}} open{{end}}>
     <summary>Create group</summary>
     <form method="POST" action="/groups">
         <div class="form-row">

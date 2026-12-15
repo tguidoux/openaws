@@ -19,6 +19,7 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
 </div>
 
 {{if .Sessions}}
+{{pager .Data.List "sessions"}}
 <form method="POST" action="/sessions/bulk" data-bulk data-bulk-name="sessions">
 {{if eq .State "Active"}}{{bulkBar "sessions" (bulkConfirm "terminate" "Terminate" "Terminate the selected sessions?" true)}}{{end}}
 <div class="table-wrap"><table class="table" id="session-table">
@@ -39,7 +40,6 @@ aws ssm start-session --region {{.Region}} --target mi-xxxxxxxxxxxxxxxxx</pre>
     </tbody>
 </table></div>
 </form>
-{{pager .Data.List "sessions"}}
 {{else}}
 <p class="empty-state">No {{if eq .State "Active"}}active{{else}}past{{end}} sessions. Start one with the command above.</p>
 {{end}}

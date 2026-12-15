@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="oa-page-head"><h1>Users</h1><a class="btn btn-primary" href="#create" data-open-create>{{icon "plus"}}Create user</a></div>
     {{if .V.Users}}
+    {{pager .V.List "users"}}
     <form method="POST" action="/users/bulk" data-bulk data-bulk-name="users">
     {{bulkBar "users" (bulkConfirm "delete" "Delete" "Delete the selected users?" true)}}
     <div class="table-wrap"><table class="table">
@@ -19,7 +20,6 @@
     </table></div>
     </form>
     {{else}}<p class="empty-state">No users yet. Create one below.</p>{{end}}
-    {{pager .V.List "users"}}
 <details class="card oa-create" id="create"{{if not .V.Users}} open{{end}}>
     <summary>Create user</summary>
     <form method="POST" action="/users">

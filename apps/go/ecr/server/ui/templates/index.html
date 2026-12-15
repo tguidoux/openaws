@@ -4,6 +4,7 @@
 <p class="muted">Docker/OCI image registry, compatible with AWS ECR. API endpoint: <code>{{.V.Endpoint}}</code></p>
 
 {{if .V.Repos}}
+{{pager .V.List "repositories"}}
 <form method="POST" action="/repos-bulk" data-bulk data-bulk-name="repos">
 {{bulkBar "repositories" (bulkConfirm "delete" "Delete" "Delete the selected repositories? Repositories that still hold images are kept." true)}}
 <div class="table-wrap"><table class="table">
@@ -23,7 +24,6 @@
     </tbody>
 </table></div>
 </form>
-{{pager .V.List "repositories"}}
 {{else}}
 <p class="empty-state">No repositories yet. Create one below, or push an image with docker.</p>
 {{end}}

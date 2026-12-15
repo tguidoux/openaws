@@ -17,10 +17,11 @@
     </form>
 </div>
 
+{{pager .Data.List "keys"}}
 <div class="table-wrap"><table class="table" id="key-table">
-    <thead><tr><th>Key ID</th><th>Aliases</th><th>Description</th><th>Created</th></tr></thead>
+    <thead><tr>{{sortHeader .Data.List "id" "Key ID"}}{{sortHeader .Data.List "alias" "Aliases"}}{{sortHeader .Data.List "description" "Description"}}{{sortHeader .Data.List "created" "Created"}}</tr></thead>
     <tbody>
-    {{range .Data}}
+    {{range .Data.Keys}}
     <tr>
         <td data-label="Key ID">{{copyCell .KeyID 20}}</td>
         <td data-label="Aliases" class="mono cell-wrap">{{join .Aliases ", "}}</td>

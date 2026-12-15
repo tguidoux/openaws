@@ -11,6 +11,7 @@
 </div>
 
 {{if .Data.Parameters}}
+{{pager .Data.List "parameters"}}
 <form method="POST" action="/parameters/bulk" data-bulk data-bulk-name="parameters">
 {{bulkBar "parameters" (bulkConfirm "delete" "Delete" "Delete the selected parameters?" true)}}
 <div class="table-wrap"><table class="table" id="parameter-table">
@@ -38,7 +39,6 @@
     </tbody>
 </table></div>
 </form>
-{{pager .Data.List "parameters"}}
 {{else}}
 <p class="empty-state">No parameters found. <a href="/parameters/new">Create one</a>.</p>
 {{end}}

@@ -43,7 +43,7 @@
         <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}{{if .V.Prev}}&after={{.V.Prev}}{{end}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Previous</a>
         {{end}}
         {{if .V.List.IsTruncated}}
-        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}&after={{.V.List.NextMarker}}&prev={{.V.After}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Next page</a>
+        <a class="btn btn-secondary btn-sm" href="/buckets/{{pathEscape $bucket}}?prefix={{$prefix}}&after={{.V.List.NextMarker}}&prev={{.V.After}}{{if ne .V.PageSize 100}}&pageSize={{.V.PageSize}}{{end}}">Next</a>
         {{end}}
     </div>
 </div>

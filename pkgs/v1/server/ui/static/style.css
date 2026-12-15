@@ -1347,7 +1347,8 @@ a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: bord
     .oa-refresh-dot.active { background: Highlight; forced-color-adjust: none; }
 }
 
-/* =====================================================   History timeline ({{template "history"}}): the change history of a
+/* ============================================================
+   History timeline ({{template "history"}}): the change history of a
    resource, newest first. One hairline rail with a square dot per
    change (same mark as .badge); the dot carries the tone.
    See docs/server-components.md#history.
@@ -1438,8 +1439,8 @@ a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: bord
 .sort-arrow { display: inline-flex; color: var(--accent); }
 .sort-arrow .oa-icon { width: 10px; height: 10px; }
 /* Stacked cards (phones): the header is hidden, the sort stays reachable
-   through the pager's sort select rendered by the page. */
-.oa-pager {
+   through the sort select rendered by ui.pager. */
+.oa-list-tools, .oa-pager {
     display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
     margin: 4px 0 12px;
 }
@@ -1451,12 +1452,13 @@ a.dim-chip { height: auto; min-height: 24px; line-height: 24px; box-sizing: bord
 .oa-page-sort select { width: auto; min-height: 24px; padding: 0 8px; }
 .oa-page-nav { display: inline-flex; gap: 8px; }
 @media (max-width: 640px) {
-    .oa-pager { gap: 12px; }
+    .oa-list-tools, .oa-pager { gap: 12px; }
     .oa-pager-status { flex-basis: 100%; }
     .oa-page-size { flex: 1; }
     .oa-page-size select { flex: 1; }
     .oa-page-sort { display: inline-flex; flex: 1; }
     .oa-page-sort select { flex: 1; min-height: 36px; font-size: 16px; }
+}
 /* ============================================================
    Confirm dialog (in-app replacement for window.confirm, app.js)
    ============================================================ */

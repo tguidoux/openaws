@@ -5,6 +5,7 @@
 {{template "approvals" .V.Approvals}}
 
 {{if .V.Apps}}
+{{pager .V.List "applications"}}
 <form method="POST" action="/apps/bulk" data-bulk data-bulk-name="apps">
 {{bulkBar "applications" (bulkConfirm "delete" "Delete" "Delete the selected applications? Applications that still have deployment groups are kept." true)}}
 <div class="table-wrap"><table class="table">
@@ -26,7 +27,6 @@
 {{else}}
 <p class="empty-state">No applications yet. Create one below, or run <code>aws deploy create-application</code>.</p>
 {{end}}
-{{pager .V.List "applications"}}
 
 <details class="card oa-create" id="create"{{if not .V.Apps}} open{{end}}>
     <summary>Create application</summary>

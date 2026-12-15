@@ -95,8 +95,13 @@ func TestPagerShowsRowsAndKeepsFilters(t *testing.T) {
 }
 
 func TestPagerIsHiddenWhenTheListFitsOnePage(t *testing.T) {
-	st := ui.NewList(httptest.NewRequest("GET", "/", nil), "name", []string{"name"}, 10)
-	assert.Empty(t, string(ui.Pager(st, "parameters")), "no pager for a short list")
+	st := ui.NewList(httptest.NewRequest("GET", "/", nil), "name", []string{"name"}, 10).Columns("name", "Name")
+	pager := string(ui.Pager(st, "parameters"))
+	assert.NotContains(t, pager, "oa-pager-status", "no rows shown for a short list")
+	assert.NotContains(t, pager, "oa-page-size", "no page-size select for a short list")
+	// Phones hide the table header: the sort select stays, whatever the size.
+	assert.Contains(t, pager, `class="oa-page-sort"`, "the sort select of a short list")
+	assert.Contains(t, pager, `<option value="name" selected>Name</option>`, "the current sort is selected")
 
 	st = ui.NewList(httptest.NewRequest("GET", "/?offset=25", nil), "name", []string{"name"}, 10)
 	assert.Contains(t, string(ui.Pager(st, "parameters")), "No parameters on this page.", "a pager past the end says so")

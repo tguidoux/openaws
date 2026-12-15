@@ -269,45 +269,48 @@ func SortHeader(st ListState, key, label string, classes ...string) template.HTM
 		template.HTMLEscapeString(href) + `">` + template.HTMLEscapeString(label) + `</a>` + arrow + `</th>`)
 }
 
-// pager renders the paging controls of the list state st (the page data's
+// Pager renders the list controls of the list state st (the page data's
 // ui.ListState): the rows shown, a page-size select and the previous/next
-// links. noun is what the rows are, in the plural ("parameters"):
+// links, plus a sort select that stands in for the table header on phones
+// (where the header is hidden and the rows are stacked cards). noun is
+// what the rows are, in the plural ("parameters"):
 //
 //	{{pager .List "parameters"}}
 //
-// A list that fits on the first page of the smallest size shows no pager.
+// A list that fits on the first page of the smallest size shows no pager,
+// only the sort select on phones.
 func Pager(st ListState, noun string) template.HTML {
 	p := st.List
-	if p.Total <= PageSizes[0] && p.Offset == 0 {
-		return ""
-	}
 	// A page can hold more than one list: each pager labels its own select.
 	id := "page-size-" + noun
+	paged := p.Total > PageSizes[0] || p.Offset > 0
 	var b strings.Builder
-	b.WriteString(`<div class="oa-pager">`)
-	b.WriteString(`<p class="oa-pager-status">`)
-	if p.Offset >= p.Total {
-		// A page past the end (rows deleted since the link was made).
-		b.WriteString("No " + template.HTMLEscapeString(noun) + " on this page.")
-	} else {
-		to := min(p.Offset+p.Size, p.Total)
-		b.WriteString(fmt.Sprintf("%d–%d of %d %s", p.Offset+1, to, p.Total, template.HTMLEscapeString(noun)))
-	}
-	b.WriteString(`</p><form method="GET" class="oa-page-size">`)
-	for k, v := range st.Query {
-		for _, s := range v {
-			b.WriteString(`<input type="hidden" name="` + template.HTMLEscapeString(k) + `" value="` + template.HTMLEscapeString(s) + `">`)
+	b.WriteString(`<div class="oa-list-tools">`)
+	if paged {
+		b.WriteString(`<p class="oa-pager-status">`)
+		if p.Offset >= p.Total {
+			// A page past the end (rows deleted since the link was made).
+			b.WriteString("No " + template.HTMLEscapeString(noun) + " on this page.")
+		} else {
+			to := min(p.Offset+p.Size, p.Total)
+			b.WriteString(fmt.Sprintf("%d–%d of %d %s", p.Offset+1, to, p.Total, template.HTMLEscapeString(noun)))
 		}
-	}
-	b.WriteString(`<label for="` + id + `">Per page</label><select id="` + id + `" name="pageSize" data-autosubmit-change>`)
-	for _, s := range PageSizes {
-		selected := ""
-		if s == p.Size {
-			selected = " selected"
+		b.WriteString(`</p><form method="GET" class="oa-page-size">`)
+		for k, v := range st.Query {
+			for _, s := range v {
+				b.WriteString(`<input type="hidden" name="` + template.HTMLEscapeString(k) + `" value="` + template.HTMLEscapeString(s) + `">`)
+			}
 		}
-		b.WriteString(`<option value="` + strconv.Itoa(s) + `"` + selected + `>` + strconv.Itoa(s) + `</option>`)
+		b.WriteString(`<label for="` + id + `">Per page</label><select id="` + id + `" name="pageSize" data-autosubmit-change>`)
+		for _, s := range PageSizes {
+			selected := ""
+			if s == p.Size {
+				selected = " selected"
+			}
+			b.WriteString(`<option value="` + strconv.Itoa(s) + `"` + selected + `>` + strconv.Itoa(s) + `</option>`)
+		}
+		b.WriteString(`</select></form>`)
 	}
-	b.WriteString(`</select></form>`)
 	// On phones the table header is hidden (stacked cards): the sort stays
 	// reachable through this select.
 	b.WriteString(`<form method="GET" class="oa-page-sort"><label for="` + id + `-sort">Sort by</label><select id="` + id + `-sort" name="sort" data-autosubmit-change>`)
@@ -320,18 +323,22 @@ func Pager(st ListState, noun string) template.HTML {
 			b.WriteString(`<option value="` + o.String() + `"` + selected + `>` + template.HTMLEscapeString(st.labels[k]) + `</option>`)
 		}
 	}
-	b.WriteString(`</select></form><div class="oa-page-nav">`)
-	if p.Offset > 0 {
-		prev := max(p.Offset-p.Size, 0)
-		off := ""
-		if prev > 0 {
-			off = strconv.Itoa(prev)
+	b.WriteString(`</select></form>`)
+	if paged {
+		b.WriteString(`<div class="oa-page-nav">`)
+		if p.Offset > 0 {
+			prev := max(p.Offset-p.Size, 0)
+			off := ""
+			if prev > 0 {
+				off = strconv.Itoa(prev)
+			}
+			b.WriteString(`<a class="btn btn-secondary btn-sm" href="` + template.HTMLEscapeString(st.listQuery("offset", off)) + `">Previous</a>`)
 		}
-		b.WriteString(`<a class="btn btn-secondary btn-sm" href="` + template.HTMLEscapeString(st.listQuery("offset", off)) + `">Previous</a>`)
+		if p.Offset+p.Size < p.Total {
+			b.WriteString(`<a class="btn btn-secondary btn-sm" href="` + template.HTMLEscapeString(st.listQuery("offset", strconv.Itoa(p.Offset+p.Size))) + `">Next</a>`)
+		}
+		b.WriteString(`</div>`)
 	}
-	if p.Offset+p.Size < p.Total {
-		b.WriteString(`<a class="btn btn-secondary btn-sm" href="` + template.HTMLEscapeString(st.listQuery("offset", strconv.Itoa(p.Offset+p.Size))) + `">Next</a>`)
-	}
-	b.WriteString(`</div></div>`)
+	b.WriteString(`</div>`)
 	return template.HTML(b.String())
 }

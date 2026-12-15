@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/ssm/documents"
 )
 
@@ -21,6 +22,30 @@ func (h *handler) documentRoutes(mux *http.ServeMux) {
 type documentsData struct {
 	Owner     string
 	Documents []*documents.DocumentIdentifier
+	// List is the sort and page state of the table's headers and pager.
+	List sharedui.ListState
+}
+
+// documentSortKeys are the sortable columns of the documents table.
+var documentSortKeys = []string{"name", "type", "owner", "platforms"}
+
+// sortDocuments sorts the documents by the list's sort and keeps the page
+// of rows in d.
+func (d *documentsData) sortDocuments(r *http.Request) {
+	d.List = sharedui.NewList(r, "name", documentSortKeys, len(d.Documents)).
+		Columns("name", "Name", "type", "Type", "owner", "Owner", "platforms", "Platforms")
+	sharedui.SortBy(d.Documents, d.List.Sort, func(doc *documents.DocumentIdentifier) sharedui.SortKey {
+		switch d.List.Sort.Key {
+		case "type":
+			return sharedui.SortKey{Text: doc.DocumentType, Tie: doc.Name}
+		case "owner":
+			return sharedui.SortKey{Text: doc.Owner, Tie: doc.Name}
+		case "platforms":
+			return sharedui.SortKey{Text: strings.Join(doc.PlatformTypes, ","), Tie: doc.Name}
+		}
+		return sharedui.SortKey{Text: doc.Name}
+	})
+	d.Documents = sharedui.PageSlice(d.Documents, d.List.List)
 }
 
 func (h *handler) handleDocuments(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +72,9 @@ func (h *handler) handleDocuments(w http.ResponseWriter, r *http.Request) {
 		}
 		in.NextToken = out.NextToken
 	}
-	h.render(w, "documents.html", h.newPage(r, "Documents", "documents", &documentsData{Owner: owner, Documents: all}))
+	d := &documentsData{Owner: owner, Documents: all}
+	d.sortDocuments(r)
+	h.render(w, "documents.html", h.newPage(r, "Documents", "documents", d))
 }
 
 type documentDetailData struct {

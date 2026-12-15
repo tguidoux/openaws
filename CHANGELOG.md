@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **ui**: the in-app confirm dialog had no styling on screens wider than a phone (its styles were nested in the
+  phone media query), and the page-size and sort controls of a list were dropped by the browser when rendered
+  inside the bulk-actions form. The controls now sit above the table, outside the form, and the sort select stays
+  available on phones for short lists too.
 - **ui**: a timestamp that is not set shows "—" or "Never" instead of `0001-01-01` or "55 years ago" (shared
   `ui.FormatTime`, `ui.FormatTimeOr` and `ui.Ago` helpers, used by every service UI).
 - **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
@@ -34,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
 ### Changed
+- **ui**: sorting and paging on every main list page: OpenSQS queues, OpenIAM groups, roles and policies, and
+  OpenSSM documents and KMS keys join the lists that already had them (parameters, Run Command, Session Manager,
+  users, repositories, buckets, applications). The bucket page's pager uses the same "Next" label.
 - **ui**: every service UI and the console meet the 3:1 contrast floor on control boundaries in the dark and light
   themes: secondary, danger and warning buttons, the OpenFlags switch and the OpenTickets controls carry a visible
   edge. The sidebar service glyph is a plain category swatch (its 7.5px label was unreadable), the brand mark and

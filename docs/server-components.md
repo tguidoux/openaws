@@ -279,10 +279,17 @@ rows = ui.PageSlice(rows, st.List)
 ```
 
 ```html
+{{pager .List "parameters"}}
+<form method="POST" action="/parameters/bulk" data-bulk data-bulk-name="parameters">
+<div class="table-wrap"><table class="table">
 <thead><tr>{{selectCell ""}}{{sortHeader .List "name" "Name"}}{{sortHeader .List "modified" "Last modified"}}</tr></thead>
 …
-{{pager .List "parameters"}}
+</table></div>
+</form>
 ```
+
+Place `{{pager}}` **above** the table (and outside the bulk form: its page-size and sort controls are GET forms,
+and a form cannot nest in another one), so the controls come before the rows on every screen.
 
 - `ui.NewList(r, defaultSort, sortableKeys, total)` reads `?sort=key` (or `-key` for descending; an unknown key
   falls back to the default) and `?offset=` / `?pageSize=` (25, 50, 100, 250; 50 by default). The other query
@@ -293,7 +300,8 @@ rows = ui.PageSlice(rows, st.List)
   column carries `aria-sort` and an arrow. Add `"num"` as the last argument for a numeric column.
 - `{{pager .List "parameters"}}` renders the rows shown, a page-size select and the previous/next links; a list
   that fits on one page of the smallest size shows no pager. On phones the table header is hidden, so the pager
-  also renders a sort select: call `.Columns(key, label, …)` on the state to list the sortable columns there.
+  also renders a sort select, whatever the list's size: call `.Columns(key, label, …)` on the state to list the
+  sortable columns there.
 - **List every row before paging.** When the engine pages by token, loop until `NextToken` is empty; a list cut
   at the engine's first page hides the rest.
 - A page that updates its rows in place (a refresh hook that patches cells) keeps its own fixed list instead.

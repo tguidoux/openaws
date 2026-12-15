@@ -5,6 +5,7 @@
     <a href="/commands/new" class="btn btn-primary">Run command</a>
 </div>
 {{if and .Data .Data.Commands}}
+{{pager .Data.List "commands"}}
 <form method="POST" action="/commands/bulk" data-bulk data-bulk-name="commands">
 {{bulkBar "commands" (bulkConfirm "cancel" "Cancel" "Request cancellation of the selected commands?" false)}}
 <div class="table-wrap"><table class="table" id="command-table">
@@ -26,7 +27,6 @@
     </tbody>
 </table></div>
 </form>
-{{pager .Data.List "commands"}}
 {{else}}
 <p class="empty-state">No commands yet. <a href="/commands/new">Run a command</a> on your managed instances.</p>
 {{end}}

@@ -84,6 +84,8 @@ func (h *handler) decorateSharedPage(p *sharedui.Page) {
 type pageData struct {
 	sharedui.Page
 	Queues []queueListItem
+	// List is the sort and page state of the queue table's headers and pager.
+	List sharedui.ListState
 }
 
 // queueDetailData is the data for the queue detail page.
@@ -209,9 +211,26 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	queues := h.queueItems()
+	list := sharedui.NewList(r, "name", []string{"name", "type", "available", "inflight", "delayed"}, len(queues)).
+		Columns("name", "Name", "type", "Type", "available", "Available", "inflight", "In-flight", "delayed", "Delayed")
+	sharedui.SortBy(queues, list.Sort, func(q queueListItem) sharedui.SortKey {
+		switch list.Sort.Key {
+		case "type":
+			return sharedui.SortKey{Text: fmt.Sprint(q.IsFifo), Tie: q.Name}
+		case "available":
+			return sharedui.SortKey{Number: float64(q.Available), Tie: q.Name}
+		case "inflight":
+			return sharedui.SortKey{Number: float64(q.InFlight), Tie: q.Name}
+		case "delayed":
+			return sharedui.SortKey{Number: float64(q.Delayed), Tie: q.Name}
+		}
+		return sharedui.SortKey{Text: q.Name}
+	})
 	data := pageData{
 		Page:   h.newPage(r, "Queues"),
-		Queues: h.queueItems(),
+		Queues: sharedui.PageSlice(queues, list.List),
+		List:   list,
 	}
 	h.renderTemplate(w, "index.html", data)
 }
