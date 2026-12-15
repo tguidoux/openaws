@@ -11,6 +11,7 @@ openaws_go_library(
         "templates/create_queue.html",
         "templates/index.html",
         "templates/queue.html",
+        "templates/error.html",
     ],
     importpath = "github.com/tguidoux/openaws/apps/go/sqs/server/ui",
     visibility = ["//visibility:public"],
