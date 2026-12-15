@@ -6,7 +6,7 @@
 
 <div class="card">
     <h2 id="repo-policy-label">Policy document</h2>
-    <form method="POST" action="/repos/{{.V.Repo}}/policy">
+    <form method="POST" action="/repos/{{.V.Repo}}/policy" data-dirty-guard>
         <textarea name="policy" aria-labelledby="repo-policy-label" rows="14" class="mono" placeholder='{"Version":"2012-10-17","Statement":[]}'>{{.V.Policy}}</textarea>
         <button type="submit" class="btn btn-primary">Save policy</button>
     </form>

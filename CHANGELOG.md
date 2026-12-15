@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **ui**: a timestamp that is not set shows "—" or "Never" instead of `0001-01-01` or "55 years ago" (shared
+  `ui.FormatTime`, `ui.FormatTimeOr` and `ui.Ago` helpers, used by every service UI).
 - **s3**: the bucket page of the web UI was slow on large buckets. The folder view read every key of every folder to
   list the folders, and the version listing loaded the whole bucket to return one page. On a bucket of 10,000
   objects the folder view goes from 7.4 ms to 0.2 ms and the version listing from 86 ms to 2.4 ms, both now
@@ -23,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ui**: a shared History timeline (`{{template "history"}}`) on detail pages. OpenCloudWatch alarms get a detail
   page with their state, configuration and action history; OpenFlags applications, profiles and environments show
   their audit trail; OpenCodeDeploy deployments show when they were created, approved, started and completed.
+- **ui**: destructive actions ask with an in-app dialog instead of the browser's `confirm()` box: the question as
+  its title, a confirm button named after the action (styled as destructive when it is), Cancel focused first, Tab
+  cycling between the two buttons, Esc to dismiss and focus returning to the control that opened it.
+- **ui**: edit forms, policy and JSON textareas warn before leaving the page with unsaved input (shared
+  `data-dirty-guard`; the CloudWatch dashboard editor uses the same guard).
 - **s3**: the bucket page of the web UI paginates (25 to 1000 objects per page, previous and next page) and lets
   you select objects and folders to delete them in one request; a selected folder deletes every object inside it.
 
@@ -45,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ui**: shared sorting and paging for list pages (`ui.NewList`, `ui.SortBy`, `ui.PageSlice`,
   `{{sortHeader}}`, `{{pager}}`); see docs/server-components.md.
 
+- **ui**: an error shown by a page (a refused action, a failed save) says what went wrong in words; the AWS
+  error code (`ApplicationDoesNotExistException: …`) no longer leads the message in OpenCodeDeploy, OpenSQS and
+  OpenCloudWatch.
 - **kv**: `Scan` and `ScanReverse` hand their callback a `skip` function that jumps over keys the caller does not
   need, without reading them.
 - **s3, kv**: on the PostgreSQL backend, every OpenS3 request that touches object data (`ListObjectsV2`,

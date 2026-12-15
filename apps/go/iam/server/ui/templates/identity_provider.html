@@ -16,7 +16,7 @@
 </div>
 <div class="card">
     <h2>Audiences and thumbprints</h2>
-    <form method="POST" action="/identity-provider/update">
+    <form method="POST" action="/identity-provider/update" data-dirty-guard>
         <input type="hidden" name="arn" value="{{.V.Provider.Arn}}">
         <div class="form-row">
             <div class="form-group"><label for="idp-aud">Audiences (client IDs)</label><input type="text" id="idp-aud" name="audiences" value="{{range $i, $a := .V.Provider.ClientIDList}}{{if $i}}, {{end}}{{$a}}{{end}}"></div>

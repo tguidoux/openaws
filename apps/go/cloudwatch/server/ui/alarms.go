@@ -75,7 +75,7 @@ func (s *server) alarms(w http.ResponseWriter, r *http.Request) {
 	p := &page{Page: &sharedui.Page{Title: "Alarms", Nav: "alarms"}, Account: account, Accounts: accounts}
 	all, err := s.opts.Engine.AllAlarms(account)
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = sharedui.MessageOf(err)
 	}
 	rows := make([]alarmRow, 0, len(all))
 	for _, a := range all {

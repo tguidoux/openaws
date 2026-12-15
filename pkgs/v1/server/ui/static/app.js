@@ -73,17 +73,119 @@ focusableScrollers();
 window.addEventListener('resize', function() { focusableScrollers(); });
 document.addEventListener('openaws:refresh', function(e) { focusableScrollers(e.detail && e.detail.root); });
 
-// Confirmation dialogs for destructive forms: <form data-confirm="...">
-// Delegated so forms re-rendered by auto-refresh are covered too. A form that
-// is going ahead marks its submit button busy so it can't be sent twice.
+// ---------------------------------------------------------------------------
+// Confirm dialog: an in-app modal <dialog> instead of window.confirm(), so the
+// question is styled, keyboard friendly and names the action on its button.
+// window.openawsConfirm(message | {message, title, confirmLabel, danger})
+// returns a Promise<boolean>. The first sentence of the message is the title
+// and the rest its description ("Delete queue x? This cannot be undone.").
+// Focus stays in the dialog (modal), Esc or Cancel dismisses it, and focus
+// returns to the control that opened it. Destructive questions focus Cancel.
+// ---------------------------------------------------------------------------
+let confirmEl = null;
+function confirmDialog() {
+    if (confirmEl) return confirmEl;
+    confirmEl = document.createElement('dialog');
+    confirmEl.className = 'oa-confirm';
+    confirmEl.setAttribute('aria-labelledby', 'oa-confirm-title');
+    confirmEl.setAttribute('aria-describedby', 'oa-confirm-desc');
+    confirmEl.innerHTML =
+        '<form method="dialog" class="oa-confirm-form">' +
+        '<h2 id="oa-confirm-title" class="oa-confirm-title"></h2>' +
+        '<p id="oa-confirm-desc" class="oa-confirm-desc"></p>' +
+        '<div class="oa-confirm-actions">' +
+        '<button type="submit" value="cancel" class="btn btn-secondary" data-confirm-cancel>Cancel</button>' +
+        '<button type="submit" value="ok" class="btn" data-confirm-ok></button>' +
+        '</div></form>';
+    // A click on the backdrop (outside the panel) cancels.
+    confirmEl.addEventListener('click', function(e) {
+        if (e.target === confirmEl) confirmEl.close('cancel');
+    });
+    // Tab and Shift+Tab cycle between the two buttons: the modal dialog
+    // already keeps focus off the page behind, this also keeps it off the
+    // browser toolbar.
+    confirmEl.addEventListener('keydown', function(e) {
+        if (e.key !== 'Tab') return;
+        const first = confirmEl.querySelector('[data-confirm-cancel]');
+        const last = confirmEl.querySelector('[data-confirm-ok]');
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    document.body.appendChild(confirmEl);
+    return confirmEl;
+}
+function splitQuestion(text) {
+    const m = /^(.+?[?.!])\s+(\S[\s\S]*)$/.exec(text.trim());
+    return m ? { title: m[1], desc: m[2] } : { title: text.trim(), desc: '' };
+}
+function openawsConfirm(opts) {
+    if (typeof opts === 'string') opts = { message: opts };
+    const d = confirmDialog();
+    if (d.open) return Promise.resolve(false);
+    const parts = opts.title ? { title: opts.title, desc: opts.message || '' } : splitQuestion(opts.message || 'Are you sure?');
+    const danger = opts.danger !== false;
+    d.querySelector('.oa-confirm-title').textContent = parts.title;
+    const desc = d.querySelector('.oa-confirm-desc');
+    desc.textContent = parts.desc;
+    desc.hidden = !parts.desc;
+    if (parts.desc) d.setAttribute('aria-describedby', 'oa-confirm-desc'); else d.removeAttribute('aria-describedby');
+    const ok = d.querySelector('[data-confirm-ok]');
+    ok.textContent = opts.confirmLabel || 'Confirm';
+    ok.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    const opener = document.activeElement;
+    return new Promise(function(resolve) {
+        d.returnValue = '';
+        d.addEventListener('close', function done() {
+            d.removeEventListener('close', done);
+            if (opener && opener.focus && document.contains(opener)) opener.focus({ preventScroll: true });
+            resolve(d.returnValue === 'ok');
+        });
+        d.showModal();
+        (danger ? d.querySelector('[data-confirm-cancel]') : ok).focus();
+    });
+}
+window.openawsConfirm = openawsConfirm;
+
+// confirmLabel names the confirm button after the control that asked: the
+// submit button's text ("Delete", "Purge") unless data-confirm-label is set.
+function confirmLabel(form, btn) {
+    const own = (btn && btn.getAttribute('data-confirm-label')) || form.getAttribute('data-confirm-label');
+    if (own) return own;
+    const text = btn ? (btn.getAttribute('aria-label') || btn.textContent || '').trim() : '';
+    return text && text.length <= 24 ? text : 'Confirm';
+}
+function isDanger(form, btn) {
+    if (form.hasAttribute('data-confirm-safe') || (btn && btn.hasAttribute('data-confirm-safe'))) return false;
+    return !!((btn && btn.matches('.btn-danger')) || /^\s*(delete|remove|purge|revoke|stop|discard|deregister|terminate)\b/i.test(form.getAttribute('data-confirm') || (btn && btn.getAttribute('data-confirm')) || ''));
+}
+
+// Confirmation for destructive forms: <form data-confirm="..."> or a submit
+// button with data-confirm (bulk actions). Delegated so forms re-rendered by
+// auto-refresh are covered too. Without JavaScript the form submits as is.
+// The submit is held, the dialog asks, and a confirmed form is submitted
+// again with the same button. A form that is going ahead marks its submit
+// button busy so it can't be sent twice.
+const confirmed = new WeakSet();
 document.addEventListener('submit', function(e) {
     const form = e.target.closest ? e.target.closest('form') : null;
-    if (!form) return;
-    if (form.hasAttribute('data-confirm') && !confirm(form.getAttribute('data-confirm'))) {
+    if (!form || form.method.toLowerCase() === 'dialog') return;
+    const submitter = e.submitter || null;
+    const message = (submitter && submitter.getAttribute('data-confirm')) || form.getAttribute('data-confirm');
+    if (message && !confirmed.has(form)) {
         e.preventDefault();
+        e.stopImmediatePropagation();
+        openawsConfirm({ message: message, confirmLabel: confirmLabel(form, submitter), danger: isDanger(form, submitter) }).then(function(ok) {
+            if (!ok) return;
+            confirmed.add(form);
+            if (submitter && form.requestSubmit) form.requestSubmit(submitter);
+            else if (form.requestSubmit) form.requestSubmit();
+            else form.submit();
+        });
         return;
     }
+    confirmed.delete(form);
     if (e.defaultPrevented || form.method.toLowerCase() !== 'post') return;
+    guardSubmitting.add(form);
     const btn = e.submitter || form.querySelector('button[type="submit"], button:not([type])');
     if (!btn || btn.getAttribute('aria-busy') === 'true') {
         if (btn) e.preventDefault();
@@ -93,6 +195,63 @@ document.addEventListener('submit', function(e) {
     btn.style.minWidth = btn.offsetWidth + 'px';
     // Re-enable if the page is restored from the back-forward cache.
     window.addEventListener('pageshow', function() { btn.removeAttribute('aria-busy'); btn.style.minWidth = ''; }, { once: true });
+});
+
+// ---------------------------------------------------------------------------
+// Unsaved-edit guard: <form data-dirty-guard> (edit forms, policy and JSON
+// textareas). Once a field differs from the value the page was rendered
+// with, the form is marked data-oa-unsaved and leaving the page (link,
+// reload, tab close) asks the browser's "Leave site?" question. Submitting
+// the form, or putting every field back, clears it. Page scripts with their
+// own state (the CloudWatch dashboard editor) register a check with
+// window.openawsGuardUnsaved(function() { return dirty; }).
+// ---------------------------------------------------------------------------
+const guardChecks = new Map();
+const guardSubmitting = new WeakSet();
+// openawsGuardUnsaved(key, isDirty): a page script with its own edit state
+// registers a check under a key, so re-running the script replaces the
+// previous check instead of piling up.
+window.openawsGuardUnsaved = function(key, fn) {
+    if (typeof key === 'function') { fn = key; key = 'default'; }
+    if (typeof fn !== 'function') guardChecks.delete(key); else guardChecks.set(key, fn);
+};
+function fieldChanged(el) {
+    if (!el.name || el.disabled || el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.type === 'file') return false;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') {
+        return Array.prototype.some.call(el.options, function(o) { return o.selected !== o.defaultSelected; }) &&
+            !(el.selectedIndex === 0 && !Array.prototype.some.call(el.options, function(o) { return o.defaultSelected; }));
+    }
+    return el.value !== el.defaultValue;
+}
+function syncUnsaved(form) {
+    const changed = Array.prototype.some.call(form.elements, fieldChanged);
+    form.toggleAttribute('data-oa-unsaved', changed);
+}
+function onGuardEdit(e) {
+    const form = e.target && e.target.form;
+    if (form && form.hasAttribute('data-dirty-guard')) syncUnsaved(form);
+}
+document.addEventListener('input', onGuardEdit);
+document.addEventListener('change', onGuardEdit);
+document.addEventListener('reset', function(e) {
+    if (e.target.matches && e.target.matches('form[data-dirty-guard]')) e.target.removeAttribute('data-oa-unsaved');
+});
+function hasUnsaved() {
+    const forms = document.querySelectorAll('form[data-dirty-guard][data-oa-unsaved]');
+    for (let i = 0; i < forms.length; i++) if (!guardSubmitting.has(forms[i])) return true;
+    for (const fn of guardChecks.values()) { try { if (fn()) return true; } catch (err) { /* a broken check never blocks */ } }
+    return false;
+}
+window.openawsHasUnsaved = hasUnsaved;
+window.addEventListener('beforeunload', function(e) {
+    if (!hasUnsaved()) return;
+    e.preventDefault();
+    e.returnValue = '';
+});
+// A page restored from the back-forward cache can be edited and left again.
+window.addEventListener('pageshow', function(e) {
+    if (e.persisted) document.querySelectorAll('form[data-dirty-guard]').forEach(function(f) { guardSubmitting.delete(f); syncUnsaved(f); });
 });
 
 // announce reads a short status to screen readers (polite live region).
@@ -332,6 +491,7 @@ function isEditing() {
     const a = document.activeElement;
     if (a && root.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return 'typing';
     if (root.querySelector('form[data-oa-dirty], details.oa-create[open][data-oa-opened], dialog[open], [aria-busy="true"]')) return 'editing';
+    if (document.querySelector('dialog.oa-confirm[open]') || hasUnsaved()) return 'editing';
     if (root.querySelector('form[data-bulk] [data-select-row]:checked')) return 'selecting rows';
     const sel = window.getSelection ? window.getSelection() : null;
     if (sel && !sel.isCollapsed && sel.anchorNode && root.contains(sel.anchorNode)) return 'selecting';

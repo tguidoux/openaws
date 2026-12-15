@@ -66,8 +66,14 @@
         if (!el.form) return;
         if (el.hasAttribute('data-autosubmit') || el.hasAttribute('data-autosubmit-change')) {
             const msg = el.form.getAttribute('data-confirm');
-            if (msg && !confirm(msg)) { el.form.reset(); return; }
-            el.form.requestSubmit ? el.form.submit() : el.form.submit();
+            if (msg) {
+                // The shared in-app dialog asks; a refusal puts the control back.
+                window.openawsConfirm({ message: msg, danger: false }).then(function (ok) {
+                    if (ok) el.form.requestSubmit();
+                }).catch(function () { el.form.reset(); });
+                return;
+            }
+            if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
         }
     });
 

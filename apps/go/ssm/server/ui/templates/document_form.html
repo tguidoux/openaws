@@ -3,7 +3,7 @@
 <a href="/documents" class="back-link">{{icon "back"}}Documents</a>
 <h1>{{if .Edit}}New version of {{.Name}}{{else}}Create document{{end}}</h1>
 <div class="card">
-<form method="POST" action="/documents">
+<form method="POST" action="/documents" data-dirty-guard>
     {{if .Edit}}<input type="hidden" name="edit" value="1">{{end}}
     <div class="form-group">
         <label for="name">Name</label>

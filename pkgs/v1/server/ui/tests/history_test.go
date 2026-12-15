@@ -47,11 +47,11 @@ func TestHistoryShowsTheEmptyText(t *testing.T) {
 }
 
 func TestAgo(t *testing.T) {
-	assert.Equal(t, "—", ui.Ago(time.Time{}), "never 55 years ago")
-	assert.Equal(t, "just now", ui.Ago(time.Now()))
-	assert.Equal(t, "3 h ago", ui.Ago(time.Now().Add(-3*time.Hour-time.Minute)))
-	assert.Equal(t, "yesterday", ui.Ago(time.Now().Add(-30*time.Hour)))
-	assert.Equal(t, "4 days ago", ui.Ago(time.Now().Add(-4*24*time.Hour-time.Hour)))
+	assert.Equal(t, "Never", ui.Ago(time.Time{}, time.Now()), "never 55 years ago")
+	assert.Equal(t, "just now", ui.Ago(time.Now(), time.Now()))
+	assert.Equal(t, "3 h ago", ui.Ago(time.Now().Add(-3*time.Hour-time.Minute), time.Now()))
+	assert.Equal(t, "yesterday", ui.Ago(time.Now().Add(-30*time.Hour), time.Now()))
+	assert.Equal(t, "4 days ago", ui.Ago(time.Now().Add(-4*24*time.Hour-time.Hour), time.Now()))
 	old := time.Date(2020, 1, 2, 12, 0, 0, 0, time.Local)
-	assert.Equal(t, "2020-01-02", ui.Ago(old))
+	assert.Equal(t, "2020-01-02", ui.Ago(old, time.Now()))
 }

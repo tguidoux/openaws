@@ -86,7 +86,7 @@ func (s *server) dashboards(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	p := &page{Page: &sharedui.Page{Title: "Dashboards", Nav: "dashboards"}, Account: account, Accounts: accounts}
 	if err := s.authorize(r, "ListDashboards", cloudwatch.DashboardARN(account, "*")); err != nil {
-		p.Error = "You are not allowed to list dashboards: " + err.Error()
+		p.Error = "You are not allowed to list dashboards: " + sharedui.MessageOf(err)
 		p.Data = map[string]any{"Dashboards": []dashboardRow{}, "Builtin": []dashboardRow{}, "Filter": q}
 		s.render(w, "dashboards.html", p)
 		return
@@ -96,7 +96,7 @@ func (s *server) dashboards(w http.ResponseWriter, r *http.Request) {
 	for {
 		list, next, err := s.opts.Engine.ListDashboards(account, "", token, 0)
 		if err != nil {
-			p.Error = err.Error()
+			p.Error = sharedui.MessageOf(err)
 			break
 		}
 		for _, d := range list {
@@ -153,7 +153,7 @@ func (s *server) createDashboard(w http.ResponseWriter, r *http.Request) {
 	account, _ := s.account(r)
 	name := strings.TrimSpace(r.FormValue("name"))
 	if err := s.authorize(r, "PutDashboard", cloudwatch.DashboardARN(account, name)); err != nil {
-		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+sharedui.MessageOf(err))
 		return
 	}
 	if _, err := s.opts.Engine.GetDashboard(account, name); err == nil {
@@ -171,7 +171,7 @@ func (s *server) deleteDashboard(w http.ResponseWriter, r *http.Request) {
 	account, _ := s.account(r)
 	name := r.PathValue("name")
 	if err := s.authorize(r, "DeleteDashboards", cloudwatch.DashboardARN(account, name)); err != nil {
-		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+sharedui.MessageOf(err))
 		return
 	}
 	if err := s.opts.Engine.DeleteDashboards(account, []string{name}); err != nil {
@@ -187,7 +187,7 @@ func (s *server) bulkDashboards(w http.ResponseWriter, r *http.Request) {
 	account, _ := s.account(r)
 	sel, err := sharedui.ParseBulk(r)
 	if err != nil {
-		s.redirectDashboards(w, r, account, "error", err.Error())
+		s.redirectDashboards(w, r, account, "error", sharedui.MessageOf(err))
 		return
 	}
 	if sel.Action != "delete" {
@@ -199,7 +199,7 @@ func (s *server) bulkDashboards(w http.ResponseWriter, r *http.Request) {
 		arns[i] = cloudwatch.DashboardARN(account, name)
 	}
 	if err := s.authorize(r, "DeleteDashboards", arns...); err != nil {
-		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+sharedui.MessageOf(err))
 		return
 	}
 	if err := s.opts.Engine.DeleteDashboards(account, sel.IDs); err != nil {
@@ -214,7 +214,7 @@ func (s *server) cloneDashboard(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	target := strings.TrimSpace(r.FormValue("target"))
 	if err := s.authorize(r, "PutDashboard", cloudwatch.DashboardARN(account, target)); err != nil {
-		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+sharedui.MessageOf(err))
 		return
 	}
 	body, _, err := s.loadDashboard(account, name)
@@ -244,7 +244,7 @@ func (s *server) addMetricToDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.authorize(r, "PutDashboard", cloudwatch.DashboardARN(account, name)); err != nil {
-		s.redirectDashboards(w, r, account, "error", "Not allowed: "+err.Error())
+		s.redirectDashboards(w, r, account, "error", "Not allowed: "+sharedui.MessageOf(err))
 		return
 	}
 	stat := r.FormValue("stat")
@@ -340,7 +340,7 @@ func (s *server) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	p := &page{Page: &sharedui.Page{Title: name, Nav: "dashboards", Crumbs: []sharedui.NavLink{{Href: "/dashboards?account=" + url.QueryEscape(account), Text: "Dashboards"}}},
 		Account: account, Accounts: accounts}
 	if err := s.authorize(r, "GetDashboard", cloudwatch.DashboardARN(account, name)); err != nil {
-		p.Error = "You are not allowed to view this dashboard: " + err.Error()
+		p.Error = "You are not allowed to view this dashboard: " + sharedui.MessageOf(err)
 		s.render(w, "dashboard.html", p)
 		return
 	}
@@ -351,7 +351,7 @@ func (s *server) dashboardPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = sharedui.MessageOf(err)
 		s.render(w, "dashboard.html", p)
 		return
 	}

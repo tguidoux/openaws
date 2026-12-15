@@ -175,3 +175,19 @@ func TestTerraformPage(t *testing.T) {
 	assert.Contains(t, body, `ecr = &#34;http://localhost:9400&#34;`)
 	assert.Contains(t, body, `aws_ecr_lifecycle_policy`)
 }
+
+func TestRepoPageShowsNeverForAnImageNeverPulled(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, err := f.engine.CreateRepository(ctx, ecr.CreateRepositoryInput{RepositoryName: "app"})
+	require.NoError(t, err)
+	manifest := `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json","digest":"sha256:` + strings.Repeat("a", 64) + `","size":7},"layers":[{"mediaType":"application/vnd.docker.image.rootfs.diff.tar.gzip","digest":"sha256:` + strings.Repeat("b", 64) + `","size":100}]}`
+	_, err = f.engine.PutImage(ctx, ecr.PutImageInput{RepositoryName: "app", ImageManifest: manifest, ImageTag: "v1"})
+	require.NoError(t, err)
+
+	rec := f.get(t, "/repos/app")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "Never", "an image never pulled shows Never")
+	assert.NotContains(t, body, "0001-01-01", "a missing timestamp never shows as the year 1")
+}

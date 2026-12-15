@@ -205,6 +205,20 @@ On narrow screens (stacked `data-label` cards) every cell wraps, and chips and c
   `<p class="hint" id="…">` linked with `aria-describedby`.
 - An empty state names the next action: `No users yet. Create one below.`
 - Buttons name their action and object (`Add tag`, `Run command`), not just `Add` or `Run`.
+### Dates and times
+
+A timestamp that is not set never shows as `0001-01-01` or as an absurd relative time. Use the shared helpers
+(`pkgs/v1/server/ui/timefmt.go`) instead of `t.Format(...)`:
+
+| Helper | Renders |
+|--------|---------|
+| `ui.FormatTime(t)` (template `fmtTime`) | `2006-01-02 15:04:05` in local time, `—` (`ui.NoTime`) for the zero time |
+| `ui.FormatTimeOr(t, ui.Never)` (template `fmtTimeOr`) | the same, with the text for a zero time: `Never` for a "last used" / "last pulled" that has not happened yet |
+| `ui.Ago(t, now)` | `just now`, `5m ago`, `3h ago`, `12d ago`, then the date (`Jan 2, 2006`) after 30 days; `Never` for a zero time and `just now` for a time in the future (clock skew) |
+
+A service wraps a pointer type (`*types.Timestamp`, `*flags.Time`) to return `ui.NoTime` for `nil`, and keeps its
+own precision only when it has a reason to (OpenIAM shows minutes). The shared `fmtGoTime` and the Credentials page
+use `FormatTime`.
 
 ### Row selection and bulk actions
 
@@ -283,6 +297,35 @@ rows = ui.PageSlice(rows, st.List)
 - **List every row before paging.** When the engine pages by token, loop until `NextToken` is empty; a list cut
   at the engine's first page hides the rest.
 - A page that updates its rows in place (a refresh hook that patches cells) keeps its own fixed list instead.
+### Error messages
+
+A flash or an inline error shows what went wrong in words, never the AWS wire code: the engines format their
+errors as `Code: message` for the APIs, so a handler that shows an error to a user passes it through
+`ui.MessageOf(err)` (the message of a coded error, or the error text without its leading `…Exception:` code).
+Log the full error; show the message.
+
+### Confirmations and unsaved edits
+
+Destructive actions ask before they run, with the shared in-app dialog (never `window.confirm()`):
+
+- A POST form with `data-confirm="Delete queue x? This cannot be undone."` opens the dialog on submit; the first
+  sentence is its title and the rest its description. The confirm button is named after the submit button's text
+  (`data-confirm-label="Purge"` overrides it) and styled `btn-danger` for a destructive question (the submit button
+  has `btn-danger`, or the question starts with delete, remove, purge, revoke, stop, discard, deregister, terminate;
+  `data-confirm-safe` on the form or button forces the primary style). Without JavaScript the form submits as is.
+  Bulk actions set it with `{{bulkConfirm …}}`.
+- The dialog is a modal `<dialog>` (`dialog.oa-confirm`, built by `static/app.js`): focus moves to **Cancel** for a
+  destructive question, Tab cycles between its two buttons, Esc, Cancel and a click on the backdrop dismiss it, and
+  focus returns to the control that opened it.
+- Page scripts ask with `window.openawsConfirm({message, confirmLabel, danger})` (or a string), which returns a
+  Promise resolving to `true` when confirmed.
+
+Leaving a page with unsaved input asks the browser's "Leave site?" question. Opt a form in with
+`data-dirty-guard`: once one of its fields differs from the value the page was rendered with, the form is marked
+`data-oa-unsaved` and `beforeunload` is cancelled until the form is submitted or the value is put back. Use it on
+forms whose input is expensive to lose (edit forms, policy and JSON textareas, long documents), not on one-field
+forms. A page script with its own edit state registers a check: `window.openawsGuardUnsaved('dashboard', () => dirty)`
+(the CloudWatch dashboard editor does). Auto-refresh pauses while a guarded form is unsaved.
 
 ### Refresh control
 

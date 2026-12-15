@@ -19,7 +19,7 @@
 {{if $is.ArchivedAt}}<div class="alert alert-error">This issue was archived {{ago $is.ArchivedAt}}.</div>{{end}}
 <div class="ot-issue">
     <article class="ot-issue-main">
-        <form method="POST" action="{{$v.Path}}/update" class="ot-issue-edit" data-inline-edit>
+        <form method="POST" action="{{$v.Path}}/update" class="ot-issue-edit" data-inline-edit data-dirty-guard>
             <input type="text" name="Title" value="{{$is.Title}}" class="ot-issue-title" required maxlength="512" aria-label="Title">
             <textarea name="Description" class="ot-issue-desc" rows="6" placeholder="Add a description… (Markdown)" aria-label="Description">{{$is.Description}}</textarea>
             <div class="ot-save-row"><button type="submit" class="btn btn-sm btn-primary">Save</button><span class="muted small" data-save-status></span></div>

@@ -200,7 +200,7 @@
 <div class="grid two-col">
     <div class="card">
         <h2>Settings</h2>
-        <form method="POST" action="{{$base}}/settings">
+        <form method="POST" action="{{$base}}/settings" data-dirty-guard>
             <div class="form-group">
                 <label for="s-name">Name</label>
                 <input type="text" id="s-name" name="name" value="{{.V.Def.Name}}">
@@ -224,7 +224,7 @@
     </div>
     <div class="card">
         <h2>JSON</h2>
-        <form method="POST" action="{{$base}}/json">
+        <form method="POST" action="{{$base}}/json" data-dirty-guard>
             <div class="form-group">
                 <textarea name="json" rows="18" class="mono" aria-label="Flag JSON">{{.V.FlagJSON}}</textarea>
             </div>

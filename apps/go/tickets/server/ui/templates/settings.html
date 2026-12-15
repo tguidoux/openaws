@@ -4,7 +4,7 @@
 <div class="ot-settings">
     <section class="card" id="workspace">
         <h2>Workspace</h2>
-        <form method="POST" action="{{$app.Base}}/settings/workspace" class="ot-form-grid">
+        <form method="POST" action="{{$app.Base}}/settings/workspace" class="ot-form-grid" data-dirty-guard>
             <div class="form-group"><label for="ws-name">Name</label><input id="ws-name" name="Name" value="{{$ws.Name}}" required></div>
             <div class="form-group"><label for="ws-key">URL key</label><input id="ws-key" name="UrlKey" value="{{$ws.UrlKey}}" required pattern="[a-z0-9][a-z0-9-]{0,47}"></div>
             <div class="form-group ot-span-2"><label for="ws-desc">Description</label><input id="ws-desc" name="Description" value="{{$ws.Description}}"></div>

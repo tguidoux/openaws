@@ -153,7 +153,7 @@ func newMessageDisplay(m *types.Message) messageDisplay {
 		ReceiptHandle: m.ReceiptHandle,
 		Body:          m.Body,
 		ReceiveCount:  m.ApproximateReceiveCount,
-		SentTimestamp: m.SentTimestamp.Format("2006-01-02 15:04:05"),
+		SentTimestamp: sharedui.FormatTime(m.SentTimestamp),
 	}
 }
 
@@ -295,7 +295,7 @@ func (h *handler) handleCreateQueue(w http.ResponseWriter, r *http.Request) {
 	_, err := h.manager.CreateQueue(queueName, attrs)
 	if err != nil {
 		h.log.Errorf("failed to create queue %q: %v", queueName, err)
-		invalid("queueName", err.Error())
+		invalid("queueName", sharedui.MessageOf(err))
 		return
 	}
 
@@ -364,7 +364,7 @@ func (h *handler) handleQueueRoutes(w http.ResponseWriter, r *http.Request) {
 func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queueName string) {
 	if err := h.manager.DeleteQueue(queueName); err != nil {
 		h.log.Errorf("failed to delete queue %q: %v", queueName, err)
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	h.log.Infof("deleted queue %q", queueName)
@@ -377,7 +377,7 @@ func (h *handler) handleDeleteQueue(w http.ResponseWriter, r *http.Request, queu
 func (h *handler) handleBulkQueues(w http.ResponseWriter, r *http.Request) {
 	sel, err := sharedui.ParseBulk(r)
 	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+url.QueryEscape(sharedui.MessageOf(err)), http.StatusSeeOther)
 		return
 	}
 	done, failed := 0, []string{}
@@ -396,7 +396,7 @@ func (h *handler) handleBulkQueues(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			h.log.Errorf("bulk %s of queue %q failed: %v", sel.Action, name, err)
-			failed = append(failed, name+": "+err.Error())
+			failed = append(failed, name+": "+sharedui.MessageOf(err))
 			continue
 		}
 		h.log.Infof("bulk %s of queue %q", sel.Action, name)

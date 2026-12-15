@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	sharedui "github.com/tguidoux/openaws/pkgs/v1/server/ui"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets"
 	"github.com/tguidoux/openaws/pkgs/v1/tickets/types"
 )
@@ -210,22 +211,13 @@ func avatarColor(id string) template.CSS {
 	return template.CSS(fmt.Sprintf("oklch(0.5 0.13 %d)", hue))
 }
 
+// ago renders a timestamp relative to now; a missing one is empty (the
+// templates only show it when set) and never a date in the year 1.
 func ago(ts *types.Timestamp) string {
-	if ts == nil {
+	if ts == nil || ts.IsZero() {
 		return ""
 	}
-	d := time.Since(ts.Time)
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
-	}
-	return ts.Local().Format("Jan 2, 2006")
+	return sharedui.Ago(ts.Time, time.Now())
 }
 
 func fmtDay(ts *types.Timestamp) string {

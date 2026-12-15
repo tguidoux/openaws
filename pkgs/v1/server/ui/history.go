@@ -54,15 +54,12 @@ func NewHistoryMore(entries []HistoryEntry, empty, moreHref, moreText string) Hi
 }
 
 // Ago renders a past time relative to now ("just now", "5 min ago",
-// "3 h ago", "2 days ago"), or the date beyond a month. A zero time renders
-// as "—" (never "55 years ago").
-func Ago(t time.Time) string {
-	return agoAt(t, time.Now())
-}
-
-func agoAt(t, now time.Time) string {
+// "3 h ago", "yesterday", "4 days ago"), or the date beyond a month. A zero
+// time renders as "Never" (never "55 years ago"); a time in the future
+// (clock skew between nodes) is "just now".
+func Ago(t, now time.Time) string {
 	if t.IsZero() {
-		return "—"
+		return Never
 	}
 	d := now.Sub(t)
 	switch {

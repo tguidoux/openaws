@@ -43,9 +43,7 @@ func pathEscape(s string) string { return url.PathEscape(s) }
 
 func queryEscape(s string) string { return url.QueryEscape(s) }
 
-func fmtGoTime(t time.Time) string {
-	return t.Local().Format("2006-01-02 15:04:05")
-}
+func fmtGoTime(t time.Time) string { return FormatTime(t) }
 
 func jsonEncode(w io.Writer, v any) error {
 	return jsonMarshal(w, v)

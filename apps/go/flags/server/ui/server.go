@@ -82,9 +82,9 @@ var funcs = template.FuncMap{
 	"stateClass": stateClass,
 	"fmtTime": func(t *flags.Time) string {
 		if t == nil {
-			return "—"
+			return sharedui.NoTime
 		}
-		return t.Local().Format("2006-01-02 15:04:05")
+		return sharedui.FormatTime(t.Time)
 	},
 	"add": func(a, b int) int { return a + b },
 	"contains": func(list []string, s string) bool {

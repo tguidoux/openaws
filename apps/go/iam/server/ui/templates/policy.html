@@ -42,7 +42,7 @@
     </table></div>
     <details>
         <summary>Create a new version</summary>
-        <form method="POST" action="/policy/versions">
+        <form method="POST" action="/policy/versions" data-dirty-guard>
             <input type="hidden" name="arn" value="{{.V.Policy.Arn}}">
             <textarea name="document" class="doc-input" aria-label="Policy document">{{.V.Document}}</textarea>
             <button type="submit" class="btn btn-primary btn-sm">Save as new default version</button>

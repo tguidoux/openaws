@@ -9,7 +9,7 @@
 </header>
 <div class="ot-project-head">
     <div class="ot-project-summary">
-        <form method="POST" action="{{$base}}/update" class="ot-issue-edit">
+        <form method="POST" action="{{$base}}/update" class="ot-issue-edit" data-dirty-guard>
             <input type="text" name="Name" value="{{$p.Name}}" class="ot-issue-title" required aria-label="Project name">
             <textarea name="Description" class="ot-issue-desc" rows="3" placeholder="Add a project description…" aria-label="Description">{{$p.Description}}</textarea>
             <div class="ot-save-row"><button class="btn btn-sm btn-primary">Save</button></div>

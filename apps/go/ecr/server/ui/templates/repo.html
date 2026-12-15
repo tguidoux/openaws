@@ -47,7 +47,7 @@ docker push {{.V.URI}}:tag</pre>
         <td data-label="Digest">{{copyLink (printf "/repos/%s/images/%s" $.V.Repo.RepositoryName .ImageDigest) .ImageDigest 24}}</td>
         <td data-label="Size">{{bytes .ImageSizeBytes}}</td>
         <td data-label="Pushed at">{{fmtTime .ImagePushedAt}}</td>
-        <td data-label="Last pulled">{{fmtTime .LastPulledAt}}</td>
+        <td data-label="Last pulled">{{fmtTimeOr .LastPulledAt never}}</td>
     </tr>
     {{end}}
     </tbody>

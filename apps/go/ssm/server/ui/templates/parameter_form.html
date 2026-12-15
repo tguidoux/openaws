@@ -3,7 +3,7 @@
 <a href="/parameters" class="back-link">{{icon "back"}}Parameters</a>
 <h1>{{if .Edit}}Edit parameter{{else}}Create parameter{{end}}</h1>
 <div class="card">
-<form method="POST" action="/parameters">
+<form method="POST" action="/parameters" data-dirty-guard>
     {{if .Edit}}<input type="hidden" name="edit" value="1">{{end}}
     <div class="form-group">
         <label for="name">Name</label>

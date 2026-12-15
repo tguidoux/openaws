@@ -15,6 +15,7 @@ openaws_go_library(
         "server.go",
         "shell.go",
         "terraform.go",
+        "timefmt.go",
         "ui.go",
     ],
     embedsrcs = [
