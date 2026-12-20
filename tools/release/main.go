@@ -112,6 +112,8 @@ type flags struct {
 	draft       bool
 	preRelease  bool
 	all         bool
+	// printNotes has a --dry-run print the release notes it would publish.
+	printNotes bool
 }
 
 func parseFlags(args []string) flags {
@@ -127,6 +129,8 @@ func parseFlags(args []string) flags {
 			f.skipRelease = true
 		case "--dry-run":
 			f.dryRun = true
+		case "--print-notes":
+			f.printNotes = true
 		case "--draft":
 			f.draft = true
 		case "--pre-release":
@@ -182,6 +186,7 @@ Options:
   --skip-tag              Skip git tag creation and push
   --skip-release          Skip GitHub Release creation
   --dry-run               Show what would happen without making changes
+  --print-notes          With --dry-run, also print the release notes (--all only)
   --draft                 Create the GitHub Release as a draft
   --pre-release           Mark the GitHub Release as a pre-release
   -h, --help              Show this help message
@@ -254,6 +259,21 @@ func versionFromTags(r release, tags string) string {
 	for _, t := range strings.Split(tags, "\n") {
 		v := strings.TrimPrefix(strings.TrimSpace(t), r.tagPrefix)
 		if regexp.MustCompile(versionRegex).MatchString(v) {
+			return v
+		}
+	}
+	return ""
+}
+
+// previousVersionFromTags returns the newest valid version in a
+// newline-separated tag list that is older than current ("" when there is
+// none). A resumed release (--skip-tag) runs after its own tags exist, so the
+// release being published must not count as the previous one: the notes
+// would then cover no change at all.
+func previousVersionFromTags(r release, tags, current string) string {
+	for _, t := range strings.Split(tags, "\n") {
+		v := strings.TrimPrefix(strings.TrimSpace(t), r.tagPrefix)
+		if regexp.MustCompile(versionRegex).MatchString(v) && compareVersions(v, current) < 0 {
 			return v
 		}
 	}

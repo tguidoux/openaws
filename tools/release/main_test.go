@@ -189,6 +189,24 @@ func TestVersionFromTags(t *testing.T) {
 	}
 }
 
+func TestPreviousVersionFromTagsSkipsTheReleaseBeingPublished(t *testing.T) {
+	r := release{tagPrefix: "sqs/"}
+	// A resumed release: its own tag is already the newest one.
+	if v := previousVersionFromTags(r, "sqs/v0.12.3\nsqs/v0.12.2\nsqs/v0.12.1", "v0.12.3"); v != "v0.12.2" {
+		t.Errorf("expected v0.12.2, got %q", v)
+	}
+	// A new release: no tag matches the version being published.
+	if v := previousVersionFromTags(r, "sqs/v0.12.2\nsqs/v0.12.1", "v0.12.3"); v != "v0.12.2" {
+		t.Errorf("expected v0.12.2, got %q", v)
+	}
+	if v := previousVersionFromTags(r, "sqs/v0.12.3", "v0.12.3"); v != "" {
+		t.Errorf("expected no previous version, got %q", v)
+	}
+	if v := previousVersionFromTags(release{}, "v0.12.3\nv0.12.2", "v0.12.3"); v != "v0.12.2" {
+		t.Errorf("platform tags: expected v0.12.2, got %q", v)
+	}
+}
+
 func TestReleaseNotesBody(t *testing.T) {
 	r := newRelease(services.Service{Name: "ssm", Images: []services.Image{
 		{Name: "ssm-server", Target: "//apps/go/ssm/server:ssm_server_image"},
