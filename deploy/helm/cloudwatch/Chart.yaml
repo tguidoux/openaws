@@ -2,8 +2,8 @@ apiVersion: v2
 name: cloudwatch
 description: OpenCloudWatch - a self-hosted AWS CloudWatch Metrics-compatible server with Datadog, OpenTelemetry (OTLP), Prometheus remote_write and StatsD intake
 type: application
-version: "0.12.3"
-appVersion: "v0.12.3"
+version: "0.12.5"
+appVersion: "v0.12.5"
 keywords:
   - cloudwatch
   - aws
