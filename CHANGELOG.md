@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **ecr**: the blob garbage collector opened every blob it swept (a `Get` whose result it discarded)
+  and never closed the reader, leaking one file descriptor per removed blob. On the filesystem
+  store the removed file's blocks stayed allocated until the server restarted: after the image
+  retention of a registry expired 298 images, the hourly GC removed 640 blobs and the blob store
+  went from 19 GB to 5.5 GB on disk, but the root disk stayed at 73 % until `ecr-server` was
+  restarted (640 deleted-but-open files). The GC now deletes without opening.
 - **ui**: the in-app confirm dialog had no styling on screens wider than a phone (its styles were nested in the
   phone media query), and the page-size and sort controls of a list were dropped by the browser when rendered
   inside the bulk-actions form. The controls now sit above the table, outside the form, and the sort select stays

@@ -3,7 +3,10 @@ package tests
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -285,6 +288,57 @@ func TestGC(t *testing.T) {
 	ok, err = e.HasBlob(ctx, orphan)
 	require.NoError(t, err)
 	assert.False(t, ok)
+}
+
+// TestGCFilesystemClosesSweptBlobs guards against the GC leaking one open file
+// per swept blob: the GC used to Get each blob before deleting it and never
+// closed the reader, so the removed file's blocks stayed allocated (and the
+// descriptor count grew with every run) until the server restarted.
+func TestGCFilesystemClosesSweptBlobs(t *testing.T) {
+	dir := t.TempDir()
+	fs, err := blob.NewFilesystem(dir)
+	require.NoError(t, err)
+	engine, err := ecr.New(memory.New(), ecr.Options{
+		Region: "us-east-1", AccountID: "123456789012",
+		Secret: []byte("test-secret"), NodeAddress: "localhost:9400",
+		Blobs: fs,
+	})
+	require.NoError(t, err)
+	ctx := context.Background()
+	orphan := blob.Digest([]byte("orphan"))
+	_, _, err = fs.Put(orphan, bytes.NewReader([]byte("orphan")))
+	require.NoError(t, err)
+
+	removed, err := engine.RunGC(ctx, ecr.GCOptions{GracePeriod: time.Hour})
+	require.NoError(t, err)
+	assert.Equal(t, 1, removed)
+
+	ok, err := fs.Has(orphan)
+	require.NoError(t, err)
+	assert.False(t, ok, "the orphan blob is deleted")
+	assert.Empty(t, openDeletedFiles(t, dir), "the GC closes the files it opened")
+}
+
+// openDeletedFiles lists the descriptors of this process that still point at
+// a deleted file under dir (Linux /proc; empty elsewhere, where the check
+// cannot be made).
+func openDeletedFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return nil // not Linux
+	}
+	var open []string
+	for _, entry := range entries {
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
+		if err != nil || !strings.HasSuffix(target, " (deleted)") {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSuffix(target, " (deleted)"), dir) {
+			open = append(open, target)
+		}
+	}
+	return open
 }
 
 func TestPullThroughRule(t *testing.T) {
