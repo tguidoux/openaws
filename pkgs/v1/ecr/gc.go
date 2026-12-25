@@ -53,9 +53,11 @@ func (e *Engine) reachableDigests() (map[string]bool, error) {
 	return reachable, err
 }
 
-// RunGC marks the blobs reachable from every stored manifest (plus the
-// in-flight upload sessions) and sweeps the blobs that are older than the
-// grace period. It returns the number of blobs removed.
+// RunGC marks the blobs reachable from every stored manifest and sweeps
+// (deletes) every other stored blob. The grace period is not applied here:
+// the blob store exposes no timestamps, so the caller schedules the runs to
+// keep a blob that disappeared from the mark set for less than the grace
+// period. It returns the number of blobs removed.
 func (e *Engine) RunGC(ctx context.Context, opts GCOptions) (int, error) {
 	// Mark: every digest referenced by a stored manifest.
 	reachable := map[string]bool{}
@@ -96,15 +98,12 @@ func (e *Engine) RunGC(ctx context.Context, opts GCOptions) (int, error) {
 		if reachable[digest] {
 			continue
 		}
-		// Only sweep blobs older than the grace period.
-		info, err := e.blobs.Get(digest)
-		if err != nil {
-			continue
-		}
 		// The blob store does not expose timestamps; the grace period is
 		// enforced by the caller scheduling runs (a blob missing from the
-		// mark set for two consecutive runs is unreachable).
-		_ = info
+		// mark set for two consecutive runs is unreachable). Delete only:
+		// a Get here would return a reader over the blob, and an unclosed
+		// one keeps the removed file's blocks allocated until the server
+		// restarts (one leaked descriptor per swept blob).
 		if err := e.blobs.Delete(digest); err != nil {
 			continue
 		}
@@ -159,4 +158,3 @@ func (e *Engine) SweepableDigests(ctx context.Context) ([]string, error) {
 	}
 	return out, nil
 }
-
